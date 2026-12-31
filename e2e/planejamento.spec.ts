@@ -1,0 +1,305 @@
+import { expect, test, type Page } from '@playwright/test'
+
+// Cada teste usa um navegador novo (sem dados guardados), então começa sempre pela demonstração.
+const nav = (page: Page, nome: string) => page.locator('nav .nav', { hasText: new RegExp(`^${nome}$`) })
+const irPara = async (page: Page, nome: string) => { await nav(page, nome).click(); await expect(page.locator('main h1')).toBeVisible() }
+const verComo = (page: Page, id: string) => page.getByLabel('Ver como').selectOption(id)
+const abrir = async (page: Page) => { await page.goto('/'); await expect(page.getByRole('heading', { name: /fecha com EBITDA/ })).toBeVisible() }
+
+test('o plano de 30 anos abre com o Balanço fechado (Check zero)', async ({ page }) => {
+  await abrir(page)
+  await expect(page.getByText('Balanço fecha')).toBeVisible()
+  await expect(page.getByText('Ativo e passivo iguais nos 360 meses.')).toBeVisible()
+})
+
+test('CA-03: o Conselho reprova com motivo e a versão volta para a Gerência', async ({ page }) => {
+  await abrir(page)
+  await verComo(page, 'u4'); await irPara(page, 'Versões e aprovações')
+  await page.getByRole('button', { name: 'Liberar à Controladoria' }).click()
+  await verComo(page, 'u1'); await page.getByRole('button', { name: 'Enviar para aprovação' }).click()
+  await verComo(page, 'u5'); await page.getByRole('button', { name: 'Aprovar', exact: true }).click()
+  await verComo(page, 'u1'); await page.getByRole('button', { name: 'Enviar para aprovação' }).click()
+  await verComo(page, 'u6'); await page.getByRole('button', { name: 'Aprovar', exact: true }).click()
+  await verComo(page, 'u7')
+  await expect(page.getByText('Etapa 7 de 8')).toBeHidden() // a lista de etapas é a de tela larga
+  await page.getByRole('button', { name: 'Reprovar' }).click()
+  await page.getByRole('button', { name: 'Confirmar reprovação' }).click() // sem motivo
+  await expect(page.locator('.toast', { hasText: 'a reprovação exige o motivo' })).toBeVisible()
+  await page.getByLabel('Motivo').fill('Premissa de tarifa agressiva')
+  await page.getByRole('button', { name: 'Confirmar reprovação' }).click()
+  await expect(page.getByText('Conselho: reprovou')).toBeVisible()
+  await expect(page.getByText('Premissa de tarifa agressiva')).toBeVisible()
+})
+
+test('durante a aprovação ninguém edita premissas, nem a Controladoria', async ({ page }) => {
+  await abrir(page)
+  await verComo(page, 'u4'); await irPara(page, 'Versões e aprovações')
+  await page.getByRole('button', { name: 'Liberar à Controladoria' }).click()
+  await verComo(page, 'u1'); await page.getByRole('button', { name: 'Enviar para aprovação' }).click()
+  await irPara(page, 'Premissas')
+  const tarifa = page.getByLabel('Tarifa leve (R$)')
+  await tarifa.fill('11'); await tarifa.press('Tab')
+  await expect(page.getByText(/ninguém edita/)).toBeVisible()
+  await expect(tarifa).toHaveValue('9,50') // o campo volta ao valor aceito
+})
+
+test('RNF-01 e CA-02: a área de negócio só vê o seu centro de custo e não abre a DRE', async ({ page }) => {
+  await abrir(page)
+  await verComo(page, 'u2')
+  await expect(nav(page, 'DRE')).toHaveAttribute('aria-disabled', 'true')
+  await nav(page, 'DRE').click({ force: true }) // o cadeado usa aria-disabled de propósito: o clique explica o motivo
+  await expect(page.getByText(/não acessa o módulo DRE/)).toBeVisible()
+  await irPara(page, 'Opex')
+  const linhas = page.locator('main tbody tr th, main tbody tr td:first-child')
+  const textos = await linhas.allTextContents()
+  expect(textos.length).toBeGreaterThan(0)
+  for (const t of textos) expect(t).toMatch(/^2100 /)
+  await expect(page.getByText(/Valor definido pela Controladoria/)).toBeVisible() // não edita o limite que a controla
+})
+
+test('Opex: valor com desvio alto é preservado, pede justificativa, lança e o Desfazer devolve', async ({ page }) => {
+  await abrir(page)
+  await irPara(page, 'Opex')
+  const celula = page.getByLabel('Serviços de roçada e conservação, jan/27')
+  await expect(celula).toHaveValue('543')
+  await celula.fill('99999'); await celula.press('Tab')
+  const aviso = page.getByRole('alert').filter({ hasText: 'desvia' })
+  await expect(aviso).toBeVisible()
+  await expect(celula).toHaveValue('99.999') // o valor digitado não se perde
+  await aviso.getByLabel('Justificativa').fill('Contrato novo de roçada')
+  await aviso.getByRole('button', { name: 'Justificar e lançar' }).click()
+  await expect(aviso).toBeHidden()
+  await expect(celula).toHaveValue('99.999')
+  await page.getByRole('button', { name: /^Desfazer/ }).click()
+  await expect(celula).toHaveValue('543')
+})
+
+test('as alterações ficam guardadas depois de recarregar a página (IndexedDB)', async ({ page }) => {
+  await abrir(page)
+  await irPara(page, 'Premissas')
+  const tarifa = page.getByLabel('Tarifa leve (R$)')
+  await tarifa.fill('10,5'); await tarifa.press('Tab')
+  await expect(page.getByText('Alteração desfeita.')).toBeHidden()
+  await page.waitForTimeout(900) // a gravação junta alterações seguidas
+  await page.reload() // o endereço #/premissas é mantido: reabre na mesma tela
+  await expect(page.getByLabel('Tarifa leve (R$)')).toHaveValue('10,50')
+})
+
+test('o teclado percorre a DRE com uma só parada de tabulação e Enter abre a origem do número', async ({ page }) => {
+  await abrir(page)
+  await irPara(page, 'DRE')
+  expect(await page.locator('table.tab [tabindex="0"]').count()).toBe(1)
+  await page.locator('table.tab td.cel').first().focus()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog', { name: 'Origem do número' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'Origem do número' })).toBeHidden()
+})
+
+test('CA-13: o detalhe por centro de custo soma a linha da DRE', async ({ page }) => {
+  await abrir(page)
+  await irPara(page, 'DRE')
+  await page.locator('table.tab tr', { hasText: /^Manutenção/ }).locator('td.cel').nth(2).click()
+  const painel = page.getByRole('dialog', { name: 'Origem do número' })
+  await expect(painel.getByText('Soma do detalhe')).toBeVisible()
+  const valor = (await painel.locator('div.num').first().innerText()).replace(/[^\d]/g, '')
+  const soma = (await painel.locator('tr.tot td').last().innerText()).replace(/[^\d]/g, '')
+  expect(soma).toBe(valor)
+})
+
+test('RNF-07: a DRE exporta um arquivo .xlsx de verdade', async ({ page }) => {
+  await abrir(page)
+  await irPara(page, 'DRE')
+  const baixando = page.waitForEvent('download')
+  await page.getByRole('button', { name: /Excel \(\.xlsx\)/ }).click()
+  const arquivo = await baixando
+  expect(arquivo.suggestedFilename()).toBe('DRE.xlsx')
+  const caminho = await arquivo.path()
+  const { readFileSync } = await import('node:fs')
+  const bytes = readFileSync(caminho)
+  expect(bytes.subarray(0, 2).toString('latin1')).toBe('PK') // assinatura de arquivo zip
+  expect(bytes.toString('latin1')).toContain('xl/workbook.xml')
+})
+
+test('Indicadores: uma fórmula nova é validada e calcula o mesmo valor da margem do Painel', async ({ page }) => {
+  await abrir(page)
+  await irPara(page, 'Indicadores')
+  await page.getByPlaceholder('Ex.: Custo por real de receita').fill('Margem própria')
+  const formula = page.getByRole('textbox', { name: /^Fórmula/ })
+  await formula.fill('ZZZ + 1')
+  await expect(page.getByText('variável desconhecida: ZZZ')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Adicionar indicador' })).toBeDisabled()
+  await formula.fill('DRE910 / (DRE100 - DRE130)')
+  await expect(page.getByText(/Em 2027: 44,3%/)).toBeVisible()
+  await page.getByRole('button', { name: 'Adicionar indicador' }).click()
+  await expect(page.locator('main table').getByText('Margem própria')).toBeVisible()
+})
+
+test('Simulador: o cenário muda o resultado, não muda a origem e exige a Controladoria para virar versão', async ({ page }) => {
+  await abrir(page)
+  await irPara(page, 'Simulador')
+  await expect(page.getByRole('button', { name: 'Transformar em versão' })).toBeDisabled()
+  const trafego = page.locator('input[type=range]').first()
+  await trafego.fill('-0.1')
+  await expect(page.getByText('Cenário alterado')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Transformar em versão' })).toBeEnabled()
+  await irPara(page, 'Premissas')
+  await expect(page.getByLabel('Tarifa leve (R$)')).toHaveValue('9,50')
+})
+
+test('celular: a DRE cabe na tela e a coluna de rótulos não esconde os números', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Abrir menu' }).click()
+  await page.locator('.gaveta .nav', { hasText: /^DRE$/ }).click()
+  const sobra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  expect(sobra).toBeLessThanOrEqual(0)
+  const larguraRotulo = await page.locator('table.tab tbody th').first().evaluate((el) => el.getBoundingClientRect().width)
+  expect(larguraRotulo).toBeLessThanOrEqual(390 * 0.45)
+})
+
+test('tela grande (1920 px): sem rolagem lateral e o Painel usa a largura', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await abrir(page)
+  const sobra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  expect(sobra).toBeLessThanOrEqual(0)
+  const larguraPagina = await page.locator('main.pagina').evaluate((el) => el.getBoundingClientRect().width)
+  expect(larguraPagina).toBeGreaterThan(1400)
+})
+
+test('as telas não registram erro no console', async ({ page }) => {
+  const erros: string[] = []
+  page.on('console', (m) => { if (m.type() === 'error') erros.push(m.text()) })
+  page.on('pageerror', (e) => erros.push(e.message))
+  await abrir(page)
+  const nomes = await page.locator('nav .nav').allTextContents()
+  for (const n of nomes) { await nav(page, n.trim()).click(); await expect(page.locator('main h1')).toBeVisible() }
+  expect(erros).toEqual([])
+})
+
+test('plano guardado que não fecha um cálculo mostra o motivo e permite restaurar, sem ficar preso em "Calculando"', async ({ page }) => {
+  await abrir(page)
+  await page.evaluate(() => new Promise<void>((ok, erro) => {
+    const r = indexedDB.open('rotta-planejamento', 1)
+    r.onsuccess = () => {
+      const db = r.result
+      const g = db.transaction('kv', 'readonly').objectStore('kv').get('estado')
+      g.onsuccess = () => {
+        const e = g.result
+        e.versoes[0].premissas.meses = 999
+        const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(e, 'estado')
+        t.oncomplete = () => { db.close(); ok() }
+      }
+    }
+    r.onerror = () => erro(r.error)
+  }))
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Este plano não pôde ser calculado' })).toBeVisible()
+  await expect(page.getByText(/360 meses/)).toBeVisible()
+  await page.getByRole('button', { name: 'Restaurar dados de demonstração' }).click()
+  await expect(page.getByRole('heading', { name: /fecha com EBITDA/ })).toBeVisible()
+})
+
+test('sem IndexedDB o aplicativo abre com a demonstração e avisa que não consegue guardar', async ({ page }) => {
+  await page.addInitScript(() => { Object.defineProperty(window, 'indexedDB', { value: undefined, configurable: true }) })
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: /fecha com EBITDA/ })).toBeVisible()
+  await nav(page, 'Premissas').click()
+  const tarifa = page.getByLabel('Tarifa leve (R$)')
+  await tarifa.fill('10'); await tarifa.press('Tab')
+  await expect(page.getByText(/Não foi possível guardar suas alterações/)).toBeVisible({ timeout: 10_000 })
+})
+
+test('backup: baixa o arquivo e a restauração devolve exatamente os dados de antes', async ({ page }) => {
+  await abrir(page)
+  await verComo(page, 'u1')
+  await irPara(page, 'Auditoria e acessos')
+  const baixando = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Baixar backup' }).click()
+  const arquivo = await baixando
+  expect(arquivo.suggestedFilename()).toMatch(/^planejamento-backup-\d{4}-\d{2}-\d{2}\.json$/)
+  const caminho = await arquivo.path()
+  await irPara(page, 'Premissas')
+  const tarifa = page.getByLabel('Tarifa leve (R$)')
+  await tarifa.fill('11'); await tarifa.press('Tab')
+  await expect(tarifa).toHaveValue('11,00')
+  await irPara(page, 'Auditoria e acessos')
+  await page.locator('input[type=file][accept=".json"]').setInputFiles(caminho)
+  await expect(page.getByText('Substituir os dados atuais por este backup?')).toBeVisible()
+  await page.getByRole('button', { name: 'Substituir pelos dados do backup' }).click()
+  await expect(page.locator('.toast', { hasText: 'Backup restaurado.' })).toBeVisible()
+  await irPara(page, 'Premissas')
+  await expect(page.getByLabel('Tarifa leve (R$)')).toHaveValue('9,50')
+})
+
+test('backup inválido é recusado com o motivo e não altera nada', async ({ page }) => {
+  await abrir(page)
+  await irPara(page, 'Auditoria e acessos')
+  await page.locator('input[type=file][accept=".json"]').setInputFiles({ name: 'lixo.json', mimeType: 'application/json', buffer: Buffer.from('isto não é json') })
+  await expect(page.locator('.toast', { hasText: 'não é um JSON válido' })).toBeVisible()
+  await page.locator('input[type=file][accept=".json"]').setInputFiles({ name: 'outro.json', mimeType: 'application/json', buffer: Buffer.from('{"qualquer":"coisa"}') })
+  await expect(page.locator('.toast', { hasText: 'não é um backup deste sistema' })).toBeVisible()
+  await expect(page.getByText('Substituir os dados atuais por este backup?')).toBeHidden()
+})
+
+test('praça nova só entra a partir do mês de entrada e a saída antes da entrada é recusada', async ({ page }) => {
+  await abrir(page)
+  await irPara(page, 'Receita e tarifa')
+  const form = page.locator('form', { hasText: 'Adicionar praça' })
+  await form.getByLabel('Nome').fill('Praça 4 - Nova')
+  await form.getByLabel('Município', { exact: true }).fill('Mogi Mirim')
+  await form.getByLabel('VDM').fill('9000')
+  await form.getByLabel('Entra em').fill('2029-01')
+  await form.getByRole('button', { name: 'Adicionar praça' }).click()
+  await expect(page.getByRole('cell', { name: 'Praça 4 - Nova' })).toBeVisible()
+  await irPara(page, 'Painel')
+  await expect(page.getByRole('heading', { name: /2027 fecha com EBITDA de R\$.71,5.mi/ })).toBeVisible() // 2027 não mudou
+  await irPara(page, 'Receita e tarifa')
+  await page.getByLabel('Saída da Praça 4 - Nova').fill('2028-06')
+  await expect(page.locator('.toast', { hasText: 'não pode ser anterior à entrada' })).toBeVisible()
+})
+
+test('importação lê um arquivo .xlsx exportado pelo próprio sistema', async ({ page }) => {
+  await abrir(page)
+  await irPara(page, 'DRE')
+  const baixando = page.waitForEvent('download')
+  await page.getByRole('button', { name: /Excel \(\.xlsx\)/ }).click()
+  const caminho = await (await baixando).path()
+  await irPara(page, 'Importações')
+  await page.locator('input[type=file][accept*=".xlsx"]').setInputFiles(caminho)
+  await expect(page.getByLabel('Conteúdo')).toHaveValue(/Receita;/)
+})
+
+test('comparar versões mostra o que mudou nas premissas', async ({ page }) => {
+  await abrir(page)
+  await irPara(page, 'Versões e aprovações')
+  await expect(page.getByRole('heading', { name: 'O que mudou entre A e B' })).toBeVisible()
+  await expect(page.getByRole('row', { name: /Tarifa leve/ })).toBeVisible()
+})
+
+test('cada tela tem endereço próprio: o link abre a tela e o botão Voltar do navegador funciona', async ({ page }) => {
+  await page.goto('/#/dre')
+  await expect(page.getByRole('heading', { level: 1, name: 'DRE', exact: true })).toBeVisible()
+  await nav(page, 'Fluxo de caixa').click()
+  await expect(page).toHaveURL(/#\/fluxo$/)
+  await nav(page, 'Balanço').click()
+  await expect(page).toHaveURL(/#\/balanco$/)
+  await page.goBack()
+  await expect(page.getByRole('heading', { level: 1, name: 'Fluxo de caixa', exact: true })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('heading', { level: 1, name: 'DRE', exact: true })).toBeVisible()
+})
+
+test('endereço de tela inexistente cai no Painel, sem quebrar', async ({ page }) => {
+  await page.goto('/#/nao-existe')
+  await expect(page.getByRole('heading', { name: /fecha com EBITDA/ })).toBeVisible()
+})
+
+test('a cascata da DRE termina no resultado líquido e a do Fluxo no saldo final', async ({ page }) => {
+  await abrir(page)
+  await irPara(page, 'DRE')
+  await expect(page.getByRole('img', { name: /Da receita ao resultado líquido em 2027.*Resultado líquido: 39,4 mi/ })).toBeVisible()
+  await irPara(page, 'Fluxo de caixa')
+  await expect(page.getByRole('img', { name: /Caixa em 2027.*Saldo final: 8,8 mi/ })).toBeVisible()
+})

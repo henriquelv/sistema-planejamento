@@ -1,0 +1,47 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Arquivos de agentes, design e teste locais
+CLAUDE.md
+**/CLAUDE.md
+AGENTS.md
+.claude/
+.agents/
+.cursor/
+skills-lock.json
+start.md
+.impeccable/
+PRODUCT.md
+DESIGN.md
+**/e2e/_*
+**/e2e/*-capturas.spec.ts
+**/e2e/*-prova.spec.ts
+**/e2e/*-diag.spec.ts
+test-results/
+playwright-report/
+blob-report/
+.unslop-anything/
+.playwright-mcp/
+design/
