@@ -1,0 +1,57 @@
+// Contas por trás dos desenhos que explicam números: árvore de direcionadores e cascatas.
+import type { Plano } from '../dominio/plano'
+import { anosDe } from '../engine/longoprazo'
+import type { No } from './Arvore'
+import type { Etapa } from './cascata'
+import { fmt, fmtCompacto } from './format'
+import type { Tela } from './store'
+
+export const dinheiro = (n: number) => { const c = fmtCompacto(n); return c.u === 'mi' ? { v: fmt(n / 1e3, 1), u: 'R$ mi' } : { v: c.v, u: `R$ ${c.u}` } }
+const trecho = (s: readonly number[], de: number, ate: number) => s.slice(de, ate).reduce((a, b) => a + b, 0)
+
+/** Fecha a cascata: o que as etapas não explicam vira "Outros", para o último total nunca ser forçado. */
+export function fechar(inicio: Etapa, etapas: Etapa[], fim: Etapa): Etapa[] {
+  const resto = fim.valor - inicio.valor - etapas.reduce((t, e) => t + e.valor, 0)
+  return [{ ...inicio, total: true }, ...etapas, ...(Math.abs(resto) > 0.5 ? [{ rotulo: 'Outros', valor: resto }] : []), { ...fim, total: true }]
+}
+
+/** Do EBITDA de um plano ao de outro, nos meses [de, ate): cada degrau é o efeito de uma linha. */
+export function ponteEbitda(a: Plano, b: Plano, de: number, ate: number, rotA: string, rotB: string): Etapa[] {
+  const dif = (cod: string) => trecho(b.resultado.dre[cod], de, ate) - trecho(a.resultado.dre[cod], de, ate)
+  return fechar({ rotulo: rotA, valor: trecho(a.resultado.dre.DRE910, de, ate) }, [
+    { rotulo: 'Receita', valor: dif('DRE100') }, { rotulo: 'Tributos', valor: -dif('DRE130') }, { rotulo: 'Folha', valor: -dif('DRE211') },
+    { rotulo: 'Opex', valor: -(dif('DRE210') - dif('DRE211')) }, { rotulo: 'Custos contratuais', valor: -dif('DRE220') },
+  ], { rotulo: rotB, valor: trecho(b.resultado.dre.DRE910, de, ate) })
+}
+
+export function resumoAnual(plano: Plano) {
+  const r = plano.resultado, p = plano.premissas, a0 = p.anoInicial
+  const soma = (s: number[]) => anosDe(s, 'soma'), abs = (s: number[]) => soma(s).map(Math.abs), ult = (s: number[]) => anosDe(s, 'ultimo')
+  const receita = soma(r.dre.DRE100), tributos = soma(r.dre.DRE130), pessoal = soma(r.dre.DRE211), amort = abs(r.fluxo.amortizacao)
+  return {
+    receita, tributos, pessoal, liquida: receita.map((v, i) => v - tributos[i]), custos: soma(r.dre.DRE200), ebitda: soma(r.dre.DRE910), liquido: soma(r.dre.DRE900),
+    operacao: soma(r.dre.DRE210).map((v, i) => v - pessoal[i]), contratuais: soma(r.dre.DRE220), caixa: ult(r.fluxo.saldoFinal), tarifa: ult(plano.tarifaLeve),
+    invest: abs(r.fluxo.investimentos), ir: abs(r.fluxo.impostoRendaPago), dividendos: abs(r.fluxo.dividendosPagos), servico: abs(r.fluxo.juros).map((v, i) => v + amort[i]),
+    // Praças em operação em dezembro de cada ano, com o crescimento vegetativo (sem a sazonalidade, que só redistribui entre os meses).
+    vdm: receita.map((_, i) => p.pracas.filter((x) => (!x.inicio || x.inicio <= `${a0 + i}-12`) && (!x.fim || x.fim >= `${a0 + i}-12`)).reduce((t, x) => t + x.vdm, 0) * Math.pow(1 + p.crescimentoVegetativo, i)),
+  }
+}
+
+/** Nós da premissa ao caixa. Com `origem`, a variação compara com ela; sem, compara com o ano anterior. */
+export function nosDoPlano(plano: Plano, ano: number, origem?: Plano): No[] {
+  const s = resumoAnual(plano), o = origem && resumoAnual(origem)
+  const no = (id: string, rotulo: string, k: keyof typeof s, tela: Tela, col: number, lin: number, para?: string, extra?: Partial<No>): No => {
+    const v = s[k], d = dinheiro(v[ano]), ref = o ? o[k][ano] : ano > 0 ? v[ano - 1] : 0
+    return { id, rotulo, valor: d.v, unidade: d.u, variacao: ref ? v[ano] / ref - 1 : null, serie: v.slice(ano, ano + 6), tela, col, lin, para, ...extra }
+  }
+  const saida = { saida: true }
+  return [
+    no('trafego', 'Tráfego', 'vdm', 'premissas', 0, 0, 'receita', { valor: fmt(s.vdm[ano]), unidade: 'veíc./dia' }),
+    no('tarifa', 'Tarifa leve', 'tarifa', 'premissas', 0, 1, 'receita', { valor: fmt(s.tarifa[ano], 2), unidade: 'R$ em dez' }),
+    no('pessoal', 'Folha', 'pessoal', 'folha', 0, 3, 'custos', saida), no('operacao', 'Opex', 'operacao', 'opex', 0, 4, 'custos', saida), no('contratuais', 'Custos contratuais', 'contratuais', 'opex', 0, 5, 'custos', saida),
+    no('receita', 'Receita bruta', 'receita', 'receita', 1, 0.5, 'ebitda'), no('tributos', 'Tributos sobre a receita', 'tributos', 'dre', 1, 2, 'ebitda', saida), no('custos', 'Custos', 'custos', 'mapa', 1, 4, 'ebitda', saida),
+    no('ebitda', 'EBITDA', 'ebitda', 'dre', 2, 2, 'caixa', { resultado: true }),
+    no('ir', 'IR e CSLL pagos', 'ir', 'fluxo', 3, 0.5, 'caixa', saida), no('invest', 'Investimentos', 'invest', 'capex', 3, 3, 'caixa', saida), no('servico', 'Juros e amortização', 'servico', 'divida', 3, 4, 'caixa', saida), no('divid', 'Dividendos', 'dividendos', 'fluxo', 3, 5, 'caixa', saida),
+    no('caixa', 'Caixa em dezembro', 'caixa', 'fluxo', 4, 2, undefined, { resultado: true }),
+  ]
+}

@@ -7,7 +7,7 @@ export interface Etapa { rotulo: string; valor: number; /** Barra que parte do z
 const txt = (n: number) => { const a = Math.abs(n), c = fmtCompacto(a); return `${n < 0 ? '−' : ''}${c.u === 'mi' ? fmt(a / 1e3, 1) : c.v} ${c.u}` }
 
 /** Cascata: mostra como se chega de um total a outro. Sinal e rótulo acompanham a cor, que nunca é o único sinal. */
-export function Cascata({ etapas, titulo, altura = 260 }: { etapas: Etapa[]; titulo: string; altura?: number }) {
+export function Cascata({ etapas, titulo, altura = 260, aproximar }: { etapas: Etapa[]; titulo: string; altura?: number; /** Corta a base das barras de total para os degraus pequenos aparecerem; o corte fica marcado. */ aproximar?: boolean }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '')
   const caixa = useRef<HTMLDivElement>(null)
   const [L, setL] = useState(640)
@@ -24,15 +24,17 @@ export function Cascata({ etapas, titulo, altura = 260 }: { etapas: Etapa[]; tit
     acum = ate
     return { ...e, de, ate }
   })
-  const topo = Math.max(0, ...barras.flatMap((b) => [b.de, b.ate])), base = Math.min(0, ...barras.flatMap((b) => [b.de, b.ate]))
-  // Entradas e totais em verde, saídas em ardósia: igual na DRE e no Fluxo; o total se distingue pelo nome em negrito.
-  const corDe = (b: (typeof barras)[number]) => (b.total ? 'var(--dest)' : b.valor >= 0 ? 'var(--dest)' : 'var(--ardosia)')
-  const rotuloValor = (b: (typeof barras)[number]) => (b.total ? txt(b.valor) : `${b.valor >= 0 ? '+' : '−'}${txt(Math.abs(b.valor))}`)
+  const pontos = barras.flatMap((b) => (b.total ? [b.ate] : [b.de, b.ate])), menor = Math.min(...pontos), folga = (Math.max(...pontos) - menor) * 0.6
+  const cortado = !!aproximar && menor - folga > 0
+  const topo = Math.max(0, ...barras.flatMap((b) => [b.de, b.ate])), base = cortado ? menor - folga : Math.min(0, ...barras.flatMap((b) => [b.de, b.ate]))
+  // Totais em azul, o que soma em turquesa escuro, o que subtrai em cinza: igual em todas as cascatas. O sinal vem escrito.
+  const corDe = (b: (typeof barras)[number]) => (b.total ? 'var(--dest)' : b.valor >= 0 ? 'var(--ocre)' : 'var(--ardosia)')
+  const rotuloValor = (b: (typeof barras)[number]) => (b.total ? txt(b.valor) : Math.abs(b.valor) < 0.5 ? '0' : `${b.valor >= 0 ? '+' : '−'}${txt(Math.abs(b.valor))}`)
   const resumo = barras.map((b) => `${b.rotulo}: ${txt(b.valor)}`).join('; ')
   if (L < 560) {
     // Tela estreita: uma linha por etapa, nome à esquerda e valor à direita, sem rótulos que se sobrepõem.
     const lin = 36, er = Math.min(156, Math.round(L * 0.42)), dr = 72, alt = barras.length * lin + 8
-    const xh = (v: number) => er + ((v - base) / (topo - base || 1)) * (L - er - dr - 8)
+    const xh = (v: number) => er + ((Math.max(v, base) - base) / (topo - base || 1)) * (L - er - dr - 8)
     return (
       <div ref={caixa} className="cascata">
         <svg width={L} height={alt} viewBox={`0 0 ${L} ${alt}`} role="img" aria-labelledby={`${id}t`}>
@@ -50,12 +52,13 @@ export function Cascata({ etapas, titulo, altura = 260 }: { etapas: Etapa[]; tit
             )
           })}
         </svg>
+      {cortado && <p className="cascata-nota">Barras de total cortadas na base para os degraus aparecerem.</p>}
       </div>
     )
   }
   const mt = 26, mb = 34, ml = 8, mr = 8
   const util = L - ml - mr, n = barras.length, larg = Math.min(72, (util / n) * 0.62)
-  const y = (v: number) => mt + ((topo - v) / (topo - base || 1)) * (altura - mt - mb)
+  const y = (v: number) => mt + ((topo - Math.max(v, base)) / (topo - base || 1)) * (altura - mt - mb)
   const cx = (i: number) => ml + ((i + 0.5) * util) / n
   return (
     <div ref={caixa} className="cascata">
@@ -69,6 +72,7 @@ export function Cascata({ etapas, titulo, altura = 260 }: { etapas: Etapa[]; tit
           return (
             <g key={b.rotulo}>
               <rect x={cx(i) - larg / 2} y={y1} width={larg} height={h} rx={3} fill={cor}><title>{b.rotulo}: {txt(b.valor)}</title></rect>
+              {cortado && b.total && <path d={`M${cx(i) - larg / 2 - 3} ${y(0) - 14}l${larg + 6} -8v6l${-larg - 6} 8z`} fill="var(--sup)" />}
               {prox && <line x1={cx(i) + larg / 2} x2={cx(i + 1) - larg / 2} y1={y(b.ate)} y2={y(b.ate)} stroke="var(--texto3)" strokeDasharray="3 3" />}
               <text x={cx(i)} y={y1 - 6} textAnchor="middle" fontSize="12" fontWeight="600" fill="var(--texto)">{rotuloValor(b)}</text>
               <text x={cx(i)} y={altura - mb + 18} textAnchor="middle" fontSize="12" fontWeight={b.total ? 600 : 400} fill={b.total ? 'var(--texto)' : 'var(--texto2)'}>{b.rotulo.split(' ').reduce<string[]>((l, p) => { const u = l[l.length - 1]; if (u !== undefined && (u + ' ' + p).length <= 16) l[l.length - 1] = u + ' ' + p; else l.push(p); return l }, []).slice(0, 3).map((linha, k) => <tspan key={k} x={cx(i)} dy={k === 0 ? 0 : 14}>{linha}</tspan>)}</text>
@@ -76,6 +80,7 @@ export function Cascata({ etapas, titulo, altura = 260 }: { etapas: Etapa[]; tit
           )
         })}
       </svg>
+      {cortado && <p className="cascata-nota">Barras de total cortadas na base para os degraus aparecerem.</p>}
     </div>
   )
 }

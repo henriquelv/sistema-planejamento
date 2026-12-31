@@ -7,6 +7,7 @@ import { anosDe } from '../../engine/longoprazo'
 import { BALANCO, DRE, EXPLICACOES, FLUXO, serieAnual, serieMensal, type LinhaRel } from '../relatorio'
 import { useApp } from '../store'
 import { marcasAnuais } from '../marcos'
+import { Composicao } from '../Desenhos'
 import { Cascata, type Etapa } from '../cascata'
 import { comentar, comentariosVisiveis } from '../../gestao/gestao'
 import { NOME_CC } from '../../dominio/usuarios'
@@ -172,6 +173,8 @@ export function TelaFluxo() {
 }
 export function TelaBalanco() {
   const { props, plano } = useTabela(BALANCO)
+  const [anoB, setAnoB] = useState(0)
+  const parteB = (rotulo: string, cods: string[]) => ({ rotulo, partes: cods.map((c) => ({ rotulo: BALANCO.find((l) => l.cod === c)?.rotulo ?? c, valor: anosDe(plano.resultado.balanco[c], 'ultimo')[anoB] })) })
   const falhas = plano.resultado.check.filter((c) => Math.abs(c) >= TOLERANCIA_CHECK).length
   const { irPara } = useApp()
   return (
@@ -180,6 +183,8 @@ export function TelaBalanco() {
       {falhas === 0
         ? <Aviso tom="ok"><div className="aviso-linha"><span><b>Ativo e passivo batem em todos os {plano.meses} meses.</b> A versão pode ser enviada para aprovação.</span><button className="btn peq" onClick={() => irPara('versoes')}>Versões e aprovações</button></div></Aviso>
         : <Aviso tom="neg"><b>Ativo e passivo não batem em {falhas} {falhas === 1 ? 'mês' : 'meses'}.</b> A versão não pode ser enviada para aprovação.</Aviso>}
+      <Cartao titulo={`O que a empresa tem e deve, ${plano.premissas.anoInicial + anoB}`} sub="As duas barras têm o mesmo tamanho: ativo igual a passivo mais patrimônio." acoes={<label className="campo-inline">Ano <select className="sel" value={anoB} onChange={(e) => setAnoB(Number(e.target.value))}>{anosDe(plano.resultado.balanco.ativoTotal, 'ultimo').map((_, i) => <option key={i} value={i}>{plano.premissas.anoInicial + i}</option>)}</select></label>}>
+        <Composicao barras={[parteB('Ativo', ['permanente', 'contasReceber', 'disponivel', 'aplicacoes']), parteB('Passivo e patrimônio', ['patrimonioLiquido', 'emprestimos', 'dividendosAPagar', 'fornecedores', 'impostoRendaAPagar', 'tributos'])]} /></Cartao>
       <Cartao titulo="Balanço" sub="Saldos anuais são os de dezembro."><Tabela {...props} nomeArquivo="Balanço" /></Cartao>
     </>
   )

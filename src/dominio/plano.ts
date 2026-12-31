@@ -24,6 +24,8 @@ export interface Plano {
   tarifaLeve: number[]
   ajustes: AjusteRegistrado[]
   detalheCustos: LinhaDetalhe[]
+  /** Receita de pedágio de cada praça, na ordem de `premissas.pracas`. */
+  receitaPraca: number[][]
   intercompanyCusto: number[]
   intercompanyReceita: number[]
 }
@@ -197,7 +199,7 @@ export function calcularPlano(p: Premissas): Plano {
     inicial,
   }
   for (const c of Object.keys(custos)) if (!(CODIGOS_CUSTO as readonly string[]).includes(c)) throw new RangeError(`rubrica ${c} não suportada`)
-  return { premissas: p, meses: n, entrada, resultado: calcularMensal(entrada), tarifaLeve, ajustes, detalheCustos, intercompanyCusto, intercompanyReceita: interReceita }
+  return { premissas: p, meses: n, entrada, resultado: calcularMensal(entrada), tarifaLeve, ajustes, detalheCustos, receitaPraca, intercompanyCusto, intercompanyReceita: interReceita }
 }
 
 /** Realizado sintético: mesmas regras, tráfego e custos um pouco diferentes do orçado, até o mês de corte. */

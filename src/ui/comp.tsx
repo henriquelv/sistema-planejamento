@@ -95,9 +95,10 @@ export function Kpi({ rotulo, valor, unidade, variacao, contexto, destaque, posi
 
 export function Cabecalho({ titulo, texto, acoes, destaque }: { titulo: string; texto?: ReactNode; acoes?: ReactNode; destaque?: string }) {
   return (
-    <div className="cab">
-      <div><div className="titulo-linha"><h1>{titulo}</h1><Termo texto={titulo} soBotao /></div>{destaque && <p className="manchete">{destaque.replace(/R\$ /g, 'R$\u00a0').replace(/(\d) (mi|bi|mil)\b/g, '$1\u00a0$2')}</p>}{texto && <p>{texto}</p>}</div>
-      {acoes && <div className="linha-h nao-imprimir" style={{ alignItems: 'flex-end' }}>{acoes}</div>}
+    <div className="tit">
+      <div className="tit-nome"><h1>{titulo}</h1><Termo texto={titulo} soBotao /></div>
+      <div className="tit-texto">{destaque && <p className="manchete">{destaque.replace(/R\$ /g, 'R$\u00a0').replace(/(\d) (mi|bi|mil)\b/g, '$1\u00a0$2')}</p>}{texto && <p>{texto}</p>}</div>
+      {acoes && <div className="tit-acoes nao-imprimir">{acoes}</div>}
     </div>
   )
 }

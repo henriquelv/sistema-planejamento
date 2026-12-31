@@ -353,3 +353,15 @@ test('Opex: lança os 12 meses só pelo teclado e a seleção mostra contagem, m
   await expect(page.locator('.g-calculo')).toContainText('Células 4')
   await expect(page.locator('.g-calculo')).toContainText('Soma 1.887')
 })
+
+test('Simulador: a árvore mostra o efeito em cada etapa e o Balanço mostra as duas barras do mesmo tamanho', async ({ page }) => {
+  await abrir(page)
+  await irPara(page, 'Simulador')
+  await expect(page.locator('.no-var')).toHaveCount(0) // sem mudança, sem variação
+  await page.locator('input[type=range]').first().fill('-0.1')
+  await expect(page.locator('.no', { hasText: 'Tráfego' })).toContainText('−10,0%')
+  await expect(page.locator('.no', { hasText: 'EBITDA' }).locator('.no-var')).toContainText('−')
+  await irPara(page, 'Balanço')
+  const largura = async (i: number) => (await page.locator('.comp-barra').nth(i).locator('span').last().evaluate((e) => e.getBoundingClientRect().right))
+  expect(Math.abs((await largura(0)) - (await largura(1)))).toBeLessThan(2)
+})

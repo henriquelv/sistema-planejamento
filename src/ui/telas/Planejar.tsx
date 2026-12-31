@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Aviso, Cabecalho, Cartao, Chip, Gaveta, Icone, Titulo } from '../comp'
 import { Grade, type LinhaGrade } from '../Grade'
+import { Arvore, type No } from '../Arvore'
+import { Cascata } from '../cascata'
+import { Cronograma } from '../Desenhos'
+import { dinheiro, fechar } from '../pontes'
 import { baixarXlsx } from '../../exportar/baixar'
 import { COR, Grafico } from '../charts'
 import { CampoNum, useEditor } from '../campos'
@@ -170,6 +174,19 @@ export function TelaReceita() {
   const a0 = p.anoInicial
   const [form, setForm] = useState({ praca: p.pracas[0]?.id ?? '', mes: 1, fator: '1,05', motivo: '' })
   const [np, setNp] = useState({ nome: '', municipio: '', vdm: '', iss: '3,00', inicio: '' })
+  const { irPara } = useApp()
+  const ped = anosDe(r.dre.DRE111, 'soma').map((v, i) => v + anosDe(r.dre.DRE112, 'soma')[i]), bruta = anosDe(r.dre.DRE100, 'soma'), trib = anosDe(r.dre.DRE130, 'soma')
+  const pracasR = plano.premissas.pracas // as do plano calculado: `p` muda antes de o cálculo terminar
+  const linsR = Math.max(3, pracasR.length + 1)
+  const noR = (id: string, rotulo: string, v: number[], col: number, lin: number, para?: string, extra?: Partial<No>): No => { const d = dinheiro(v[0]); return { id, rotulo, valor: d.v, unidade: d.u, variacao: null, serie: v.slice(0, 6), col, lin, para, ...extra } }
+  const nosR: No[] = [
+    ...pracasR.map((x, i) => noR(x.id, x.nome, anosDe(plano.receitaPraca[i], 'soma'), 0, i, 'ped')),
+    noR('ped', 'Pedágio', ped, 1, Math.max(0, (pracasR.length - 1) / 2), 'bruta'),
+    noR('acess', 'Receitas acessórias', bruta.map((v, i) => v - ped[i]), 1, linsR - 1, 'bruta'),
+    noR('bruta', 'Receita bruta', bruta, 2, (linsR - 1) / 2, 'liq', { resultado: true }),
+    noR('trib', 'Tributos sobre a receita', trib, 2, linsR - 1 + (linsR > 3 ? 0 : 0.35), 'liq', { saida: true, tela: 'dre' }),
+    noR('liq', 'Receita líquida', bruta.map((v, i) => v - trib[i]), 3, (linsR - 1) / 2, undefined, { resultado: true, tela: 'dre' }),
+  ]
   const meses12 = Array.from({ length: 12 }, (_, i) => mesCurto(i, a0))
   const porAno = anosDe(r.dre.DRE100, 'soma')
   const fatorNum = Number(form.fator.replace(',', '.'))
@@ -177,6 +194,7 @@ export function TelaReceita() {
   return (
     <>
       <Cabecalho titulo="Receita e tarifa" destaque={`${a0}: receita de R$ ${fmtCompacto(r.dre.DRE100.slice(0, 12).reduce((x, y) => x + y, 0)).v} ${fmtCompacto(r.dre.DRE100.slice(0, 12).reduce((x, y) => x + y, 0)).u} em ${p.pracas.length} ${p.pracas.length === 1 ? 'praça' : 'praças'}, com ${fmt(p.pracas.reduce((x, y) => x + y.vdm, 0))} veículos por dia.`} texto="Receita de pedágio por praça, categoria, canal e tipo de tarifa. O VDM (volume diário médio) cresce pelo crescimento vegetativo e pela sazonalidade; a tarifa é reajustada uma vez por ano." />
+      <Cartao titulo={`Da praça à receita líquida, ${a0}`} sub={`Barras: ${a0} a ${a0 + Math.min(5, bruta.length - 1)}.`}><Arvore nos={nosR} irPara={irPara} rotulosSerie={bruta.slice(0, 6).map((_, i) => String(a0 + i))} cols={4} lins={linsR} /></Cartao>
       <div className="grade g2">
         <Cartao titulo={`Tarifa leve, ${a0} e ${a0 + 1}`} sub="R$ por passagem. Sobe no mês do aniversário tarifário.">
           <Grafico titulo="Tarifa leve por mês" rotulos={Array.from({ length: Math.min(24, plano.meses) }, (_, i) => mesCurto(i, a0))} altura={228} formatar={(n) => fmt(n, 2)} zeroBase={false} area
@@ -263,6 +281,7 @@ export function TelaFolha() {
         <Cartao className="kpi"><div className="rot">Custo de folha em {a0}</div><div className="val num">R$ {fmtCompacto(total[0]).v}<small>{fmtCompacto(total[0]).u}</small></div></Cartao>
         <Cartao className="kpi"><div className="rot">Encargos e provisões</div><div className="val num">{fmtPct(p.folha.encargos, 0)}<small>+ {fmtPct(p.folha.provisaoFeriasDecimo, 0)} de férias e 13º</small></div></Cartao>
       </div>
+      {porCC.length > 1 && <Cartao titulo={`Quem compõe a folha, ${a0}`} sub="Cada degrau é um centro de custo, com encargos e provisões."><Cascata titulo={`Folha de ${a0} por centro de custo`} altura={230} etapas={[...porCC.map((d) => ({ rotulo: NOME_CC[d.cc], valor: d.valores.slice(0, 12).reduce((x, y) => x + y, 0) })), { rotulo: 'Folha total', valor: total[0], total: true }]} /></Cartao>}
       <Cartao titulo={`Custo por centro de custo, ${a0}`} sub="R$ mil por mês, incluindo a provisão de férias e 13º (paga nos meses parametrizados).">
         <p className="dica-rolagem">Role ou deslize a tabela para o lado para ver os outros meses.</p>
         <div className="rolagem livre"><table className="tab"><thead><tr><th>Centro de custo</th><th className="ano">Total {a0}</th>{Array.from({ length: 12 }, (_, i) => <th key={i}>{mesCurto(i, a0)}</th>)}</tr></thead>
@@ -299,6 +318,7 @@ export function TelaOpex() {
   const [rat, setRat] = useState<{ conta: string; cc: string; nome: string } | null>(null)
   const [atual, setAtual] = useState<string | null>(null)
   const [detalhe, setDetalhe] = useState(() => window.innerWidth >= 1600)
+  const [composicao, setComposicao] = useState(() => window.innerHeight >= 1000)
   const [recolhidos, setRecolhidos] = useState<Set<string>>(new Set())
   const [filtroCc, setFiltroCc] = useState('todos'), [busca, setBusca] = useState('')
   const visiveis = plano.detalheCustos.filter((d) => d.rubrica !== 'DRE211' && (usuario.perfil === 'controladoria' || usuario.perfil === 'diretoria' || usuario.perfil === 'conselho' || ccs.includes(d.cc)))
@@ -364,6 +384,9 @@ export function TelaOpex() {
   const alteradas = visiveis.reduce((t, d) => t + (linhasPorConta.get(d.conta)!.manual?.filter((v) => v !== undefined && v !== null).length ?? 0), 0)
   const dAtual = visiveis.find((d) => d.conta === atual), lAtual = dAtual && linhasPorConta.get(dAtual.conta)
   const variacao = base ? totalBase / base - 1 : 0
+  const semRegra = visiveis.map((d) => ({ d, l: linhasPorConta.get(d.conta)! })).filter((x) => !x.l.regra)
+  const indiceR = semRegra.reduce((t, { l }) => t + (l.realizadoNoPeriodo / l.mesesDoPeriodo) * 12 * l.indice, 0)
+  const etapasOpex = fechar({ rotulo: 'Base realizada em 12 meses', valor: base }, [{ rotulo: 'Correção pelos índices', valor: indiceR }, { rotulo: 'Valores alterados', valor: totalBase - base - indiceR }, { rotulo: 'Contas por regra', valor: total - totalBase }], { rotulo: `Orçado ${a0}`, valor: total })
   const exportar = () => baixarXlsx('opex.xlsx', [{ nome: `Opex ${a0}`, linhas: [['CC', 'Conta', 'Descrição', `Total ${a0}`, ...Array.from({ length: 12 }, (_, i) => mesCurto(i, a0))], ...filtradas.map((d) => [d.cc, d.conta, d.nome, soma12(d.valores), ...d.valores.slice(0, 12)])] }])
 
   if (visiveis.length === 0) return <><Titulo titulo="Opex" /><Aviso>Você não tem centros de custo de Opex sob sua responsabilidade nesta versão.</Aviso></>
@@ -386,6 +409,7 @@ export function TelaOpex() {
         <button className="ferr-b" disabled={!lAtual || !!lAtual.regra} title={lAtual ? undefined : 'Escolha uma conta na tabela'} onClick={() => dAtual && setRat({ conta: dAtual.conta, cc: dAtual.cc, nome: dAtual.nome })}><Icone n="ratear" />Ratear</button>
         <button className="ferr-b" onClick={exportar}><Icone n="baixar" />Excel</button>
         <span className="esp" />
+        <button className="ferr-b" aria-pressed={composicao} onClick={() => setComposicao(!composicao)}><Icone n="indicador" />Composição</button>
         <button className="ferr-b" aria-pressed={detalhe} onClick={() => setDetalhe(!detalhe)}><Icone n="lateralD" />Detalhes</button>
       </div>
       {pend && (
@@ -397,6 +421,7 @@ export function TelaOpex() {
           <button className="btn" onClick={() => setPend(null)}>Cancelar</button>
         </div>
       )}
+      {composicao && <section className="bloco"><header><h2>Da base realizada ao orçado, {a0}</h2><span className="muted">R$</span></header><Cascata titulo={`Opex de ${a0}, da base realizada ao orçado`} etapas={etapasOpex} altura={190} aproximar /></section>}
       <div className={`area ${detalhe ? 'com-detalhe' : ''}`}>
         <Grade rotulo={`Opex de ${a0} por centro de custo e conta, em R$ mil`} linhas={linhas} recolhidos={recolhidos}
           aoRecolher={(id) => setRecolhidos((r) => { const n = new Set(r); if (!n.delete(id)) n.add(id); return n })}
@@ -484,6 +509,7 @@ export function TelaCapex() {
           <Grafico titulo="Capex e depreciação por ano" marcas={marcasAnuais(plano)} tipo="barras" rotulos={capexAno.map((_, i) => String(a0 + i))} altura={220} formatar={(n) => fmtCompacto(n).v + ' ' + fmtCompacto(n).u}
             series={[{ nome: 'Capex', cor: COR.dest, valores: capexAno }, { nome: 'Depreciação e amortização', cor: COR.ocre, valores: dep }]} />
       </Cartao>
+      {p.investimentos.length > 0 && <Cartao titulo="Cronograma das obras" sub="Do primeiro desembolso à entrada em operação."><Cronograma anoInicial={a0} obras={p.investimentos.slice(0, todos ? undefined : 8).map((i) => { const ms = i.cronograma.map((c) => c.mes).sort(); return { rotulo: i.classe, valor: i.valor, inicio: ms[0] ?? i.entradaOperacao, fim: ms.at(-1) ?? i.entradaOperacao, entrada: i.entradaOperacao } })} /></Cartao>}
       <Cartao titulo="Investimentos cadastrados">
         <p className="dica-rolagem">Role ou deslize a tabela para o lado para ver todas as colunas.</p>
         <div className="rolagem livre"><table className="tab"><thead><tr><th>Investimento</th><th>Valor (R$ mil)</th><th>Entrada em operação</th><th>Taxa anual</th><th>Parcelas de desembolso</th></tr></thead>
@@ -529,9 +555,14 @@ export function TelaDivida() {
   const [nc, setNc] = useState({ nome: '', principal: '', taxa: '12,00', prazo: '120', carencia: '0', sistema: 'SAC' as 'SAC' | 'PRICE', inicio: 12 })
   const principalNc = lerNumero(nc.principal) ?? 0, taxaNc = (lerNumero(nc.taxa) ?? -1) / 100, prazoNc = Number(nc.prazo), carNc = Number(nc.carencia)
   const ncOk = nc.nome.trim() && principalNc > 0 && taxaNc >= 0 && taxaNc <= 1 && Number.isInteger(prazoNc) && prazoNc >= 2 && Number.isInteger(carNc) && carNc >= 0 && carNc < prazoNc
+  const [anoD, setAnoD] = useState(0)
+  const iniD = anoD === 0 ? plano.entrada.emprestimo.saldoInicial : saldo[anoD - 1]
+  const etapasDivida = fechar({ rotulo: 'Dívida no início', valor: iniD }, [{ rotulo: 'Captação em contratos', valor: captTotal[anoD] - capt[anoD] }, { rotulo: 'Captação sugerida', valor: capt[anoD] }, { rotulo: 'Amortização', valor: -Math.abs(amort[anoD]) }], { rotulo: 'Dívida em dezembro', valor: saldo[anoD] })
   return (
     <>
       <Cabecalho titulo="Dívida e caixa" destaque={`A dívida de R$ ${fmtCompacto(plano.entrada.emprestimo.saldoInicial).v} ${fmtCompacto(plano.entrada.emprestimo.saldoInicial).u} termina ${a0} em R$ ${fmtCompacto(saldo[0]).v} ${fmtCompacto(saldo[0]).u}, com R$ ${fmtCompacto(amort[0]).v} ${fmtCompacto(amort[0]).u} amortizados no ano.`} texto="Juros vão para a DRE; a amortização do principal só aparece no Fluxo e no Balanço. Quando o saldo cairia abaixo do caixa mínimo, o sistema sugere a captação e os juros dela começam no mês seguinte." />
+      <Cartao titulo={`O que muda a dívida, ${a0 + anoD}`} sub={`Juros de R$ ${dinheiro(Math.abs(anosDe(r.fluxo.juros, 'soma')[anoD])).v} ${dinheiro(1e3).u.replace('R$ ', '')} no ano saem do caixa e não mudam o saldo.`} acoes={<label className="campo-inline">Ano <select className="sel" value={anoD} onChange={(e) => setAnoD(Number(e.target.value))}>{anos.map((y, i) => <option key={y} value={i}>{y}</option>)}</select></label>}>
+        <Cascata titulo={`Dívida em ${a0 + anoD}`} etapas={etapasDivida} altura={220} aproximar /></Cartao>
       <div className="grade g2">
         <Cartao titulo="Saldo devedor" sub={`Em dezembro de cada ano. Amortização em ${p.anoInicial}: R$ ${fmtCompacto(amort[0]).v} ${fmtCompacto(amort[0]).u}.${notaSubida}`}>
           <Grafico titulo="Saldo devedor por ano" marcas={marcasAnuais(plano)} rotulos={anos} altura={220} area formatar={(n) => fmtCompacto(n).v + ' ' + fmtCompacto(n).u}

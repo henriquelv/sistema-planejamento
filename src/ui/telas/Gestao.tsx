@@ -1,3 +1,5 @@
+import { Cascata } from '../cascata'
+import { ponteEbitda } from '../pontes'
 import { useMemo, useState } from 'react'
 import { Aviso, Cabecalho, Cartao, Chip, Gaveta, Icone } from '../comp'
 import { dataHora, fmt, fmtCompacto, fmtPct, lerNumero } from '../format'
@@ -154,6 +156,9 @@ function CompararVersoes() {
                 <span className="var">{igual ? 'sem diferença entre as versões' : `A ${v.absoluta > 0 ? 'acima' : 'abaixo'} de B em ${fmtCompacto(Math.abs(v.absoluta)).v} ${fmtCompacto(Math.abs(v.absoluta)).u} (${v.absoluta > 0 ? '+' : '−'}${fmtPct(Math.abs(v.percentual ?? 0))})`}</span>
               </li>)
           })}</ul>
+          <div className="sep" style={{ margin: '24px 0' }} />
+          <h3>De B para A: o que muda o EBITDA</h3>
+          <Cascata titulo="EBITDA da versão B à versão A" etapas={ponteEbitda(r.B, r.A, Math.min(ano, n - 1) * 12, Math.min(ano, n - 1) * 12 + 12, `B: ${vb!.nome}`, `A: ${va!.nome}`)} altura={220} aproximar />
           <div className="sep" style={{ margin: '24px 0' }} />
           <OQueMudou a={va!} b={vb!} />
           <div className="sep" style={{ margin: '24px 0' }} />

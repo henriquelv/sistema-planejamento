@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { FLUXO_FC, FLUXO_ORC } from './Gestao'
-import { Arvore, type No } from '../Arvore'
+import { Arvore } from '../Arvore'
+import { dinheiro, nosDoPlano, resumoAnual } from '../pontes'
 import { Aviso, Gaveta, Icone, Titulo } from '../comp'
 import { COR, Grafico } from '../charts'
 import { dataHora, fmt, fmtCompacto, fmtPct, mesCurto } from '../format'
@@ -9,7 +10,7 @@ import { valorIndicador, variaveisDoAno } from './Indicadores'
 import { anosDe } from '../../engine/longoprazo'
 import { TOLERANCIA_CHECK } from '../../engine/mensal'
 import { pode, tarefasDe } from '../../gestao/gestao'
-import { marcosDaConcessao } from '../marcos'
+import { marcasAnuais, marcosDaConcessao } from '../marcos'
 
 /** `macro`: mostra números dos demonstrativos, só para quem pode consultá-los (RNF-01). */
 interface Widget { id: string; rotulo: string; largura: 4 | 6 | 8 | 12; macro?: boolean }
@@ -19,6 +20,7 @@ const WIDGETS: Widget[] = [
   { id: 'resumo', rotulo: 'Resumo plurianual', largura: 8, macro: true },
   { id: 'situacao', rotulo: 'Situação do plano', largura: 4 },
   { id: 'marcos', rotulo: 'Marcos da concessão', largura: 4 },
+  { id: 'horizonte', rotulo: 'Horizonte de longo prazo', largura: 12, macro: true },
   { id: 'mensal', rotulo: 'Receita e EBITDA por mês', largura: 6, macro: true },
   { id: 'caixa', rotulo: 'Caixa no fim de cada ano', largura: 6, macro: true },
 ]
@@ -35,7 +37,6 @@ function lerConfig(): Config {
   return WIDGETS.map((w) => ({ id: w.id, visivel: true }))
 }
 
-const dinheiro = (n: number) => { const c = fmtCompacto(n); return c.u === 'mi' ? { v: fmt(n / 1e3, 1), u: 'R$ mi' } : { v: c.v, u: `R$ ${c.u}` } }
 const reais = (n: number) => { const d = dinheiro(n); return `R$ ${d.v} ${d.u.replace('R$ ', '')}` }
 
 export function Painel() {
@@ -50,56 +51,27 @@ export function Painel() {
   const mover = (i: number, d: -1 | 1) => { const c = [...cfg]; const j = i + d; if (j < 0 || j >= c.length) return; [c[i], c[j]] = [c[j], c[i]]; salvar(c) }
 
   const r = plano.resultado, p = plano.premissas
-  const soma = (s: number[]) => anosDe(s, 'soma'), ult = (s: number[]) => anosDe(s, 'ultimo')
-  const receita = soma(r.dre.DRE100), tributos = soma(r.dre.DRE130), custos = soma(r.dre.DRE200), ebitda = soma(r.dre.DRE910), liquido = soma(r.dre.DRE900), caixa = ult(r.fluxo.saldoFinal)
-  const pessoal = soma(r.dre.DRE211), operacao = soma(r.dre.DRE210).map((v, i) => v - pessoal[i]), contratuais = soma(r.dre.DRE220)
-  const recLiq = receita.map((v, i) => v - tributos[i])
+  const { receita, tributos, liquida: recLiq, custos, ebitda, liquido, caixa, invest } = useMemo(() => resumoAnual(plano), [plano])
   const margem = ebitda.map((v, i) => (recLiq[i] ? v / recLiq[i] : 0))
-  const pos = (s: number[]) => soma(s).map(Math.abs)
-  const invest = pos(r.fluxo.investimentos), irpj = pos(r.fluxo.impostoRendaPago), divid = pos(r.fluxo.dividendosPagos)
-  const servico = soma(r.fluxo.juros).map((v, i) => Math.abs(v) + Math.abs(soma(r.fluxo.amortizacao)[i]))
-  // Praças em operação em dezembro de cada ano, com o crescimento vegetativo (sem a sazonalidade, que só redistribui entre os meses).
-  const vdm = receita.map((_, i) => p.pracas.filter((x) => (!x.inicio || x.inicio <= `${a0 + i}-12`) && (!x.fim || x.fim >= `${a0 + i}-12`)).reduce((t, x) => t + x.vdm, 0) * Math.pow(1 + p.crescimentoVegetativo, i))
-  const tarifa = ult(plano.tarifaLeve)
+  const nos = useMemo(() => nosDoPlano(plano, ano), [plano, ano])
 
   const checkOk = r.check.every((c) => Math.abs(c) < TOLERANCIA_CHECK)
-  const i0 = r.alertasCaixaMinimo.findIndex(Boolean), captAno = soma(r.captacaoAutomatica)
+  const i0 = r.alertasCaixaMinimo.findIndex(Boolean), captAno = anosDe(r.captacaoAutomatica, 'soma')
   const tarefas = tarefasDe(estado, usuario, agora())
   const dias = Math.round((Date.parse(estado.calendario.fim) - Date.parse(agora().slice(0, 10))) / 86_400_000)
   const rotAnos = Array.from({ length: anos }, (_, i) => String(a0 + i))
   const mesesAno = Array.from({ length: 12 }, (_, k) => mesCurto(ano * 12 + k, a0))
-  const varsAno = useMemo(() => variaveisDoAno(plano, ano), [plano, ano])
+  const nAnos = Math.min(8, anos - ano)
+  const varsAnos = useMemo(() => Array.from({ length: anos }, (_, i) => (i >= ano && i < ano + nAnos ? variaveisDoAno(plano, i) : null)), [plano, anos, ano, nAnos])
   const ultima = [...estado.auditoria].reverse().find((x) => !x.registro.startsWith('comentario'))
   const etapas = versao.tipo === 'forecast' ? FLUXO_FC : FLUXO_ORC, etapa = etapas.indexOf(versao.situacao)
-
-  const no = (id: string, rotulo: string, s: number[], tela: Tela, col: number, lin: number, para?: string, extra?: Partial<No>): No => {
-    const d = dinheiro(s[ano])
-    return { id, rotulo, valor: d.v, unidade: d.u, variacao: ano > 0 && s[ano - 1] ? s[ano] / s[ano - 1] - 1 : null, serie: s.slice(ano, ano + 6), tela, col, lin, para, ...extra }
-  }
-  const nos: No[] = [
-    no('trafego', 'Tráfego', vdm, 'premissas', 0, 0, 'receita', { valor: fmt(vdm[ano]), unidade: 'veíc./dia' }),
-    no('tarifa', 'Tarifa leve', tarifa, 'premissas', 0, 1, 'receita', { valor: fmt(tarifa[ano], 2), unidade: 'R$ em dez' }),
-    no('pessoal', 'Folha', pessoal, 'folha', 0, 3, 'custos', { saida: true }),
-    no('operacao', 'Opex', operacao, 'opex', 0, 4, 'custos', { saida: true }),
-    no('contratuais', 'Custos contratuais', contratuais, 'opex', 0, 5, 'custos', { saida: true }),
-    no('receita', 'Receita bruta', receita, 'receita', 1, 0.5, 'ebitda'),
-    no('tributos', 'Tributos', tributos, 'dre', 1, 2, 'ebitda', { saida: true }),
-    no('custos', 'Custos', custos, 'mapa', 1, 4, 'ebitda', { saida: true }),
-    no('ebitda', 'EBITDA', ebitda, 'dre', 2, 2, 'caixa'),
-    no('ir', 'IR e CSLL pagos', irpj, 'fluxo', 3, 0.5, 'caixa', { saida: true }),
-    no('invest', 'Investimentos', invest, 'capex', 3, 3, 'caixa', { saida: true }),
-    no('servico', 'Juros e amortização', servico, 'divida', 3, 4, 'caixa', { saida: true }),
-    no('divid', 'Dividendos', divid, 'fluxo', 3, 5, 'caixa', { saida: true }),
-    no('caixa', 'Caixa em dezembro', caixa, 'fluxo', 4, 2),
-  ]
 
   const linhasResumo: { r: string; s: number[]; pct?: boolean; forte?: boolean; tela: Tela }[] = [
     { r: 'Receita bruta', s: receita, tela: 'receita' }, { r: 'Tributos sobre a receita', s: tributos.map((v) => -v), tela: 'dre' }, { r: 'Receita líquida', s: recLiq, forte: true, tela: 'dre' },
     { r: 'Custos', s: custos.map((v) => -v), tela: 'mapa' }, { r: 'EBITDA', s: ebitda, forte: true, tela: 'dre' }, { r: 'Margem EBITDA', s: margem, pct: true, tela: 'dre' },
     { r: 'Resultado líquido', s: liquido, forte: true, tela: 'dre' }, { r: 'Investimentos', s: invest.map((v) => -v), tela: 'capex' }, { r: 'Captação sugerida', s: captAno, tela: 'divida' }, { r: 'Caixa em dezembro', s: caixa, forte: true, tela: 'fluxo' },
-    ...(p.indicadores ?? []).filter((x) => x.formato === 'pct').map((x) => ({ r: x.nome, s: rotAnos.map((_, i) => valorIndicador(x, i === ano ? varsAno : variaveisDoAno(plano, i)) ?? 0), pct: true, tela: 'indicadores' as Tela })),
+    ...(p.indicadores ?? []).filter((x) => x.nome !== 'Receita líquida').map((x) => ({ r: x.nome, s: varsAnos.map((v) => (v && valorIndicador(x, v)) ?? 0), pct: x.formato === 'pct', tela: 'indicadores' as Tela })),
   ]
-  const nAnos = Math.min(8, anos - ano)
 
   const blocos: Record<string, ReactNode> = {
     processo: (
@@ -125,6 +97,9 @@ export function Painel() {
           <div><dt><Icone n="usuario" tam={16} />Suas pendências</dt><dd>{tarefas.length || 'Nenhuma'}</dd></div>
           <div><dt><Icone n="versoes" tam={16} />Última alteração</dt><dd>{ultima ? `${usuarios.find((u) => u.id === ultima.usuario)?.nome ?? ultima.usuario}, ${dataHora(ultima.em)}` : 'Nenhuma'}</dd></div>
         </dl></section>),
+    horizonte: (
+      <section className="bloco"><header><h2>Horizonte de {anos} {anos === 1 ? 'ano' : 'anos'}</h2><span className="muted">Receita e EBITDA por ano, R$</span></header>
+        <Grafico titulo="Receita e EBITDA por ano" tipo="barras" rotulos={rotAnos} altura={250} marcas={marcasAnuais(plano)} formatar={(n) => `${fmtCompacto(n).v} ${fmtCompacto(n).u}`} series={[{ nome: 'Receita', cor: COR.dest, valores: receita }, { nome: 'EBITDA', cor: COR.ocre, valores: ebitda }]} /></section>),
     mensal: (
       <section className="bloco"><header><h2>Receita e EBITDA, {a0 + ano}</h2><span className="muted">R$ mil</span></header>
         <Grafico titulo="Receita e EBITDA por mês" tipo="barras" rotulos={mesesAno} altura={200} series={[{ nome: 'Receita', cor: COR.dest, valores: r.dre.DRE100.slice(ano * 12, ano * 12 + 12) }, { nome: 'EBITDA', cor: COR.ocre, valores: r.dre.DRE910.slice(ano * 12, ano * 12 + 12) }]} /></section>),
