@@ -5,7 +5,7 @@ import { responder, type PedidoCalculo, type RespostaCalculo } from '../dominio/
 import { estadoInicial } from '../dominio/inicial'
 import { MES_CORTE } from '../dominio/importar'
 import { CENTROS_DE_CUSTO, USUARIOS_DEMO } from '../dominio/usuarios'
-import { ccsVisiveis, desfazerAlteracao, pode, type Estado, type Perfil, type RegraAlerta, type Usuario, type Versao } from '../gestao/gestao'
+import { ccsVisiveis, desfazerAlteracao, pode, substituirDados, type Estado, type Perfil, type RegraAlerta, type Usuario, type Versao } from '../gestao/gestao'
 import type { Premissas } from '../dominio/premissas'
 import type { LinhaRel } from './relatorio'
 
@@ -56,6 +56,8 @@ export const ALERTAS_EXEMPLO: RegraAlerta[] = [
   { id: 'ex3', nome: 'Tamanho da dívida', metrica: 'dividaEbitda', sinal: 'acima', limite: 3 },
 ]
 const chaveInicial = (id: string) => `rotta.telaInicial.${id}`
+
+const SEM_ACESSO: Usuario = { id: '', nome: 'Sem acesso', perfil: 'areas', ccs: [] }
 
 export interface AvisoUI { id: number; tipo: 'ok' | 'recusa'; texto: string }
 export interface Rastro { linha: LinhaRel; mes: number | null; ano: number | null }
@@ -150,7 +152,8 @@ function Interno({ inicial, armazem, children }: { inicial: Estado; armazem: Ret
   const [usuarioId, setUsuarioId] = useState(() => localStorage.getItem('rotta.usuario') ?? 'u1')
   const [versaoId, setVersaoId] = useState(() => localStorage.getItem('rotta.versao') ?? 'v1')
   const usuarios = estado.usuarios ?? USUARIOS_DEMO
-  const usuario = usuarios.find((u) => u.id === usuarioId && !u.inativo) ?? usuarios.find((u) => !u.inativo) ?? USUARIOS_DEMO[0]
+  const comAcesso = usuarios.find((u) => u.id === usuarioId && !u.inativo)
+  const usuario = comAcesso ?? SEM_ACESSO // acesso encerrado nunca vira a identidade de outra pessoa
   const primeiraTela = (u: Usuario): Tela => { const g = localStorage.getItem(chaveInicial(u.id)), n = NAV.find((x) => x.id === g && x.acesso(u.perfil)); return n?.id ?? (u.perfil === 'administrador' ? 'usuarios' : 'painel') }
   const [tela, setTela] = useState<Tela>(() => telaDoHash() ?? primeiraTela(usuario))
   const [, atualizar] = useState(0)
@@ -230,8 +233,7 @@ function Interno({ inicial, armazem, children }: { inicial: Estado; armazem: Ret
     } catch (err) { avisar('recusa', (err as Error).message) }
   }, [avisar, aplicar])
   const restaurarBackup = useCallback((novo: Estado) => {
-    const u = usuarioObj.current
-    aplicar({ ...novo, auditoria: [...novo.auditoria, { usuario: u.id, em: agoraLocal(), registro: 'backup:restaurado', anterior: '', novo: `${novo.versoes.length} versões` }] })
+    try { aplicar(substituirDados(ref.current, novo, usuarioObj.current, { agora: agoraLocal(), registro: 'backup:restaurado' })) } catch (err) { avisar('recusa', (err as Error).message); return }
     pilha.current = []; setNPilha(0)
     setVersaoId(novo.versoes[0].id)
     avisar('ok', 'Backup restaurado.')
@@ -247,7 +249,12 @@ function Interno({ inicial, armazem, children }: { inicial: Estado; armazem: Ret
     window.addEventListener('popstate', aoVoltar)
     return () => window.removeEventListener('popstate', aoVoltar)
   }, [])
-  const restaurar = useCallback(() => { aplicar(estadoInicial(new Date())); setVersaoId('v1'); setUsuarioId('u1'); avisar('ok', 'Dados de demonstração restaurados.') }, [avisar, aplicar])
+  const restaurar = useCallback(() => {
+    const ini = estadoInicial(new Date())
+    // O histórico e os acessos ficam: voltar aos dados de demonstração não apaga quem fez o quê.
+    try { aplicar(substituirDados(ref.current, { ...ini, usuarios: ref.current.usuarios, auditoria: [...ref.current.auditoria, ...ini.auditoria] }, usuarioObj.current, { agora: agoraLocal(), registro: 'demonstracao:restaurada' })) } catch (err) { avisar('recusa', (err as Error).message); return }
+    pilha.current = []; setNPilha(0); setVersaoId('v1'); avisar('ok', 'Dados de demonstração restaurados.')
+  }, [avisar, aplicar])
 
   const ccs = useMemo(() => ccsVisiveis(usuario, CENTROS_DE_CUSTO.map((c) => c.cc)), [usuario])
   const valor: Ctx = {
@@ -264,12 +271,14 @@ function Interno({ inicial, armazem, children }: { inicial: Estado; armazem: Ret
     restaurarBackup, podeDesfazer: nPilha > 0, rotuloDesfazer: pilha.current[pilha.current.length - 1]?.descricao ?? '', desfazer,
     trocarVersao: setVersaoId, agir, agora: agoraLocal, avisos, avisar, rastro, abrirRastro, restaurar,
   }
+  const entrar = <label className="campo" style={{ minWidth: 260 }}><span className="rotulo">Entrar como</span><select value={usuario.id} onChange={(e) => valor.trocarUsuario(e.target.value)}>{!comAcesso && <option value="">Escolha</option>}{usuarios.filter((u) => !u.inativo).map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}</select></label>
+  if (!comAcesso) return <main className="carregando" style={{ maxWidth: 520, margin: '0 auto', textAlign: 'center' }}><h1>Acesso encerrado</h1><p>Este usuário não tem mais acesso ao planejamento. Fale com o Administrador ou entre com outro usuário.</p>{entrar}</main>
   if (!calc && erroPlano) {
     return (
       <div className="carregando" role="alert" style={{ maxWidth: 520, margin: '0 auto', textAlign: 'center' }}>
         <h2>Este plano não pôde ser calculado</h2>
         <p>As premissas guardadas não fecham um cálculo: {erroPlano}</p>
-        <button className="btn prim" onClick={restaurar}>Restaurar dados de demonstração</button>
+        {pode(usuario.perfil, 'abrirPlanejamento') || pode(usuario.perfil, 'gerirUsuarios') ? <button className="btn prim" onClick={restaurar}>Restaurar dados de demonstração</button> : <><p>Só a Controladoria ou o Administrador pode restaurar os dados.</p>{entrar}</>}
       </div>
     )
   }

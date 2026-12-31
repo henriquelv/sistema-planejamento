@@ -154,7 +154,7 @@ function Paleta({ fechar }: { fechar: () => void }) {
     ...NAV.filter((n) => n.acesso(usuario.perfil)).map((n) => ({ rot: `Ir para ${n.rotulo}`, ic: n.icone, f: () => irPara(n.id) })),
     { rot: 'Alternar tema claro e escuro', ic: 'lua', f: alternarTema },
     { rot: 'Letras maiores ou normais', ic: 'busca', f: alternarLetras },
-    { rot: 'Restaurar dados de demonstração', ic: 'importar', f: restaurar },
+    ...(usuario.perfil === 'controladoria' || usuario.perfil === 'administrador' ? [{ rot: 'Restaurar dados de demonstração', ic: 'importar', f: restaurar }] : []),
   ].filter((i) => semAcento(i.rot).includes(t))
     const pode = NAV.find((n) => n.id === 'assistente')!.acesso(usuario.perfil), pergunta = { rot: `Perguntar: ${q.trim()}`, ic: 'comentario', f: () => perguntar(q.trim()) }
     return pode && t.length > 2 ? (fixos.length ? [...fixos, pergunta] : [pergunta]) : fixos

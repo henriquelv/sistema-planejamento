@@ -113,3 +113,12 @@ test('gráfico: a legenda esconde e mostra a série', async ({ page }) => {
   await b.click(); await expect(b).toHaveAttribute('aria-pressed', 'false')
   await b.click(); await expect(b).toHaveAttribute('aria-pressed', 'true')
 })
+
+test('acesso encerrado: a pessoa vê o aviso e não assume a identidade de outra', async ({ page }) => {
+  await page.addInitScript(() => { if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem('rotta.usuario', 'u-encerrado') } })
+  await page.goto('/#/dre')
+  await expect(page.getByRole('heading', { name: 'Acesso encerrado' })).toBeVisible()
+  await expect(page.locator('body')).not.toContainText('R$')
+  await page.getByLabel('Entrar como').selectOption({ label: 'Carla Duarte' })
+  await expect(page.locator('main h1')).toHaveText('DRE')
+})

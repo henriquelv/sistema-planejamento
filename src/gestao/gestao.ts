@@ -108,7 +108,7 @@ function validarEdicao(e: Estado, v: Versao, u: Usuario, cc: string, ctx: Contex
 
 function registrarElaboracao(e: Estado, v: Versao, u: Usuario, cc: string, o: OpcoesLancamento, acao: string): Estado {
   if (o.premissas) exigirEditavel(v)
-  const elaboradores = v.elaboradores?.includes(u.id) ? v.elaboradores : [...(v.elaboradores ?? []), u.id]
+  const elaboradores = comElaborador(v, u)
   const novo: Versao = { ...v, elaboradores, premissas: o.premissas ?? v.premissas }
   return trocar(e, novo, auditar(u, o, o.registro ?? `${acao}:${v.id}:${cc}`, o.anterior ?? '', o.novo ?? ''))
 }
@@ -139,8 +139,11 @@ export function alterarPremissas(
   if (dia < e.calendario.inicio || dia > e.calendario.fim) {
     throw new Error(`fora do calendário de planejamento (${e.calendario.inicio} a ${e.calendario.fim})`)
   }
-  return trocar(e, { ...v, premissas: o.premissas }, auditar(u, o, `premissa:${v.id}:${o.descricao}`, o.anterior ?? '', o.novo ?? ''))
+  return trocar(e, { ...v, premissas: o.premissas, elaboradores: comElaborador(v, u) }, auditar(u, o, `premissa:${v.id}:${o.descricao}`, o.anterior ?? '', o.novo ?? ''))
 }
+
+/** Quem pôs valor na versão fica marcado nela: trocar de perfil depois não o deixa aprovar o próprio trabalho. */
+const comElaborador = (v: Versao, u: Usuario) => (v.elaboradores?.includes(u.id) ? v.elaboradores : [...(v.elaboradores ?? []), u.id])
 
 /** RF-26: só a Controladoria trava o início e o fim do período de planejamento. */
 export function definirCalendario(e: Estado, u: Usuario, c: { inicio: string; fim: string }, o: Contexto): Estado {
@@ -245,7 +248,7 @@ export function novaVersaoDe(e: Estado, origemId: string, novoId: string, nome: 
   if (e.versoes.some((x) => x.id === novoId)) throw new Error(`já existe a versão ${novoId}`)
   const copia: Versao = {
     ...origem, id: novoId, nome, situacao: 'Em preparação', oficial: false, origemId,
-    modulosReabertos: undefined, elaboradores: [], premissas: structuredClone(origem.premissas),
+    modulosReabertos: undefined, elaboradores: [u.id], premissas: structuredClone(origem.premissas),
   }
   return { ...e, versoes: [...e.versoes, copia], auditoria: [...e.auditoria, auditar(u, o, `versao:${novoId}`, '', `cópia de ${origemId}`)] }
 }
@@ -322,6 +325,22 @@ export function salvarUsuario(e: Estado, atuais: readonly Usuario[], novo: Usuar
   const usuarios = antes ? atuais.map((x) => (x.id === novo.id ? salvo : x)) : [...atuais, salvo]
   if (!usuarios.some((x) => x.perfil === 'administrador' && !x.inativo)) throw new Error('o sistema precisa de ao menos um Administrador com acesso')
   return { ...e, usuarios, auditoria: [...e.auditoria, auditar(u, o, `usuario:${novo.id}`, antes ? descreverUsuario(antes) : '', descreverUsuario(salvo))] }
+}
+
+/** A lista de acessos de um arquivo é confiável? Perfis e centros conhecidos, sem repetição e com um Administrador. */
+export function acessosValidos(x: unknown, ccsExistentes: readonly string[]): x is Usuario[] {
+  if (!Array.isArray(x)) return false
+  const l = x as Usuario[]
+  return l.every((u) => u && typeof u.id === 'string' && !!u.id && typeof u.nome === 'string' && !!u.nome.trim() && Object.values(PERMISSOES).flat().includes(u.perfil) && Array.isArray(u.ccs) && u.ccs.every((c) => ccsExistentes.includes(c)))
+    && new Set(l.map((u) => u.id)).size === l.length && l.some((u) => u.perfil === 'administrador' && !u.inativo)
+}
+
+/** Troca os dados pelos de um arquivo. Os acessos atuais só mudam pelas mãos de quem gere usuários. */
+export function substituirDados(atual: Estado, novo: Estado, u: Usuario, o: Contexto & { registro: string }): Estado {
+  if (!pode(u.perfil, 'abrirPlanejamento') && !pode(u.perfil, 'gerirUsuarios')) throw new Error('só a Controladoria ou o Administrador substitui os dados')
+  const usuarios = pode(u.perfil, 'gerirUsuarios') && novo.usuarios ? novo.usuarios : atual.usuarios
+  const mudou = JSON.stringify(usuarios) !== JSON.stringify(atual.usuarios)
+  return { ...novo, usuarios, auditoria: [...novo.auditoria, auditar(u, o, o.registro, '', `${novo.versoes.length} versões${mudou ? ', com troca da lista de acessos' : ''}`)] }
 }
 
 // ----- Alertas -----

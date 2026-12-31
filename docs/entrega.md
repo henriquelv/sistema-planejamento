@@ -4,7 +4,7 @@ Valores em R$ mil. Todas as regras citadas vêm do documento "Documentação do 
 
 ## O que roda hoje
 
-Aplicativo web com 22 telas, calculando 30 anos (360 meses) na hora. Dados fictícios. Tudo no navegador: sem servidor, sem Protheus, sem login corporativo.
+Aplicativo web com 27 telas, calculando 30 anos (360 meses) na hora. Dados fictícios. Tudo no navegador: sem servidor, sem Protheus, sem login corporativo.
 
 Cobertura dos 47 requisitos funcionais: 39 prontos, 7 parciais e 1 fora (integração com o Protheus).
 
@@ -23,6 +23,13 @@ Cobertura dos 47 requisitos funcionais: 39 prontos, 7 parciais e 1 fora (integra
 | Regras de risco | Testadas também as recusas: perfil sem permissão, fora do calendário, versão congelada, quem elabora aprovar, Check diferente de zero, reprovação sem motivo |
 
 ## Além do documento
+
+- **Assistente:** pergunta em português e resposta com número, gráfico ou tabela, calculada na hora pelo próprio sistema. Simula mudanças ("E se o tráfego cair 10%?"), explica variações e diz quando não entendeu. Não usa serviço externo.
+- **Acompanhamento:** o sistema ordena sozinho os desvios pelo efeito em reais e confere limites (margem, cobertura, dívida, caixa, captação) em todos os anos do plano.
+- **Cenários:** até três, lado a lado com o plano, com a diferença em cada resultado e um gráfico comum.
+- **Faixas de risco:** 400 recálculos do plano com premissas sorteadas; mostra a faixa provável de cada resultado e a chance de precisar captar por ano.
+- **Usuários e perfis:** o Administrador cria, edita e encerra acessos; toda mudança vai para a auditoria. Em "Meu perfil", cada pessoa escolhe tema, tamanho das letras e a tela que abre primeiro.
+- **A estrada da concessão:** na Visão geral, arrastar o marcador troca o ano de todos os números.
 
 - **Apresentação:** dez quadros com os números da versão aberta, em tela cheia ou PDF, para a reunião do Conselho.
 - **Sensibilidade e metas:** qual premissa mais mexe com cada resultado e quanto ela precisa mudar para chegar a uma meta.
@@ -131,6 +138,8 @@ O botão Desfazer agora diz o que vai desfazer ("Desfazer: Tarifa leve (R$)").
 - Juros por contrato: cada financiamento rende na sua taxa. Um contrato novo só passa a render no mês seguinte ao da captação.
 
 ## Pendências para decidirmos
+
+As perguntas ao cliente, com opções e recomendação, estão em `docs/duvidas.md`.
 
 1. **Segurança real.** O "Ver como" é um seletor de demonstração e as permissões são aplicadas no navegador. Em produção elas precisam ser aplicadas no servidor, com login único. Sem isso, nada é seguro. Recomendação: antes de qualquer uso com dados reais, construir o servidor e o login.
 2. **Decisão 4 (de/para entre os demonstrativos).** Usei o de/para proposto no anexo do documento. Precisa da validação da Controladoria. Os arquivos originais (Modelo.xlsx, Descritivo, diagramas) não estavam na pasta; confirmar as rubricas contra eles.

@@ -14,7 +14,7 @@ Fontes: pedido do cliente (sistema fácil de usar e de entender), WCAG 2.2 (crit
 
 ## Critérios de aceite
 
-- CA-US-01: numa tela de 390 px com toque, nenhum botão, campo ou lista visível no topo e no conteúdo do Painel, das Premissas e do Orçado x real tem altura menor que 44 px. Nenhuma das telas do menu fica mais larga que a tela do celular (sem rolagem para o lado).
+- CA-US-01: numa tela de 390 px com toque, nenhum botão, campo ou lista visível no topo e no conteúdo do Painel, das Premissas, do Orçado x real, do Acompanhamento, do Assistente, dos Cenários e das Faixas de risco tem altura menor que 44 px. Nenhuma das telas do menu fica mais larga que a tela do celular (sem rolagem para o lado).
 - CA-US-02: ao tocar em "Letras maiores", o texto do conteúdo fica maior; depois de recarregar a página continua maior; tocar de novo volta ao normal.
 - CA-US-03: no Painel, tocar no "?" de EBITDA abre a explicação "Resultado da operação antes de juros, impostos sobre o lucro, depreciação e amortização"; Esc fecha.
 - CA-US-04: em tela de toque, tocar em "+" na tarifa leve aumenta o valor em R$ 0,10 e o plano recalcula; o valor nunca passa dos limites do campo.
