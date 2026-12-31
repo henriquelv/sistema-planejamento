@@ -201,7 +201,7 @@ test('tela grande (1920 px): sem rolagem lateral e o Painel usa a largura', asyn
 })
 
 test('as telas não registram erro no console', async ({ page }) => {
-  test.setTimeout(90_000) // abre as 19 telas
+  test.setTimeout(90_000) // abre as 22 telas
   const erros: string[] = []
   page.on('console', (m) => { if (m.type() === 'error') erros.push(m.text()) })
   page.on('pageerror', (e) => erros.push(e.message))
@@ -211,7 +211,7 @@ test('as telas não registram erro no console', async ({ page }) => {
     await page.getByRole('group', { name: 'Áreas' }).getByRole('button', { name: a }).click()
     for (const n of await page.locator('nav .nav').allTextContents()) { await nav(page, n.trim()).click(); await expect(page.locator('main h1')).toBeVisible(); vistas++ }
   }
-  expect(vistas).toBe(19)
+  expect(vistas).toBe(22)
   expect(erros).toEqual([])
 })
 
@@ -221,13 +221,17 @@ test('plano guardado que não fecha um cálculo mostra o motivo e permite restau
     const r = indexedDB.open('rotta-planejamento', 1)
     r.onsuccess = () => {
       const db = r.result
-      const g = db.transaction('kv', 'readonly').objectStore('kv').get('estado')
-      g.onsuccess = () => {
-        const e = g.result
-        e.versoes[0].premissas.meses = 999
-        const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(e, 'estado')
-        t.oncomplete = () => { db.close(); ok() }
+      const estragar = () => {
+        const g = db.transaction('kv', 'readonly').objectStore('kv').get('estado')
+        g.onsuccess = () => {
+          const e = g.result
+          if (!e) { setTimeout(estragar, 50); return } // o aplicativo ainda não gravou pela primeira vez
+          e.versoes[0].premissas.meses = 999
+          const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(e, 'estado')
+          t.oncomplete = () => { db.close(); ok() }
+        }
       }
+      estragar()
     }
     r.onerror = () => erro(r.error)
   }))
@@ -364,4 +368,84 @@ test('Simulador: a árvore mostra o efeito em cada etapa e o Balanço mostra as 
   await irPara(page, 'Balanço')
   const largura = async (i: number) => (await page.locator('.comp-barra').nth(i).locator('span').last().evaluate((e) => e.getBoundingClientRect().right))
   expect(Math.abs((await largura(0)) - (await largura(1)))).toBeLessThan(2)
+})
+
+test('previsão: rever um mês da receita recalcula os demonstrativos; o realizado não aceita edição', async ({ page }) => {
+  await abrir(page)
+  await irPara(page, 'Previsão')
+  const grade = page.getByRole('table', { name: /Direcionadores da previsão/ })
+  await expect(grade.getByRole('textbox', { name: /Receita de pedágio, jun\/27/ })).toHaveCount(0)
+  const lucro = page.getByRole('row', { name: /^Resultado líquido/ }).last()
+  const antes = await lucro.innerText()
+  const cel = grade.getByRole('textbox', { name: 'Receita de pedágio, set/27' })
+  await cel.fill('20000'); await cel.press('Tab')
+  await expect(page.getByText('1 mês revisto.')).toBeVisible()
+  await expect.poll(() => lucro.innerText()).not.toBe(antes)
+  await expect(page.getByText('Balanço fecha')).toBeVisible()
+  await page.getByRole('button', { name: 'Descartar revisões' }).click()
+  await expect.poll(() => lucro.innerText()).toBe(antes)
+})
+
+test('carga do realizado: recusa total e mês futuro com motivo, e o valor chega ao Orçado x real', async ({ page }) => {
+  await abrir(page)
+  await irPara(page, 'Importações')
+  await page.getByRole('button', { name: 'Realizado do ano por linha' }).click()
+  await page.getByLabel('Conteúdo').fill('linha;mes;valor\n3.4.01;2027-01;9999\nDRE910;2027-01;1\n3.4.01;2027-09;5')
+  await page.getByRole('button', { name: 'Validar' }).click()
+  await expect(page.getByRole('heading', { name: 'Rejeitados: 2' })).toBeVisible()
+  await expect(page.getByText(/Totais são sempre calculados/)).toBeVisible()
+  await page.getByRole('button', { name: 'Importar registros válidos' }).click()
+  await expect(page.locator('.toast', { hasText: '1 registro(s) aplicados' })).toBeVisible()
+  await irPara(page, 'Orçado x real')
+  await page.locator('.tit label', { hasText: 'Mês' }).locator('select').selectOption('0')
+  await expect(page.getByRole('cell', { name: '9.999', exact: true })).toBeVisible()
+})
+
+test('análise livre: o total bate com a DRE, compara com o realizado e a área só vê os seus centros de custo', async ({ page }) => {
+  await abrir(page)
+  await irPara(page, 'Análise livre')
+  await expect(page.getByRole('row', { name: /^Total/ })).toContainText('89.894') // custos de 2027 na DRE
+  await page.getByLabel('Realizado', { exact: true }).check()
+  await expect(page.getByRole('columnheader', { name: 'Realizado' })).toBeVisible()
+  await expect(page.getByText('entram só os meses que já aconteceram')).toBeVisible()
+  await verComo(page, 'u2')
+  await expect(page.getByRole('row', { name: /2100/ })).toBeVisible()
+  await expect(page.getByRole('row', { name: /4100/ })).toHaveCount(0)
+  await expect(page.getByLabel('Medida')).toHaveCount(0) // receita é dos demonstrativos
+})
+
+test('gráfico próprio: cria, continua depois de recarregar e some para quem não vê demonstrativos', async ({ page }) => {
+  await abrir(page)
+  await page.getByRole('button', { name: 'Criar gráfico' }).click()
+  await expect(page.getByRole('button', { name: 'Pôr na Visão geral' })).toBeDisabled()
+  await page.getByLabel('Nome').fill('Meu EBITDA')
+  await page.getByLabel('2ª linha, se quiser comparar').selectOption('DRE900')
+  await page.getByRole('button', { name: 'Pôr na Visão geral' }).click()
+  await expect(page.getByRole('heading', { name: 'Meu EBITDA' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Meu EBITDA' })).toBeVisible()
+  await verComo(page, 'u2')
+  await expect(page.getByRole('heading', { name: 'Meu EBITDA' })).toHaveCount(0)
+  await verComo(page, 'u1')
+  await page.getByRole('button', { name: 'Apagar Meu EBITDA' }).click()
+  await expect(page.getByRole('heading', { name: 'Meu EBITDA' })).toHaveCount(0)
+})
+
+test('metas: encontra quanto cada premissa precisa mudar e avisa quando não alcança', async ({ page }) => {
+  await abrir(page)
+  await irPara(page, 'Sensibilidade e metas')
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click()
+  const caminhos = page.getByRole('list', { name: 'Caminhos para a meta' })
+  await expect(caminhos.getByRole('listitem').filter({ hasText: 'Tráfego' })).toContainText('+')
+  await expect(caminhos.getByRole('listitem').filter({ hasText: 'Custo dos investimentos' })).toContainText('Não chega lá')
+})
+
+test('apresentação: avança com o teclado e termina no último quadro', async ({ page }) => {
+  await abrir(page)
+  await irPara(page, 'Apresentação')
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByText('2 de 10')).toBeVisible()
+  await expect(page.getByRole('heading', { name: /receita de R\$ 173,6 mi/ })).toBeVisible()
+  await page.keyboard.press('End')
+  await expect(page.getByRole('button', { name: 'Próximo' })).toBeDisabled()
 })

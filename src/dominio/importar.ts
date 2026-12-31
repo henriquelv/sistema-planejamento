@@ -9,6 +9,8 @@ export interface Aceita { chave: string; valor: number; campos: string[] }
 export interface Carga { aceitas: Aceita[]; rejeitadas: { linha: number; texto: string; motivo: string }[] }
 
 const LINHAS_REAL = { DRE111: 'Pedágio, cobrança manual', DRE112: 'Pedágio, AVI e outros', DRE113: 'Receitas acessórias', DRE501: 'Rendimento do caixa', capex: 'Investimentos' }
+/** Quantos meses do 1º ano já têm realizado. */
+export const MES_CORTE = 6
 const MES = /^\d{4}-(0[1-9]|1[0-2])$/
 
 export const LAYOUTS: Record<Layout, { grupo: string; rotulo: string; formato: string; exemplo: string; sub: string }> = {
@@ -69,7 +71,7 @@ function lerRegistro(layout: Layout, c: string[], p: Premissas, saldo: Map<strin
       const conta = p.opex.some((l) => l.conta === linha), folha = p.folha.linhas.some((l) => `3.1.01/${l.cc}` === linha)
       if (!conta && !folha && !(linha in LINHAS_REAL)) return 'linha sem de/para: use uma conta de Opex, 3.1.01/CC ou um dos códigos aceitos. Totais são sempre calculados'
       if (!mesOk(1)) return erroMes
-      if (mesDoPlano(p, mes) < 0 || mesDoPlano(p, mes) > 5) return `o realizado vai de janeiro a junho de ${p.anoInicial}, o mês de corte`
+      if (mesDoPlano(p, mes) < 0 || mesDoPlano(p, mes) >= MES_CORTE) return `o realizado vai de janeiro a junho de ${p.anoInicial}, o mês de corte`
       return v === null ? 'valor inválido' : { chave: linha, valor: v, campos: c }
     }
     case 'opex': {

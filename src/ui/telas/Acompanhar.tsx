@@ -1,7 +1,8 @@
 import { useDeferredValue, useMemo, useState } from 'react'
-import { Aviso, Cabecalho, Cartao, Icone, Kpi } from '../comp'
+import { Aviso, Cabecalho, Cartao, Icone } from '../comp'
 import { COR, Grafico } from '../charts'
-import { CampoNum } from '../campos'
+import { CampoNum, useEditor } from '../campos'
+import { Grade, type LinhaGrade } from '../Grade'
 import { Arvore } from '../Arvore'
 import { Cascata } from '../cascata'
 import { Blocos } from '../Desenhos'
@@ -12,10 +13,13 @@ import { BALANCO, DRE, FLUXO, serieMensal, type LinhaRel } from '../relatorio'
 import { useApp } from '../store'
 import { anosDe } from '../../engine/longoprazo'
 import { consolidar } from '../../engine/consolidacao'
-import { editarForecast, montarForecast, variacao, type Forecast } from '../../engine/forecast'
+import { variacao } from '../../engine/forecast'
+import { TOLERANCIA_CHECK } from '../../engine/mensal'
 import { justificar, pode, versaoDeSimulacao } from '../../gestao/gestao'
 import { COLIGADA_DEMO, premissasServicos } from '../../dominio/demo'
 import { calcularPlano, type Plano } from '../../dominio/plano'
+import { aplicarCenario, NEUTRO } from '../../dominio/cenario'
+import { preverIntegrado } from '../../dominio/projecao'
 import { NOME_CC } from '../../dominio/usuarios'
 
 const acha = (cod: string): LinhaRel => [...DRE, ...FLUXO, ...BALANCO].find((l) => l.cod === cod)!
@@ -88,56 +92,85 @@ const METRICAS = [
   { id: 'saldoFinal', rot: 'Saldo final de caixa' }, { id: 'ativoTotal', rot: 'Total do ativo' },
 ]
 
+/** Direcionadores que a Controladoria revê; o resto dos demonstrativos é recalculado. */
+const linhasPrevisao = (f: Plano) => [
+  { id: 'pedagio', nome: 'Receita de pedágio', pai: 'g-receita', valores: f.resultado.dre.DRE111.map((v, i) => v + f.resultado.dre.DRE112[i]) },
+  { id: 'acessoria', nome: 'Receitas acessórias', pai: 'g-receita', valores: f.resultado.dre.DRE113 },
+  ...[...new Set(f.detalheCustos.map((d) => d.rubrica))].sort().map((c) => ({ id: c as string, nome: acha(c).rotulo, pai: 'g-custos', valores: f.resultado.dre[c] })),
+  { id: 'capex', nome: 'Desembolso das obras', pai: 'g-invest', valores: f.entrada.capex },
+]
+const GRUPOS_PREV = [['g-receita', 'Receita'], ['g-custos', 'Custos'], ['g-invest', 'Investimentos']] as const
+
 export function TelaForecast() {
   const { plano, real, mesCorte, avisar } = useApp()
+  const { alterar, podeEditar } = useEditor()
   const a0 = plano.premissas.anoInicial
-  const [metrica, setMetrica] = useState('DRE100')
-  const [ajustes, setAjustes] = useState<Record<string, Record<number, number>>>({})
-  const l = acha(metrica)
-  const horizonte = Math.min(24, plano.meses)
-  const base = serieMensal(plano, l).slice(0, horizonte)
-  const projetado = base.map((v, i) => ajustes[metrica]?.[i] ?? v)
-  const f: Forecast = useMemo(() => montarForecast({ realizado: serieMensal(real, l).slice(0, mesCorte), projetado, mesCorte }), [real, l, mesCorte, projetado])
-  const tentar = (i: number, v: number): boolean => {
-    try {
-      const novo = editarForecast(f, i, v)
-      setAjustes((a) => ({ ...a, [metrica]: { ...a[metrica], [i]: novo.valores[i] } }))
-      return true
-    } catch (e) { avisar('recusa', `${(e as Error).message}. Os meses até o corte seguem o realizado.`); return false }
-  }
+  const [metrica, setMetrica] = useState('DRE910')
+  const [recolhidos, setRecolhidos] = useState<Set<string>>(new Set())
+  const revisao = plano.premissas.revisaoPrevisao
+  const { semRevisao, prev } = useMemo(() => {
+    const semRevisao = preverIntegrado(plano, real, mesCorte)
+    // O corte avança com o tempo: revisão de mês que já virou realizado deixa de valer.
+    const viva = Object.fromEntries(Object.entries(revisao ?? {}).map(([k, s]) => [k, s.map((v, i) => (i < mesCorte ? null : v))]))
+    return { semRevisao, prev: Object.values(viva).some((s) => s.some((v) => v !== null)) ? preverIntegrado(plano, real, mesCorte, viva) : semRevisao }
+  }, [plano, real, mesCorte, revisao])
+  const n = prev.meses, l = acha(metrica)
+  const serie = (p: Plano) => serieMensal(p, l).slice(0, n)
   const tot = (s: readonly number[]) => (l.anual === 'soma' ? soma(s.slice(0, 12)) : s[11])
-  const orcAno = tot(base), fcAno = tot(f.valores)
-  const rotulos = Array.from({ length: horizonte }, (_, i) => mesCurto(i, a0))
+  const orc = serie(plano), fc = serie(prev), orcAno = tot(orc), semAno = tot(serie(semRevisao)), fcAno = tot(fc), dif = fcAno - orcAno
+  const rotulos = Array.from({ length: n }, (_, i) => mesCurto(i, a0))
+  const direc = linhasPrevisao(prev)
+  const nRev = Object.values(revisao ?? {}).reduce((t, s) => t + s.filter((v, i) => i >= mesCorte && v !== null).length, 0)
+  const lancar = (id: string, valores: Record<number, number | undefined>) => {
+    const meses = Object.keys(valores).map(Number).filter((i) => i >= mesCorte)
+    if (!meses.length) { avisar('recusa', 'Mês realizado não pode ser revisto na previsão.'); return false }
+    const nome = direc.find((d) => d.id === id)!.nome
+    return alterar(`Previsão, ${nome}`, (p) => {
+      const s = Array.from({ length: 24 }, (_, i) => p.revisaoPrevisao?.[id]?.[i] ?? null)
+      meses.forEach((i) => { s[i] = valores[i] ?? null })
+      p.revisaoPrevisao = { ...p.revisaoPrevisao, [id]: s }
+    }, '', meses.map((i) => `${rotulos[i]}: ${valores[i] === undefined ? 'volta ao orçado' : fmt(valores[i])}`).join('; '))
+  }
+  const linha = (id: string, nome: string, valores: number[], extra: Partial<LinhaGrade> = {}): LinhaGrade => ({ id, codigo: '', nome, valores, total: soma(valores.slice(0, 12)), ...extra })
+  const linhas: LinhaGrade[] = GRUPOS_PREV.flatMap(([g, rot]) => {
+    const itens = direc.filter((d) => d.pai === g)
+    return [linha(g, rot, Array.from({ length: n }, (_, i) => soma(itens.map((d) => d.valores[i]))), { grupo: true }), ...itens.map((d) => linha(d.id, d.nome, d.valores, {
+      pai: g, estado: podeEditar ? (i: number) => (i < mesCorte ? 'regra' : (revisao?.[d.id]?.[i] ?? null) !== null ? 'alterada' : 'editavel') : undefined,
+    }))]
+  })
+  const resultados = ['DRE100', 'DRE130', 'DRE200', 'DRE910', 'DRE900', 'geracaoDeCaixa', 'saldoFinal', 'ativoTotal'].map(acha)
+  const fecha = prev.resultado.check.every((c) => Math.abs(c) < TOLERANCIA_CHECK)
+  const exportar = () => baixarXlsx('previsao.xlsx', [{ nome: 'Previsão', linhas: [
+    ['Linha', `Total ${a0}`, ...rotulos.map((r, i) => `${r} ${i < mesCorte ? 'real' : 'previsão'}`)],
+    ...linhas.map((x) => [x.nome, x.total, ...x.valores]), ...resultados.map((r) => { const s = serieMensal(prev, r); return [r.rotulo, r.anual === 'soma' ? soma(s.slice(0, 12)) : s[11], ...s] }),
+  ] }])
+  const d = fmtCompacto(Math.abs(dif))
   return (
     <>
-      <Cabecalho titulo="Previsão" destaque={Math.abs(fcAno - orcAno) < 0.5 ? `${l.rotulo} de ${a0}: a previsão está igual ao orçado.` : `${l.rotulo} de ${a0}: a previsão fica R$ ${fmtCompacto(Math.abs(fcAno - orcAno)).v} ${fmtCompacto(Math.abs(fcAno - orcAno)).u} ${fcAno < orcAno ? 'abaixo' : 'acima'} do orçado (${fmtPct(variacao(fcAno, orcAno).percentual)}).`} texto={`Realizado até ${nomeMes(mesCorte - 1)} de ${a0} mais a projeção até ${horizonte} meses. Os meses realizados ficam bloqueados. A projeção inicial vem do orçamento e é revisada pelas áreas.`} />
+      <Cabecalho titulo="Previsão" destaque={Math.abs(dif) < 0.5 ? `${l.rotulo} de ${a0}: a previsão está igual ao orçado.` : `${l.rotulo} de ${a0}: a previsão fica R$ ${d.v} ${d.u} ${dif < 0 ? 'abaixo' : 'acima'} do orçado (${fmtPct(variacao(fcAno, orcAno).percentual)}).`}
+        texto={`Realizado até ${nomeMes(mesCorte - 1)} de ${a0} e projeção até ${rotulos[n - 1]}. Reveja receita, custos ou investimentos: tributos, juros, imposto de renda, caixa e balanço são recalculados juntos.`}
+        acoes={<><button className="btn" disabled={!nRev || !podeEditar} onClick={() => alterar('Previsão, todas as revisões', (p) => { delete p.revisaoPrevisao }, `${nRev} meses revistos`, 'volta ao orçado')}>Descartar revisões</button><button className="btn" onClick={exportar}><Icone n="baixar" tam={15} />Excel (.xlsx)</button></>} />
       <div className="abas" role="group" aria-label="Indicador">{METRICAS.map((m) => <button key={m.id} aria-pressed={metrica === m.id} onClick={() => setMetrica(m.id)}>{m.rot}</button>)}</div>
-      <div className="grade g3 tira">
-        <Kpi rotulo={`Orçado ${a0}`} valor={`R$ ${fmtCompacto(orcAno).v}`} unidade={fmtCompacto(orcAno).u} />
-        <Kpi destaque rotulo={`Previsão ${a0}`} valor={`R$ ${fmtCompacto(fcAno).v}`} unidade={fmtCompacto(fcAno).u} />
-        <div className="card kpi"><div className="rot">Previsão contra orçado</div><div className="val num">{fcAno - orcAno < 0 ? '−' : '+'}R$ {fmtCompacto(Math.abs(fcAno - orcAno)).v}<small>{fmtCompacto(Math.abs(fcAno - orcAno)).u}</small></div><div className="linha-kpi"><span className={`var ${fcAno - orcAno >= 0 ? 'pos' : 'neg'}`}>{fmtPct(variacao(fcAno, orcAno).percentual)} sobre o orçado</span></div></div>
+      <div className="grade g57">
+        <Cartao titulo={`Do orçado à previsão, ${a0}`} sub={`${l.rotulo}${l.anual === 'soma' ? '' : ' em dezembro'}: o que já aconteceu e o que foi revisto.`}>
+          <Cascata titulo={`${l.rotulo} de ${a0}, do orçado à previsão`} altura={230} aproximar etapas={fechar({ rotulo: `Orçado ${a0}`, valor: orcAno }, [{ rotulo: `Realizado até ${mesCurto(mesCorte - 1, a0)}`, valor: semAno - orcAno }, { rotulo: 'Revisão da projeção', valor: fcAno - semAno }], { rotulo: `Previsão ${a0}`, valor: fcAno })} /></Cartao>
+        <Cartao titulo="Orçado e previsão" sub="R$ mil. À esquerda do corte, o realizado; à direita, a projeção.">
+          <Grafico titulo={`${l.rotulo}, orçado e previsão`} rotulos={rotulos} altura={230} zeroBase={false} marcas={[{ indice: mesCorte - 1, rotulo: 'Corte' }]} series={[{ nome: 'Orçado', cor: COR.ardosia, valores: orc, tracejado: true }, { nome: 'Previsão', cor: COR.dest, valores: fc }]} />
+        </Cartao>
       </div>
-      {l.anual === 'soma' && <Cartao titulo={`Do orçado à previsão, ${a0}`} sub={`${l.rotulo}: o que já aconteceu até o corte e o que foi revisto para o resto do ano.`}>
-        <Cascata titulo={`${l.rotulo} de ${a0}, do orçado à previsão`} altura={210} aproximar etapas={fechar({ rotulo: `Orçado ${a0}`, valor: orcAno }, [{ rotulo: `Realizado até ${mesCurto(mesCorte - 1, a0)}`, valor: soma(f.valores.slice(0, mesCorte)) - soma(base.slice(0, mesCorte)) }, { rotulo: 'Revisão da projeção', valor: soma(f.valores.slice(mesCorte, 12)) - soma(base.slice(mesCorte, 12)) }], { rotulo: `Previsão ${a0}`, valor: fcAno })} /></Cartao>}
-      <Cartao titulo="Orçado e previsão" sub={`R$ mil, até ${rotulos[rotulos.length - 1]}. À esquerda do corte, o realizado; à direita, a projeção, que parte do orçado até alguém revisar.`}>
-        <Grafico titulo="Orçado e previsão" rotulos={rotulos} altura={230} zeroBase={false} marcas={[{ indice: Math.max(0, mesCorte - 1), rotulo: 'Corte' }]} series={[{ nome: 'Orçado', cor: COR.ardosia, valores: base, tracejado: true }, { nome: 'Previsão', cor: COR.dest, valores: f.valores }]} />
+      <Cartao titulo="Rever a projeção" sub={podeEditar ? `Digite ou cole do Excel nos meses de previsão. Apagar a célula volta ao orçado. ${nRev ? `${nRev} ${nRev === 1 ? 'mês revisto' : 'meses revistos'}.` : 'Nada foi revisto ainda: a projeção segue o orçado.'}` : 'A Controladoria revê a projeção. R$ mil.'}>
+        <Grade rotulo="Direcionadores da previsão, em R$ mil" linhas={linhas} recolhidos={recolhidos} aoRecolher={(id) => setRecolhidos((r) => { const x = new Set(r); if (!x.delete(id)) x.add(id); return x })}
+          cabecalhoNome="Linha" cabecalhoTotal={`Total ${a0}`} tipoTotal="previsao" colunas={rotulos.map((r, i) => ({ rotulo: r, tipo: i < mesCorte ? 'real' : 'previsao' }))} aoLancar={lancar}
+          legenda={<><span><i className="l-editavel" />Pode rever</span><span><i className="l-alterada" />Revisto</span><span><i className="l-regra" />Realizado, bloqueado</span></>} />
       </Cartao>
-      <Cartao titulo="Meses da previsão" sub="Digite na projeção para revisar. Tentar mudar um mês realizado é recusado.">
+      <Cartao titulo="O que a previsão muda" sub="R$ mil. Os três demonstrativos com o realizado e a projeção revista." acoes={<span className={`chip ${fecha ? 'ok' : 'neg'}`}>{fecha ? 'Balanço fecha' : 'Balanço não fecha'}</span>}>
         <p className="dica-rolagem">Role ou deslize a tabela para o lado para ver os outros meses.</p>
         <div className="rolagem livre"><table className="tab">
-          <thead><tr><th>{l.rotulo}</th><th className="ano">Total {a0}</th>{rotulos.map((r, i) => <th key={i} data-tipo={i < mesCorte ? 'real' : 'previsao'}>{r}</th>)}</tr></thead>
-          <tbody>
-            <tr><td>Orçado</td><td className="ano">{fmt(orcAno)}</td>{base.map((v, i) => <td key={i}>{fmt(v)}</td>)}</tr>
-            <tr className="tot"><td>Previsão</td><td className="ano">{fmt(fcAno)}</td>{f.valores.map((v, i) => (
-              <td key={`${i}-${v}`} className={i === mesCorte ? 'corte' : ''} style={{ position: 'relative', ...(f.bloqueado[i] ? { background: 'var(--sup2)' } : ajustes[metrica]?.[i] !== undefined ? { background: 'var(--alerta-suave)' } : {}) }}>
-                <input className={`cel-in num ${f.bloqueado[i] ? 'bloq' : 'editavel'}`} defaultValue={fmt(v)} aria-label={`Previsão ${rotulos[i]}${f.bloqueado[i] ? ', mês realizado e bloqueado' : ''}`}
-                  title={f.bloqueado[i] ? 'Mês realizado: bloqueado' : undefined}
-                  onBlur={(e) => { const n = Number(e.target.value.replace(/\./g, '').replace(',', '.')); if (!(Number.isFinite(n) && Math.abs(n - v) > 0.5 && tentar(i, n))) e.target.value = fmt(v) }}
-                  onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
-                {f.bloqueado[i] && <span style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', color: 'var(--texto3)', display: 'flex' }}><Icone n="cadeado" tam={12} /></span>}
-              </td>))}</tr>
-          </tbody></table></div>
-        <p className="muted peq" style={{ marginTop: 10 }}>Os ajustes valem para o indicador em análise. Para recalcular os três demonstrativos de forma integrada, revise as premissas da versão de previsão.</p>
+          <thead><tr><th>Linha</th><th className="ano">Previsão {a0}</th><th data-tipo="orcado">Orçado {a0}</th><th>Variação</th>{rotulos.map((r, i) => <th key={r} data-tipo={i < mesCorte ? 'real' : 'previsao'}>{r}</th>)}</tr></thead>
+          <tbody>{resultados.map((x) => {
+            const s = serieMensal(prev, x), o = serieMensal(plano, x), t = (y: number[]) => (x.anual === 'soma' ? soma(y.slice(0, 12)) : y[11])
+            return <tr key={x.cod} className={['DRE910', 'DRE900', 'saldoFinal'].includes(x.cod) ? 'tot' : ''}><td>{x.rotulo}</td><td className="ano">{fmt(t(s))}</td><td>{fmt(t(o))}</td><td><Var v={variacao(t(s), t(o))} custo={x.cod === 'DRE130' || x.cod === 'DRE200'} /></td>{s.map((v, i) => <td key={i} className={i === mesCorte ? 'corte' : ''}>{fmt(v)}</td>)}</tr>
+          })}</tbody></table></div>
       </Cartao>
     </>
   )
@@ -199,12 +232,7 @@ export function TelaSimulador() {
   const [ano, setAno] = useState(0)
   const sd = useDeferredValue(s)
   const sim = useMemo(() => {
-    const x = structuredClone(p)
-    x.meses = horizonte
-    x.pracas.forEach((pr) => { pr.vdm *= 1 + sd.trafego })
-    x.indiceTarifa = sd.tarifa; x.cdiMensal = sd.cdi; x.payoutDividendos = sd.payout
-    x.folha.sindicatos.forEach((si) => { si.percentual += sd.dissidio })
-    x.opex.forEach((l) => { l.indice += sd.opex })
+    const x = { ...aplicarCenario(p, { ...NEUTRO, trafego: sd.trafego, tarifa: sd.tarifa - p.indiceTarifa, cdi: sd.cdi - p.cdiMensal, dissidio: sd.dissidio, opex: sd.opex }), meses: horizonte, payoutDividendos: sd.payout }
     try { return { plano: calcularPlano(x), premissas: x, erro: null as string | null } } catch (e) { return { plano: null, premissas: x, erro: (e as Error).message } }
   }, [p, sd, horizonte])
   const mudou = s.trafego !== 0 || s.tarifa !== p.indiceTarifa || s.cdi !== p.cdiMensal || s.dissidio !== 0 || s.opex !== 0 || s.payout !== (p.payoutDividendos ?? 0)

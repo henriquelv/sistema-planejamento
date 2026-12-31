@@ -55,3 +55,16 @@ export function nosDoPlano(plano: Plano, ano: number, origem?: Plano): No[] {
     no('caixa', 'Caixa em dezembro', 'caixa', 'fluxo', 4, 2, undefined, { resultado: true }),
   ]
 }
+
+/** Para onde vai a receita do ano, do que sai primeiro ao que sobra. A soma das partes é sempre a receita. */
+export function reparteDaReceita(plano: Plano, ano: number) {
+  const v = (cod: string) => trecho(plano.resultado.dre[cod], ano * 12, ano * 12 + 12)
+  const partes = [
+    { rotulo: 'Tributos sobre a receita', valor: v('DRE130') }, { rotulo: 'Mão de obra', valor: v('DRE211') },
+    { rotulo: 'Operação e manutenção', valor: v('DRE210') - v('DRE211') }, { rotulo: 'Obrigações do contrato', valor: v('DRE220') },
+    { rotulo: 'Depreciação das obras', valor: v('DRE300') }, { rotulo: 'Resultado financeiro', valor: -v('DRE700') },
+    { rotulo: 'IR e CSLL', valor: v('DRE821') + v('DRE823') }, { rotulo: 'Resultado líquido', valor: v('DRE900'), destaque: true },
+  ]
+  const total = v('DRE100'), resto = total - partes.reduce((t, p) => t + p.valor, 0)
+  return { total: { rotulo: 'Receita', valor: total }, partes: Math.abs(resto) > 0.5 ? [...partes.slice(0, -1), { rotulo: 'Outros', valor: resto }, partes[partes.length - 1]] : partes }
+}

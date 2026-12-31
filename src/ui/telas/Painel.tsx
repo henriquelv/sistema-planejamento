@@ -10,6 +10,7 @@ import { valorIndicador, variaveisDoAno } from './Indicadores'
 import { anosDe } from '../../engine/longoprazo'
 import { TOLERANCIA_CHECK } from '../../engine/mensal'
 import { pode, tarefasDe } from '../../gestao/gestao'
+import { CHAVE_MEUS, EditorGrafico, GraficoProprio, lerMeus, novoGrafico, type GraficoMeu } from '../MeusGraficos'
 import { marcasAnuais, marcosDaConcessao } from '../marcos'
 
 /** `macro`: mostra números dos demonstrativos, só para quem pode consultá-los (RNF-01). */
@@ -26,15 +27,16 @@ const WIDGETS: Widget[] = [
 ]
 type Config = { id: string; visivel: boolean }[]
 const CHAVE = 'rotta.painel.v3'
-function lerConfig(): Config {
+const largura = (id: string, meus: GraficoMeu[]) => WIDGETS.find((w) => w.id === id)?.largura ?? meus.find((g) => g.id === id)!.largura
+function lerConfig(meus: GraficoMeu[]): Config {
   try {
     const c = JSON.parse(localStorage.getItem(CHAVE) ?? 'null') as Config | null
     if (Array.isArray(c)) {
-      const ids = new Set(c.map((x) => x.id))
-      return [...c.filter((x) => WIDGETS.some((w) => w.id === x.id)), ...WIDGETS.filter((w) => !ids.has(w.id)).map((w) => ({ id: w.id, visivel: true }))]
+      const ids = new Set(c.map((x) => x.id)), todos = [...WIDGETS, ...meus]
+      return [...c.filter((x) => todos.some((w) => w.id === x.id)), ...todos.filter((w) => !ids.has(w.id)).map((w) => ({ id: w.id, visivel: true }))]
     }
   } catch { /* configuração corrompida: usa o padrão */ }
-  return WIDGETS.map((w) => ({ id: w.id, visivel: true }))
+  return [...WIDGETS, ...meus].map((w) => ({ id: w.id, visivel: true }))
 }
 
 const reais = (n: number) => { const d = dinheiro(n); return `R$ ${d.v} ${d.u.replace('R$ ', '')}` }
@@ -42,13 +44,24 @@ const reais = (n: number) => { const d = dinheiro(n); return `R$ ${d.v} ${d.u.re
 export function Painel() {
   const { plano, usuario, estado, versao, agora, irPara, erroPlano, usuarios, ccs } = useApp()
   const macro = pode(usuario.perfil, 'consultarDemonstrativos')
-  const liberado = (id: string) => macro || !WIDGETS.find((w) => w.id === id)!.macro
+  const liberado = (id: string) => macro || WIDGETS.some((w) => w.id === id && !w.macro) // gráfico próprio usa os demonstrativos
   const anos = Math.floor(plano.meses / 12), a0 = plano.premissas.anoInicial
   const [ano, setAno] = useState(0)
-  const [cfg, setCfg] = useState<Config>(lerConfig)
+  const [cfg, setCfg] = useState<Config>(() => lerConfig(lerMeus()))
+  const [meus, setMeus] = useState<GraficoMeu[]>(lerMeus)
+  const [criando, setCriando] = useState<GraficoMeu | null>(null)
   const [editando, setEditando] = useState(false)
   const salvar = (c: Config) => { setCfg(c); localStorage.setItem(CHAVE, JSON.stringify(c)) }
+  const gravarMeus = (m: GraficoMeu[]) => { setMeus(m); localStorage.setItem(CHAVE_MEUS, JSON.stringify(m)) }
+  const guardar = (g: GraficoMeu) => {
+    gravarMeus(meus.some((x) => x.id === g.id) ? meus.map((x) => (x.id === g.id ? g : x)) : [...meus, g])
+    if (!cfg.some((c) => c.id === g.id)) salvar([...cfg.slice(0, 2), { id: g.id, visivel: true }, ...cfg.slice(2)]) // logo abaixo da árvore, à vista
+    setCriando(null)
+  }
+  const apagar = (id: string) => { gravarMeus(meus.filter((x) => x.id !== id)); salvar(cfg.filter((c) => c.id !== id)) }
   const mover = (i: number, d: -1 | 1) => { const c = [...cfg]; const j = i + d; if (j < 0 || j >= c.length) return; [c[i], c[j]] = [c[j], c[i]]; salvar(c) }
+
+  const rotuloBloco = (id: string) => WIDGETS.find((w) => w.id === id)?.rotulo ?? meus.find((g) => g.id === id)?.nome ?? id
 
   const r = plano.resultado, p = plano.premissas
   const { receita, tributos, liquida: recLiq, custos, ebitda, liquido, caixa, invest } = useMemo(() => resumoAnual(plano), [plano])
@@ -118,23 +131,24 @@ export function Painel() {
         { r: 'Receita bruta', v: reais(receita[ano]) }, { r: 'EBITDA', v: reais(ebitda[ano]) }, { r: 'Margem EBITDA', v: fmtPct(margem[ano]) },
         { r: 'Resultado líquido', v: reais(liquido[ano]) }, { r: 'Caixa em dezembro', v: reais(caixa[ano]) },
       ]} acoes={<><label className="ferr-campo"><span>Ano</span><select className="sel" value={ano} onChange={(e) => setAno(Number(e.target.value))}>{rotAnos.map((y, i) => <option key={y} value={i}>{y}</option>)}</select></label>
-        <button className="btn" onClick={() => setEditando(true)}>Personalizar</button></>} />
+        {macro && <button className="btn" onClick={() => setCriando(novoGrafico())}><Icone n="mais" tam={15} />Criar gráfico</button>}<button className="btn" onClick={() => setEditando(true)}>Personalizar</button></>} />
       {erroPlano && <Aviso tom="neg"><b>As premissas atuais não fecham um cálculo:</b> {erroPlano}. Mostrando o último resultado válido.</Aviso>}
       <div className="painel-grade">
-        {cfg.filter((c) => c.visivel && liberado(c.id)).map((c) => <div key={c.id} data-id={c.id} style={{ ['--span' as string]: WIDGETS.find((x) => x.id === c.id)!.largura }} className="painel-item">{blocos[c.id]}</div>)}
+        {cfg.filter((c) => c.visivel && liberado(c.id)).map((c) => <div key={c.id} data-id={c.id} style={{ ['--span' as string]: largura(c.id, meus) }} className="painel-item">{blocos[c.id] ?? <GraficoProprio g={meus.find((g) => g.id === c.id)!} ano={ano} aoEditar={setCriando} aoApagar={apagar} />}</div>)}
       </div>
       <Gaveta aberta={editando} aoFechar={() => setEditando(false)} titulo="Personalizar painel">
         <p className="muted">Escolha o que aparece e em que ordem. Fica salvo neste navegador.</p>
         <ul className="lista">
           {cfg.map((c, i) => liberado(c.id) && (
             <li key={c.id} style={{ alignItems: 'center' }}>
-              <label className="linha-h" style={{ flex: 1, cursor: 'pointer' }}><input type="checkbox" checked={c.visivel} onChange={(e) => salvar(cfg.map((x) => (x.id === c.id ? { ...x, visivel: e.target.checked } : x)))} />{WIDGETS.find((w) => w.id === c.id)?.rotulo ?? c.id}</label>
-              <button className="btn peq" aria-label={`Subir ${c.id}`} disabled={i === 0} onClick={() => mover(i, -1)}><Icone n="cima" tam={14} /></button>
-              <button className="btn peq" aria-label={`Descer ${c.id}`} disabled={i === cfg.length - 1} onClick={() => mover(i, 1)}><Icone n="baixo" tam={14} /></button>
+              <label className="linha-h" style={{ flex: 1, cursor: 'pointer' }}><input type="checkbox" checked={c.visivel} onChange={(e) => salvar(cfg.map((x) => (x.id === c.id ? { ...x, visivel: e.target.checked } : x)))} />{rotuloBloco(c.id)}</label>
+              <button className="btn peq" aria-label={`Subir ${rotuloBloco(c.id)}`} disabled={i === 0} onClick={() => mover(i, -1)}><Icone n="cima" tam={14} /></button>
+              <button className="btn peq" aria-label={`Descer ${rotuloBloco(c.id)}`} disabled={i === cfg.length - 1} onClick={() => mover(i, 1)}><Icone n="baixo" tam={14} /></button>
             </li>))}
         </ul>
-        <button className="btn" onClick={() => salvar(WIDGETS.map((w) => ({ id: w.id, visivel: true })))}>Restaurar o padrão</button>
+        <button className="btn" onClick={() => salvar([...WIDGETS, ...meus].map((w) => ({ id: w.id, visivel: true })))}>Restaurar o padrão</button>
       </Gaveta>
+      <EditorGrafico g={criando} aoFechar={() => setCriando(null)} aoGuardar={guardar} />
     </>
   )
 }

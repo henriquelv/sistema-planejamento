@@ -3,6 +3,7 @@ import type { Plano } from '../dominio/plano'
 import { armazemIndexedDB, carregarEstado, gravarComPausa } from '../dominio/armazem'
 import { responder, type PedidoCalculo, type RespostaCalculo } from '../dominio/calculo'
 import { estadoInicial } from '../dominio/inicial'
+import { MES_CORTE } from '../dominio/importar'
 import { USUARIOS_DEMO } from '../dominio/usuarios'
 import { ccsVisiveis, desfazerAlteracao, pode, type Estado, type Perfil, type Usuario, type Versao } from '../gestao/gestao'
 import type { Premissas } from '../dominio/premissas'
@@ -11,7 +12,7 @@ import type { LinhaRel } from './relatorio'
 export type Tela =
   | 'painel' | 'premissas' | 'receita' | 'folha' | 'opex' | 'capex' | 'divida'
   | 'dre' | 'fluxo' | 'balanco' | 'consolidacao'
-  | 'orcadoreal' | 'forecast' | 'mapa' | 'simulador' | 'indicadores'
+  | 'orcadoreal' | 'forecast' | 'mapa' | 'simulador' | 'indicadores' | 'analise' | 'metas' | 'apresentacao'
   | 'versoes' | 'importacao' | 'auditoria'
 
 export interface ItemNav { id: Tela; rotulo: string; grupo: string; icone: string; acesso: (p: Perfil) => boolean }
@@ -19,6 +20,7 @@ const naoAdmin = (p: Perfil) => p !== 'administrador'
 const demonstr = (p: Perfil) => pode(p, 'consultarDemonstrativos')
 export const NAV: ItemNav[] = [
   { id: 'painel', rotulo: 'Visão geral', grupo: 'Visão geral', icone: 'painel', acesso: naoAdmin },
+  { id: 'apresentacao', rotulo: 'Apresentação', grupo: 'Visão geral', icone: 'expandir', acesso: demonstr },
   { id: 'premissas', rotulo: 'Premissas', grupo: 'Planejar', icone: 'premissas', acesso: naoAdmin },
   { id: 'receita', rotulo: 'Receita e tarifa', grupo: 'Planejar', icone: 'receita', acesso: (p) => p === 'controladoria' || demonstr(p) },
   { id: 'folha', rotulo: 'Folha', grupo: 'Planejar', icone: 'pessoas', acesso: naoAdmin },
@@ -32,8 +34,10 @@ export const NAV: ItemNav[] = [
   { id: 'orcadoreal', rotulo: 'Orçado x real', grupo: 'Acompanhar', icone: 'alvo', acesso: naoAdmin },
   { id: 'forecast', rotulo: 'Previsão', grupo: 'Acompanhar', icone: 'forecast', acesso: demonstr },
   { id: 'mapa', rotulo: 'Mapa de custos', grupo: 'Acompanhar', icone: 'mapacustos', acesso: naoAdmin },
+  { id: 'analise', rotulo: 'Análise livre', grupo: 'Acompanhar', icone: 'mapa', acesso: naoAdmin },
   { id: 'indicadores', rotulo: 'Indicadores', grupo: 'Acompanhar', icone: 'indicador', acesso: demonstr },
   { id: 'simulador', rotulo: 'Simulador', grupo: 'Acompanhar', icone: 'simulador', acesso: (p) => p === 'controladoria' || p === 'gerencia' || p === 'diretoria' },
+  { id: 'metas', rotulo: 'Sensibilidade e metas', grupo: 'Acompanhar', icone: 'alvo', acesso: demonstr },
   { id: 'versoes', rotulo: 'Versões e aprovações', grupo: 'Gestão', icone: 'versoes', acesso: naoAdmin },
   { id: 'importacao', rotulo: 'Importações', grupo: 'Gestão', icone: 'importar', acesso: (p) => p === 'controladoria' },
   { id: 'auditoria', rotulo: 'Auditoria e acessos', grupo: 'Gestão', icone: 'escudo', acesso: (p) => p === 'controladoria' || p === 'administrador' },
@@ -133,7 +137,7 @@ function Interno({ inicial, armazem, children }: { inicial: Estado; armazem: Ret
   const [tema, setTema] = useState<'claro' | 'escuro'>(() => (localStorage.getItem('rotta.tema') as 'claro' | 'escuro') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'escuro' : 'claro'))
   const [avisos, setAvisos] = useState<AvisoUI[]>([])
   const [rastro, abrirRastro] = useState<Rastro | null>(null)
-  const mesCorte = 6
+  const mesCorte = MES_CORTE
   const pilha = useRef<{ versaoId: string; premissas: Premissas; descricao: string; autorId: string }[]>([])
   const [nPilha, setNPilha] = useState(0)
   const versaoRef = useRef(versaoId)
@@ -150,7 +154,13 @@ function Interno({ inicial, armazem, children }: { inicial: Estado; armazem: Ret
     document.addEventListener('visibilitychange', oculta)
     return () => { window.removeEventListener('pagehide', salvar); document.removeEventListener('visibilitychange', oculta) }
   }, [gravador])
-  useEffect(() => { document.documentElement.dataset.tema = tema; localStorage.setItem('rotta.tema', tema) }, [tema])
+  useEffect(() => {
+    document.documentElement.dataset.tema = tema; localStorage.setItem('rotta.tema', tema)
+    // No papel vale sempre o tema claro: texto claro em folha branca não se lê.
+    const claro = () => { document.documentElement.dataset.tema = 'claro' }, volta = () => { document.documentElement.dataset.tema = tema }
+    window.addEventListener('beforeprint', claro); window.addEventListener('afterprint', volta)
+    return () => { window.removeEventListener('beforeprint', claro); window.removeEventListener('afterprint', volta) }
+  }, [tema])
   const [letrasGrandes, setLetras] = useState(() => localStorage.getItem('rotta.letras') === 'grandes')
   useEffect(() => {
     if (letrasGrandes) document.documentElement.dataset.letras = 'grandes'; else delete document.documentElement.dataset.letras

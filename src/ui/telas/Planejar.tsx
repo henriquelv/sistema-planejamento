@@ -174,6 +174,23 @@ export function TelaPremissas() {
   )
 }
 
+/** Receita real do ano anterior, importada, ao lado da projeção do 1º ano. */
+function ReceitaAnterior() {
+  const { plano } = useApp()
+  const { receitaReal = [], pracas, anoInicial: a0 } = plano.premissas
+  const meses = [...new Set(receitaReal.map((x) => x.mes))].sort((x, y) => x - y)
+  const real = (praca: string, m: number) => receitaReal.find((x) => x.praca === praca && x.mes === m)?.valor
+  // Só compara os meses que a praça tem nos dois anos.
+  const linhas = pracas.map((pr, k) => { const ms = meses.filter((m) => real(pr.id, m) !== undefined); return { nome: pr.nome, n: ms.length, antes: ms.reduce((t, m) => t + real(pr.id, m)!, 0), depois: ms.reduce((t, m) => t + plano.receitaPraca[k][m], 0), porMes: meses.map((m) => (ms.includes(m) ? plano.receitaPraca[k][m] : 0)) } }).filter((l) => l.n)
+  const antes = linhas.reduce((t, l) => t + l.antes, 0), depois = linhas.reduce((t, l) => t + l.depois, 0)
+  return (
+    <Cartao titulo={`Receita real de ${a0 - 1} e projeção de ${a0}`} sub={`Pedágio, R$ mil, nos mesmos meses e praças: a projeção fica ${antes ? fmtPct(Math.abs(depois / antes - 1)) : '-'} ${depois >= antes ? 'acima' : 'abaixo'} do que foi arrecadado.`}>
+      <Grafico titulo="Receita real do ano anterior e projeção" tipo="barras" altura={210} rotulos={meses.map((m) => mesCurto(m, a0).slice(0, 3))} series={[{ nome: `Real ${a0 - 1}`, cor: COR.ardosia, valores: meses.map((m) => receitaReal.filter((x) => x.mes === m).reduce((t, x) => t + x.valor, 0)) }, { nome: `Projeção ${a0}`, cor: COR.dest, valores: meses.map((_, i) => linhas.reduce((t, l) => t + l.porMes[i], 0)) }]} />
+      <div className="rolagem livre"><table className="tab"><thead><tr><th>Praça</th><th>Meses</th><th data-tipo="real">Real {a0 - 1}</th><th data-tipo="orcado">Projeção {a0}</th><th>Variação</th></tr></thead>
+        <tbody>{linhas.map((l) => <tr key={l.nome}><td>{l.nome}</td><td>{l.n}</td><td>{fmt(l.antes)}</td><td>{fmt(l.depois)}</td><td>{l.antes ? fmtPct(l.depois / l.antes - 1) : '-'}</td></tr>)}</tbody></table></div>
+    </Cartao>)
+}
+
 export function TelaReceita() {
   const { plano, usuario } = useApp()
   const { podeEditar, alterar, p } = useEditor()
@@ -215,6 +232,7 @@ export function TelaReceita() {
             ]} />
         </Cartao>
       </div>
+      {!!plano.premissas.receitaReal?.length && <ReceitaAnterior />}
       <Cartao titulo="Praças" sub={`Receita de ${a0}: R$ ${fmtCompacto(porAno[0]).v} ${fmtCompacto(porAno[0]).u}. O ISS varia por município.`}>
         <p className="dica-rolagem">Role ou deslize a tabela para o lado para ver todas as colunas.</p>
         <div className="rolagem livre"><table className="tab"><thead><tr><th>Praça</th><th className="col-municipio" style={{ textAlign: 'left' }}>Município</th><th>VDM (veículos por dia)</th><th>ISS do município</th><th style={{ textAlign: 'left' }}>Entra em</th><th style={{ textAlign: 'left' }}>Sai em</th></tr></thead>

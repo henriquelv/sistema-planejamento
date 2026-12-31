@@ -4,21 +4,30 @@ Valores em R$ mil. Todas as regras citadas vêm do documento "Documentação do 
 
 ## O que roda hoje
 
-Aplicativo web completo, com 19 telas, calculando 30 anos (360 meses) na hora. Dados fictícios. Tudo no navegador: sem servidor, sem Protheus, sem login corporativo.
+Aplicativo web com 22 telas, calculando 30 anos (360 meses) na hora. Dados fictícios. Tudo no navegador: sem servidor, sem Protheus, sem login corporativo.
+
+Cobertura dos 47 requisitos funcionais: 39 prontos, 7 parciais e 1 fora (integração com o Protheus).
 
 ## Verificação (resultado medido)
 
 | Verificação | Resultado |
 |---|---|
-| Testes unitários | 183 passam (motor, gestão, plano completo, fórmulas, exportação, importação .xlsx, backup, diferenças entre versões, armazenamento, cálculo no Worker, desempenho, passos dos botões − e +, glossário) |
-| Testes de ponta a ponta (Edge) | 31 passam (rodados na última versão): usabilidade US-01 a US-05, backup e restauração, importação .xlsx, comparação de versões, praça nova, endereço próprio por tela, cascatas da DRE e do Fluxo, aprovação até a reprovação do Conselho, bloqueio durante a aprovação, acesso por perfil, Opex com justificativa e Desfazer, persistência após recarregar, teclado na DRE, detalhe por CC, `.xlsx` baixado, Indicadores, Simulador, celular (390 px), tela grande (1920 px), erro de plano guardado, navegador sem IndexedDB e console sem erro |
+| Testes unitários | 223 passam (motor, gestão, plano completo, fórmulas, exportação, importação .xlsx, backup, diferenças entre versões, armazenamento, cálculo no Worker, desempenho, passos dos botões − e +, glossário) |
+| Testes de ponta a ponta (Edge) | 41 passam (rodados na última versão): usabilidade US-01 a US-05, backup e restauração, importação .xlsx, comparação de versões, praça nova, endereço próprio por tela, cascatas da DRE e do Fluxo, aprovação até a reprovação do Conselho, bloqueio durante a aprovação, acesso por perfil, Opex com justificativa e Desfazer, persistência após recarregar, teclado na DRE, detalhe por CC, `.xlsx` baixado, Indicadores, Simulador, celular (390 px), tela grande (1920 px), erro de plano guardado, navegador sem IndexedDB e console sem erro |
 | `react-doctor` | nota 55 de 100, 0 erros (começou em 41, com 5 erros). Sobram avisos de estilo e falsos positivos avaliados um a um |
 | Critérios de aceite CA-01 a CA-14 | Todos têm teste com o ID no nome |
 | Check do Balanço | Zero em todos os meses: 360 meses da concessão fictícia e 40 cenários aleatórios com prejuízo, captação e dividendos |
 | Desempenho (RNF-04) | 30 anos em cerca de 0,1 s; com 680 linhas de Opex e 600 investimentos, 245 ms (meta do documento: 10 min) |
 | Tipos (`tsc`) e build de produção | Sem erros |
-| Lint | Sem erros, 20 avisos de estilo React |
+| Lint | Sem erros; restam avisos de estilo React |
 | Regras de risco | Testadas também as recusas: perfil sem permissão, fora do calendário, versão congelada, quem elabora aprovar, Check diferente de zero, reprovação sem motivo |
+
+## Além do documento
+
+- **Apresentação:** dez quadros com os números da versão aberta, em tela cheia ou PDF, para a reunião do Conselho.
+- **Sensibilidade e metas:** qual premissa mais mexe com cada resultado e quanto ela precisa mudar para chegar a uma meta.
+- **De cada R$ 100 arrecadados** (DRE) e **o caixa mês a mês em todos os anos** (Fluxo de caixa).
+- **Regras completadas:** dívida de curto e longo prazo no Balanço, com ajuste entre os dois; pagamento de custos dividido em até quatro meses; numerário em trânsito.
 
 ## Requisitos funcionais
 
@@ -26,28 +35,28 @@ Legenda: **Pronto** = tela e cálculo funcionando e testados. **Parcial** = exis
 
 | ID | Situação | Observação |
 |---|---|---|
-| RF-01 Premissas | Parcial | Folha, financeiras, receita, tributos e Opex editáveis. O 2º ano com premissas próprias (RN-FOL-07, RN-OPX-09) não tem cadastro separado: cada conta cresce pelo seu índice ano a ano |
-| RF-02 Importar tráfego e receita reais | Parcial | Carga do VDM real por praça por arquivo; receita real não |
+| RF-01 Premissas | Pronto | Por ano quando for preciso: tarifa, tráfego, CDI, quadro, encargos e dissídio aceitam valor próprio em cada ano |
+| RF-02 Importar tráfego e receita reais | Pronto | Por arquivo; a receita real do ano anterior aparece ao lado da projeção em Receita e tarifa |
 | RF-03 Crescimento, sazonalidade, tarifa | Pronto | |
 | RF-04 Ajuste manual das médias | Pronto | Guarda calculado, ajustado, motivo e autor (RN-REC-06) |
 | RF-05 PIS, COFINS, ISS | Pronto | ISS por município, com fator de vigência |
 | RF-06 CBS, IBS, ICMS | Parcial | Calculados por alíquota com vigência. A regra de crédito e débito não está no documento |
 | RF-07 Opex: média por CC e conta | Pronto | Realizado por arquivo; média dividida pelos meses do período (RN-OPX-02) |
 | RF-08 Contas de exceção | Parcial | Mecanismo pronto (percentual da receita). A lista de contas é a decisão 10 |
-| RF-09 Digitação ou arquivo | Parcial | Digitação e carga de realizado; carga de valores planejados por arquivo não |
+| RF-09 Digitação ou arquivo | Pronto | Opex planejado por arquivo, 1º e 2º ano, com justificativa exigida acima do limite |
 | RF-10 OBZ | Pronto | Valor digitado por mês prevalece sobre a média |
 | RF-11 Justificativa por linha | Pronto | Obrigatória acima do limite de desvio (RN-OPX-08) |
-| RF-12 Folha real e quantitativos | Parcial | Quantitativos e salários no cadastro; sem importação (fonte a confirmar) |
+| RF-12 Folha real e quantitativos | Pronto | Por arquivo: médias por CC, função e nível, e quantitativo por mês |
 | RF-13 Salário, encargos, benefícios | Pronto | Por CC, função e nível; dissídio por sindicato e data-base |
-| RF-14 2º ano de Folha e Opex | Parcial | Ver RF-01 |
-| RF-15 Depreciação dos bens existentes | Parcial | Carga por arquivo dos valores mensais; sem a conexão com o Protheus |
+| RF-14 2º ano de Folha e Opex | Pronto | Índice próprio por conta, valores digitados do 2º ano e premissas de folha por ano |
+| RF-15 Depreciação dos bens existentes | Pronto | Carga por arquivo dos valores mensais |
 | RF-16 Depreciação dos bens planejados | Pronto | Linear, mês seguinte à entrada, teto do custo e do fim da concessão |
 | RF-17 Capex e frota | Parcial | Cadastro de investimentos pronto. A renovação de frota tem limites por tipo, mas não gera investimento sozinha (decisão 22) |
-| RF-18 Receita financeira | Parcial | Cálculo e tributos prontos; sem importar o realizado |
-| RF-19 Contratos existentes | Parcial | Editáveis; sem importação do Protheus |
+| RF-18 Receita financeira | Pronto | Realizado importado por arquivo; os meses seguintes são calculados sobre o caixa |
+| RF-19 Contratos existentes | Pronto | Editáveis e carregados por arquivo |
 | RF-20 Novos contratos | Pronto | Cadastro de novo contrato na tela, com mês de contratação, SAC ou Price e juros por contrato |
 | RF-21 Outras despesas financeiras | Pronto | Valor mensal digitado |
-| RF-22 LALUR | Parcial | IR e CSLL com saldos separados, compensação de 30%, virada de ano. Diferidos não (decisão 16); sem importar o realizado |
+| RF-22 LALUR | Parcial | IR e CSLL com saldos separados, compensação de 30%, virada de ano e histórico por arquivo. Diferidos não (decisão 16) |
 | RF-23 Consolidação | Parcial | Eliminação, minoritários, equivalência e bloqueio por diferença, com duas empresas e uma coligada de demonstração (decisão 21) |
 | RF-24 e RF-42 Simulador | Pronto | |
 | RF-25 DRE, Fluxo, Balanço do Modelo | Parcial | Estrutura com as principais rubricas e os códigos DRE. O Modelo.xlsx não estava disponível para conferir todas |
@@ -60,18 +69,18 @@ Legenda: **Pronto** = tela e cálculo funcionando e testados. **Parcial** = exis
 | RF-32 Comparações | Pronto | Orçado x real do mês, acumulado e orçado do ano x forecast |
 | RF-33 Detalhe até conta e CC | Pronto | |
 | RF-34 EBITDA e indicadores | Pronto | EBITDA e margem, mais indicadores criados por fórmula na tela Indicadores |
-| RF-35 Forecast de 24 meses | Parcial | Por indicador dos três demonstrativos; o recálculo integrado se faz pelas premissas da versão de forecast |
+| RF-35 Forecast de 24 meses | Pronto | Integrado: rever receita, custos ou investimentos recalcula os três demonstrativos, com o Balanço fechado |
 | RF-47 Visões mensal e anual juntas | Pronto | Anos expansíveis; 2 primeiros abertos por padrão |
-| RF-36 Modelo multidimensional | Parcial | Análise por versão, período, empresa, conta, CC e praça nas telas; sem tabela dinâmica livre |
+| RF-36 Modelo multidimensional | Pronto | Análise livre: linhas, colunas e filtros por versão, empresa, período, rubrica, conta, CC, praça e canal |
 | RF-37 Grade tipo planilha | Pronto | Validação imediata, edição por célula e colar uma linha do Excel no Opex |
 | RF-38 Distribuição de valores | Pronto | Ratear total anual no Opex: igual, proporcional à sazonalidade ou por pesos |
 | RF-39 Motor de recálculo | Pronto | Recalcula tudo a cada alteração (não incremental, e é rápido o bastante) |
 | RF-40 Cadastro de fórmulas | Pronto | Parâmetros, índices e fórmulas de indicadores sem novo desenvolvimento |
 | RF-41 Cópia e comparação de versões | Pronto | Cópia e comparação lado a lado, com gráfico |
-| RF-43 Painéis configuráveis | Parcial | O Painel liga, desliga e reordena blocos; não monta gráficos novos |
+| RF-43 Painéis configuráveis | Pronto | Cada pessoa cria os seus gráficos e tabelas na Visão geral, além de ligar, desligar e reordenar blocos |
 | RF-44 Tarefas e avisos | Parcial | Pendências, aviso de prazo e central de avisos (sino); sem notificação externa |
 | RF-45 Comentários | Pronto | Visíveis só a quem tem acesso ao CC |
-| RF-46 Integração com o Protheus | Fora | Carga de Opex por arquivo, com registro de rejeições e total para conferência |
+| RF-46 Integração com o Protheus | Fora | Dez cargas por arquivo, com registro de rejeições e total para conferência; falta a conexão agendada |
 
 ## Requisitos não funcionais
 
@@ -131,6 +140,7 @@ O botão Desfazer agora diz o que vai desfazer ("Desfazer: Tarifa leve (R$)").
 6. **Decisão 16 (IR e CSLL diferidos), decisão 13 (fórmula do EBITDA) e decisão 10 (contas de exceção).** Seguem pendentes. O EBITDA usa a fórmula literal RN-DRE-06.
 7. **Captação sugerida para o caixa mínimo.** Usa a taxa do primeiro contrato. A taxa de captação futura é uma decisão da Tesouraria.
 8. **Persistência.** Os dados ficam no IndexedDB do navegador (com migração do armazenamento antigo e gravação agrupada). Em produção, banco de dados no servidor.
-9. **Itens de plataforma que ficaram fora:** tabela dinâmica livre, montar gráficos novos no Painel, notificações externas (e-mail), recálculo integrado dos três demonstrativos no forecast.
+9. **Itens de plataforma que ficaram fora:** notificações externas (e-mail) e conexão agendada com o Protheus.
 10. **Qualidade do código:** sem erros no `react-doctor`. Ficam avisos que avaliei e não corrigi por não terem impacto real: chaves por índice em listas fixas de meses e rótulos, buscas em vetores de poucos itens, exportações de arquivo que só afetam a recarga em desenvolvimento, funções de tela longas (Painel, Gestão, Relatórios) que podem ser divididas quando crescerem.
-11. **Sem git.** A pasta não é um repositório e nada foi commitado.
+11. **Gráficos próprios** ficam no navegador de cada pessoa. Com servidor, passam a acompanhar o usuário.
+12. **Realizado de demonstração.** Enquanto não houver carga, os meses realizados são fictícios. O mês de corte (junho) é fixo nesta entrega.

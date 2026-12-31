@@ -79,7 +79,7 @@ export function Grade({ rotulo, colunas, linhas, rodape, cabecalhoNome, cabecalh
     <tr key={l.id} {...l.dados} className={`${l.grupo ? 'g-grupo' : ''} ${selecionada === l.id ? 'g-atual' : ''}`} aria-selected={selecionada === l.id || undefined}>
       <th scope="row" className={l.pai ? 'g-filho' : ''}>
         {l.grupo && r !== null
-          ? <button type="button" className="g-abre" aria-expanded={!recolhidos.has(l.id)} onClick={() => aoRecolher(l.id)}><Icone n={recolhidos.has(l.id) ? 'chevR' : 'chevD'} tam={14} /><span className="g-cod">{l.codigo}</span> {l.nome}</button>
+          ? <button type="button" className="g-abre" aria-expanded={!recolhidos.has(l.id)} onClick={() => aoRecolher(l.id)}><Icone n={recolhidos.has(l.id) ? 'chevR' : 'chevD'} tam={14} /><span className={l.codigo ? 'g-cod' : ''}>{l.codigo}</span> {l.nome}</button>
           : <span className="g-nome" title={l.nome} onClick={() => aoSelecionar?.(l.id)}>{l.codigo && <span className="g-cod">{l.codigo} </span>}{l.nome}{l.marca}</span>}
       </th>
       {cabecalhoInfo.map((h, k) => <td key={h} className="g-info">{l.info?.[k]}</td>)}

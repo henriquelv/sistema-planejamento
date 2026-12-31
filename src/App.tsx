@@ -12,6 +12,8 @@ import { Aviso, Cabecalho } from './ui/comp'
 import { TelaCapex, TelaDivida, TelaFolha, TelaOpex, TelaPremissas, TelaReceita } from './ui/telas/Planejar'
 import { TelaConsolidacao, TelaForecast, TelaMapa, TelaOrcadoReal, TelaSimulador } from './ui/telas/Acompanhar'
 import { TelaAuditoria, TelaImportacao, TelaVersoes } from './ui/telas/Gestao'
+import { TelaAnalise, TelaMetas } from './ui/telas/Explorar'
+import { TelaApresentacao } from './ui/telas/Apresentacao'
 import { TelaIndicadores } from './ui/telas/Indicadores'
 
 function Pendente({ id }: { id: Tela }) {
@@ -23,6 +25,7 @@ const TELAS: Partial<Record<Tela, () => React.ReactElement>> = {
   painel: Painel, dre: TelaDRE, fluxo: TelaFluxo, balanco: TelaBalanco,
   premissas: TelaPremissas, receita: TelaReceita, folha: TelaFolha, opex: TelaOpex, capex: TelaCapex, divida: TelaDivida,
   consolidacao: TelaConsolidacao, orcadoreal: TelaOrcadoReal, forecast: TelaForecast, mapa: TelaMapa, simulador: TelaSimulador,
+  analise: TelaAnalise, metas: TelaMetas, apresentacao: TelaApresentacao,
   indicadores: TelaIndicadores, versoes: TelaVersoes, importacao: TelaImportacao, auditoria: TelaAuditoria,
 }
 

@@ -1,3 +1,4 @@
+import { reparteDaReceita } from '../pontes'
 import { Fragment, useMemo, useRef, useState } from 'react'
 import { Aviso, Cabecalho, Cartao, Gaveta, Icone } from '../comp'
 import { fmt, fmtCompacto, fmtPct, mesCurto, mesLongo } from '../format'
@@ -8,7 +9,7 @@ import { BALANCO, DRE, EXPLICACOES, FLUXO, serieAnual, serieMensal, type LinhaRe
 import { useApp } from '../store'
 import { CampoNum, useEditor } from '../campos'
 import { marcasAnuais } from '../marcos'
-import { Composicao } from '../Desenhos'
+import { Composicao, MapaCalor, Reparte } from '../Desenhos'
 import { Cascata, type Etapa } from '../cascata'
 import { comentar, comentariosVisiveis } from '../../gestao/gestao'
 import { NOME_CC } from '../../dominio/usuarios'
@@ -140,6 +141,7 @@ export function TelaDRE() {
           formatar={(n) => fmtCompacto(n).v + ' ' + fmtCompacto(n).u}
           series={[{ nome: 'Receita', cor: COR.dest, valores: anosDe(plano.resultado.dre.DRE100, 'soma') }, { nome: 'EBITDA', cor: COR.ocre, valores: anosDe(plano.resultado.dre.DRE910, 'soma') }, { nome: 'Resultado líquido', cor: COR.ardosia, valores: anosDe(plano.resultado.dre.DRE900, 'soma') }]} />}
       </Cartao>
+      <Cartao titulo={`De cada R$ 100 arrecadados, ${plano.premissas.anoInicial + anoSel}`} sub="Para onde vai a receita e quanto sobra. A espessura da faixa é o peso de cada parte."><Reparte titulo={`De cada R$ 100 arrecadados em ${plano.premissas.anoInicial + anoSel}`} {...reparteDaReceita(plano, anoSel)} /></Cartao>
       <Cartao titulo={`${plano.premissas.nome}`} sub={`${plano.meses} meses, valores em R$ mil. Totais anuais somam os 12 meses; a margem é recalculada sobre os totais do ano.`}>
         <Tabela {...props} nomeArquivo="DRE" />
       </Cartao>
@@ -150,6 +152,7 @@ const rs = (n: number) => { const c = fmtCompacto(n); return `R$ ${c.u === 'mi' 
 export function TelaFluxo() {
   const { props, plano } = useTabela(FLUXO)
   const f = plano.resultado.fluxo, ano = plano.premissas.anoInicial
+  const [calor, setCalor] = useState<'saldoFinal' | 'geracaoDeCaixa'>('saldoFinal')
   const ger = anosDe(f.geracaoDeCaixa, 'soma')[0], fim = anosDe(f.saldoFinal, 'ultimo')[0]
   const ini = anosDe(f.saldoInicial, 'primeiro')[0]
   const s0 = (cod: string) => anosDe(f[cod], 'soma')[0]
@@ -168,6 +171,9 @@ export function TelaFluxo() {
     <>
       <Cabecalho titulo="Fluxo de caixa" destaque={`${ano}: ${ger >= 0 ? 'o caixa gera' : 'o caixa consome'} ${rs(Math.abs(ger))} e termina em ${rs(fim)}.`} texto="Recebimentos com prazo por canal, tributos pagos no mês seguinte, dividendos antes de novas captações. Saídas aparecem com sinal negativo." />
       <Cartao titulo={`De onde vem e para onde vai o caixa, ${ano}`} sub="Do saldo inicial ao final do ano. A dívida soma captações e desconta juros e amortização."><Cascata titulo={`Caixa em ${ano}`} etapas={etapasFluxo} /></Cartao>
+      <Cartao titulo="O caixa mês a mês, em todos os anos" sub="Quanto mais escuro, mais dinheiro. Ajuda a achar os meses apertados e a época do ano em que o caixa cai."
+        acoes={<div className="abas" role="group" aria-label="Medida do mapa"><button aria-pressed={calor === 'saldoFinal'} onClick={() => setCalor('saldoFinal')}>Saldo final</button><button aria-pressed={calor === 'geracaoDeCaixa'} onClick={() => setCalor('geracaoDeCaixa')}>Geração do mês</button></div>}>
+        <MapaCalor titulo={calor === 'saldoFinal' ? 'Saldo final de caixa por mês e ano' : 'Geração de caixa por mês e ano'} valores={f[calor]} anoInicial={ano} marcar={(i) => plano.resultado.alertasCaixaMinimo[i]} marca="precisou captar" /></Cartao>
       <Cartao titulo="Fluxo de caixa" sub="Saldo inicial do ano é o de janeiro; saldo final do ano é o de dezembro."><Tabela {...props} nomeArquivo="Fluxo de caixa" /></Cartao>
     </>
   )

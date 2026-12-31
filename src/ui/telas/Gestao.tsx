@@ -2,11 +2,12 @@ import { Cascata } from '../cascata'
 import { ponteEbitda } from '../pontes'
 import { useMemo, useState } from 'react'
 import { Aviso, Cabecalho, Cartao, Chip, Gaveta, Icone } from '../comp'
-import { dataHora, fmt, fmtCompacto, fmtPct, lerNumero } from '../format'
+import { dataHora, fmt, fmtCompacto, fmtPct } from '../format'
 import { COR, Grafico } from '../charts'
 import { anosDe } from '../../engine/longoprazo'
 import { calcularPlano } from '../../dominio/plano'
 import { diferencasPremissas } from '../../dominio/diferencas'
+import { aplicarCarga, LAYOUTS, somarPorChave, validarCarga, type Carga, type Layout } from '../../dominio/importar'
 import { gerarBackup, lerBackup } from '../../dominio/backup'
 import { lerXlsx, linhasParaTexto } from '../../exportar/lerXlsx'
 import { baixarBlob } from '../../exportar/baixar'
@@ -173,24 +174,7 @@ function CompararVersoes() {
   )
 }
 
-type Layout = 'opex' | 'trafego' | 'depreciacao'
-interface Aceita { chave: string; valor: number; mes?: string }
-interface ResultadoImp { aceitas: Aceita[]; rejeitadas: { linha: number; texto: string; motivo: string }[] }
-
-const LAYOUTS: Record<Layout, { rotulo: string; formato: string; exemplo: string; sub: string }> = {
-  opex: {
-    rotulo: 'Realizado de Opex', formato: 'conta;mes;valor', sub: 'Valor por conta e mês do período-base. A média divide pelo número de meses do período.',
-    exemplo: 'conta;mes;valor\n3.2.01;2026-01;510,5\n3.2.01;2026-02;498,0\n3.4.01;2026-01;640,2\n9.9.99;2026-01;100\n3.5.01;2026-13;80\n3.5.02;2026-01;abc',
-  },
-  trafego: {
-    rotulo: 'Tráfego real por praça (VDM)', formato: 'praca;vdm', sub: 'Volume diário médio real, que passa a ser a base da projeção de receita.',
-    exemplo: 'praca;vdm\nP1;18500\nP2;11800\nP9;5000\nP3;abc',
-  },
-  depreciacao: {
-    rotulo: 'Depreciação dos bens existentes', formato: 'bem;valor_mensal', sub: 'Simulação de depreciação dos bens já contabilizados; os valores mensais somam a despesa do período.',
-    exemplo: 'bem;valor_mensal\nPavimento existente;320,5\nSinalização;80\nEquipamentos;95,25\nSucata;-5',
-  },
-}
+const GRUPOS_CARGA = [...new Set(Object.values(LAYOUTS).map((l) => l.grupo))]
 
 export function TelaImportacao() {
   const { versao, usuario, agir, avisar } = useApp()
@@ -198,51 +182,16 @@ export function TelaImportacao() {
   const [layout, setLayout] = useState<Layout>('opex')
   const [txt, setTxt] = useState('')
   const [meses, setMeses] = useState('9')
-  const [res, setRes] = useState<ResultadoImp | null>(null)
+  const [res, setRes] = useState<Carga | null>(null)
   const [nomeArq, setNomeArq] = useState('')
-  const contas = new Set(p.opex.map((l) => l.conta))
-  const escolher = (l: Layout) => { setLayout(l); setTxt(''); setRes(null) }
-  const validar = (): ResultadoImp => {
-    const aceitas: Aceita[] = [], rejeitadas: ResultadoImp['rejeitadas'] = []
-    txt.split(/\r?\n/).forEach((linha, i) => {
-      if (!linha.trim() || (i === 0 && /[a-z]/i.test(linha.split(/[;\t]/).at(-1) ?? '') && /conta|praca|bem/i.test(linha))) return
-      const c = linha.split(/[;\t]/).map((x) => x?.trim())
-      const rej = (motivo: string) => rejeitadas.push({ linha: i + 1, texto: linha, motivo })
-      if (layout === 'opex') {
-        const [conta, mes, v] = c, valor = lerNumero(v ?? '')
-        if (!conta || !contas.has(conta)) return rej('conta sem de/para: não existe no cadastro de contas do Opex')
-        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes ?? '')) return rej('período inválido: use ano e mês, como 2026-03')
-        if (valor === null) return rej('valor inválido')
-        aceitas.push({ chave: conta, mes, valor })
-      } else if (layout === 'trafego') {
-        const [pr, v] = c, valor = lerNumero(v ?? '')
-        const praca = p.pracas.find((x) => x.id === pr || x.nome === pr)
-        if (!praca) return rej('praça sem cadastro')
-        if (valor === null || valor <= 0) return rej('o VDM deve ser um número maior que zero')
-        aceitas.push({ chave: praca.id, valor })
-      } else {
-        const [bem, v] = c, valor = lerNumero(v ?? '')
-        if (!bem) return rej('bem sem identificação')
-        if (valor === null || valor < 0) return rej('valor mensal inválido (não pode ser negativo)')
-        aceitas.push({ chave: bem, valor })
-      }
-    })
-    return { aceitas, rejeitadas }
-  }
-  const porChave = (r: ResultadoImp) => { const m = new Map<string, number>(); r.aceitas.forEach((a) => m.set(a.chave, (m.get(a.chave) ?? 0) + a.valor)); return m }
-  const nMeses = Number(meses)
-  const aplicar = () => {
-    const r = res ?? validar()
-    if (layout === 'opex' && (!(nMeses >= 1 && nMeses <= 12) || !Number.isInteger(nMeses))) { agir(() => { throw new Error('Informe o número de meses do período, de 1 a 12.') }); return }
-    const totais = porChave(r)
-    if (totais.size === 0) { agir(() => { throw new Error('Nenhum registro válido para importar.') }); return }
-    agir((e, agora) => {
-      const np = structuredClone(p)
-      if (layout === 'opex') totais.forEach((t, conta) => { const l = np.opex.find((x) => x.conta === conta)!; l.realizadoNoPeriodo = t; l.mesesDoPeriodo = nMeses })
-      else if (layout === 'trafego') totais.forEach((t, id) => { np.pracas.find((x) => x.id === id)!.vdm = r.aceitas.filter((a) => a.chave === id).at(-1)!.valor; void t })
-      else np.depreciacaoExistente = [...totais.values()].reduce((a, b) => a + b, 0)
-      return alterarPremissas(e, versao.id, usuario, { agora, premissas: np, descricao: `Importação: ${LAYOUTS[layout].rotulo}`, anterior: '', novo: `${r.aceitas.length} registros, total ${fmt(r.aceitas.reduce((a, b) => a + b.valor, 0), 2)}` })
-    }, `Importação concluída: ${r.aceitas.length} registro(s) aplicados, ${r.rejeitadas.length} rejeitado(s).`)
+  const escolher = (l: Layout) => { setLayout(l); setTxt(''); setRes(null); setNomeArq('') }
+  const nMeses = Number(meses), mesesOk = Number.isInteger(nMeses) && nMeses >= 1 && nMeses <= 12
+  const aplicar = (r: Carga) => {
+    if (layout === 'opex' && !mesesOk) { avisar('recusa', 'Informe o número de meses do período, de 1 a 12.'); return }
+    agir((e, agora) => alterarPremissas(e, versao.id, usuario, {
+      agora, premissas: aplicarCarga(layout, r, p, nMeses), descricao: `Importação: ${LAYOUTS[layout].rotulo}`,
+      anterior: '', novo: `${r.aceitas.length} registros, total ${fmt(r.aceitas.reduce((a, b) => a + b.valor, 0), 2)}; ${r.rejeitadas.length} rejeitados`,
+    }), `Importação concluída: ${r.aceitas.length} registro(s) aplicados, ${r.rejeitadas.length} rejeitado(s).`)
   }
   const total = res ? res.aceitas.reduce((a, b) => a + b.valor, 0) : 0
   const L = LAYOUTS[layout]
@@ -250,7 +199,7 @@ export function TelaImportacao() {
     <>
       <Cabecalho titulo="Importações" texto="Toda carga valida conta, centro de custo e período, rejeita registros sem de/para e informa o total importado para conferir com a origem." />
       <Aviso><div><b>A conexão agendada com o Protheus ainda não foi configurada.</b> Por enquanto a carga é feita por arquivo, CSV com ponto e vírgula ou planilha do Excel (.xlsx); o mesmo validador receberá os dados do Protheus.</div></Aviso>
-      <div className="abas" role="group" aria-label="Tipo de carga">{(Object.keys(LAYOUTS) as Layout[]).map((l) => <button key={l} aria-pressed={layout === l} onClick={() => escolher(l)}>{LAYOUTS[l].rotulo}</button>)}</div>
+      <div className="cargas" role="group" aria-label="Tipo de carga">{GRUPOS_CARGA.map((g) => <div key={g}><b>{g}</b>{(Object.keys(LAYOUTS) as Layout[]).filter((l) => LAYOUTS[l].grupo === g).map((l) => <button key={l} aria-pressed={layout === l} onClick={() => escolher(l)}>{LAYOUTS[l].rotulo}</button>)}</div>)}</div>
       <Cartao titulo={L.rotulo} sub={`Formato: ${L.formato}, um registro por linha, separados por ponto e vírgula. ${L.sub}`}>
         <div className="importa">
         <div>
@@ -268,12 +217,12 @@ export function TelaImportacao() {
                 } catch (err) { avisar('recusa', `Não foi possível ler ${f.name}: ${(err as Error).message}`) }
               }} /></label></div>
           <label className="campo"><span className="rotulo">Conteúdo</span><textarea rows={9} placeholder={`Cole aqui, por exemplo:\n${L.exemplo.split('\n').slice(0, 3).join('\n')}`} value={txt} onChange={(e) => { setTxt(e.target.value); setRes(null) }} style={{ fontFamily: 'ui-monospace, Consolas, monospace' }} /></label>
-          {layout === 'opex' && <label className="campo campo-meses"><span className="rotulo">Meses do período-base</span><input value={meses} onChange={(e) => setMeses(e.target.value)} className={`num ${nMeses >= 1 && nMeses <= 12 ? '' : 'invalido'}`} /><small>A média divide por este número, mesmo com mês sem lançamento.</small></label>}
+          {layout === 'opex' && <label className="campo campo-meses"><span className="rotulo">Meses do período-base</span><input value={meses} onChange={(e) => setMeses(e.target.value)} className={`num ${mesesOk ? '' : 'invalido'}`} /><small>A média divide por este número, mesmo com mês sem lançamento.</small></label>}
         </div>
         <div className="linha-h">
-          <button className={res ? 'btn' : 'btn prim'} onClick={() => setRes(validar())} disabled={!txt.trim()}>Validar</button>
+          <button className={res ? 'btn' : 'btn prim'} onClick={() => setRes(validarCarga(layout, txt, p))} disabled={!txt.trim()}>Validar</button>
           {!txt.trim() && <span className="muted peq motivo">Escolha um arquivo ou cole o conteúdo para validar.</span>}
-          {res && <button className="btn prim" onClick={aplicar} disabled={!pode(usuario.perfil, 'cadastrarPremissas') || res.aceitas.length === 0}>Importar registros válidos</button>}
+          {res && <button className="btn prim" onClick={() => aplicar(res)} disabled={!pode(usuario.perfil, 'cadastrarPremissas') || res.aceitas.length === 0}>Importar registros válidos</button>}
         </div>
         </div>
         <div className="importa-lado">
@@ -285,7 +234,7 @@ export function TelaImportacao() {
         {res && (
           <div className="importa-res">
             <div><h3 style={{ marginBottom: 8 }}>Aceitos: {res.aceitas.length}</h3><p className="muted peq" style={{ marginBottom: 8 }}>Total para conferir com a origem: <b className="num">{fmt(total, 2)}</b></p>
-              <ul className="lista">{[...porChave(res)].map(([c, t]) => <li key={c}><Icone n="ok" /><span>{c}: {fmt(t, 2)}</span></li>)}</ul></div>
+              <ul className="lista">{[...somarPorChave(res)].map(([c, t]) => <li key={c}><Icone n="ok" /><span>{c}: {fmt(t, 2)}</span></li>)}</ul></div>
             <div><h3 style={{ marginBottom: 8 }}>Rejeitados: {res.rejeitadas.length}</h3>
               <ul className="lista">{res.rejeitadas.map((r) => <li key={r.linha}><Icone n="alerta" /><div><span className="muted peq">linha {r.linha}: {r.texto}</span><p>{r.motivo}</p></div></li>)}</ul></div>
           </div>)}
