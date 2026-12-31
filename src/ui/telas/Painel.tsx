@@ -8,18 +8,19 @@ import { useApp, type Tela } from '../store'
 import { valorIndicador, variaveisDoAno } from './Indicadores'
 import { anosDe } from '../../engine/longoprazo'
 import { TOLERANCIA_CHECK } from '../../engine/mensal'
-import { tarefasDe } from '../../gestao/gestao'
+import { pode, tarefasDe } from '../../gestao/gestao'
 import { marcosDaConcessao } from '../marcos'
 
-interface Widget { id: string; rotulo: string; largura: 4 | 6 | 8 | 12 }
+/** `macro`: mostra números dos demonstrativos, só para quem pode consultá-los (RNF-01). */
+interface Widget { id: string; rotulo: string; largura: 4 | 6 | 8 | 12; macro?: boolean }
 const WIDGETS: Widget[] = [
   { id: 'processo', rotulo: 'Etapas da aprovação', largura: 12 },
-  { id: 'arvore', rotulo: 'Da premissa ao caixa', largura: 12 },
-  { id: 'resumo', rotulo: 'Resumo plurianual', largura: 8 },
+  { id: 'arvore', rotulo: 'Da premissa ao caixa', largura: 12, macro: true },
+  { id: 'resumo', rotulo: 'Resumo plurianual', largura: 8, macro: true },
   { id: 'situacao', rotulo: 'Situação do plano', largura: 4 },
   { id: 'marcos', rotulo: 'Marcos da concessão', largura: 4 },
-  { id: 'mensal', rotulo: 'Receita e EBITDA por mês', largura: 6 },
-  { id: 'caixa', rotulo: 'Caixa no fim de cada ano', largura: 6 },
+  { id: 'mensal', rotulo: 'Receita e EBITDA por mês', largura: 6, macro: true },
+  { id: 'caixa', rotulo: 'Caixa no fim de cada ano', largura: 6, macro: true },
 ]
 type Config = { id: string; visivel: boolean }[]
 const CHAVE = 'rotta.painel.v3'
@@ -38,7 +39,9 @@ const dinheiro = (n: number) => { const c = fmtCompacto(n); return c.u === 'mi' 
 const reais = (n: number) => { const d = dinheiro(n); return `R$ ${d.v} ${d.u.replace('R$ ', '')}` }
 
 export function Painel() {
-  const { plano, usuario, estado, versao, agora, irPara, erroPlano, usuarios } = useApp()
+  const { plano, usuario, estado, versao, agora, irPara, erroPlano, usuarios, ccs } = useApp()
+  const macro = pode(usuario.perfil, 'consultarDemonstrativos')
+  const liberado = (id: string) => macro || !WIDGETS.find((w) => w.id === id)!.macro
   const anos = Math.floor(plano.meses / 12), a0 = plano.premissas.anoInicial
   const [ano, setAno] = useState(0)
   const [cfg, setCfg] = useState<Config>(lerConfig)
@@ -117,7 +120,7 @@ export function Painel() {
       <section className="bloco"><header><h2>Situação do plano</h2></header>
         <dl className="pares situ">
           <div><dt><Icone n={checkOk ? 'ok' : 'alerta'} tam={16} />Balanço {checkOk ? 'fecha' : 'não fecha'}</dt><dd>{checkOk ? `Ativo e passivo iguais nos ${plano.meses} meses.` : 'Há meses com diferença.'}</dd></div>
-          <div className={i0 < 0 ? '' : 'atencao'}><dt><Icone n={i0 < 0 ? 'ok' : 'alerta'} tam={16} />Caixa mínimo</dt><dd>{i0 < 0 ? `Sempre acima de R$ ${fmt(p.caixaMinimo)} mil` : `Captação de ${reais(captAno[Math.floor(i0 / 12)])} em ${a0 + Math.floor(i0 / 12)}`}</dd></div>
+          {macro && <div className={i0 < 0 ? '' : 'atencao'}><dt><Icone n={i0 < 0 ? 'ok' : 'alerta'} tam={16} />Caixa mínimo</dt><dd>{i0 < 0 ? `Sempre acima de R$ ${fmt(p.caixaMinimo)} mil` : `Captação de ${reais(captAno[Math.floor(i0 / 12)])} em ${a0 + Math.floor(i0 / 12)}`}</dd></div>}
           <div className={dias < 0 ? 'atencao' : ''}><dt><Icone n={dias < 0 ? 'alerta' : 'ok'} tam={16} />Calendário</dt><dd>{dias >= 0 ? `${dias} ${dias === 1 ? 'dia' : 'dias'}, até ${estado.calendario.fim.split('-').reverse().join('/')}` : 'Encerrado'}</dd></div>
           <div><dt><Icone n="usuario" tam={16} />Suas pendências</dt><dd>{tarefas.length || 'Nenhuma'}</dd></div>
           <div><dt><Icone n="versoes" tam={16} />Última alteração</dt><dd>{ultima ? `${usuarios.find((u) => u.id === ultima.usuario)?.nome ?? ultima.usuario}, ${dataHora(ultima.em)}` : 'Nenhuma'}</dd></div>
@@ -136,19 +139,19 @@ export function Painel() {
 
   return (
     <>
-      <Titulo titulo="Visão geral" fatos={[
+      <Titulo titulo="Visão geral" fatos={!macro ? [{ r: 'Custos dos seus centros de custo', v: reais(plano.detalheCustos.filter((d) => ccs.includes(d.cc)).reduce((t, d) => t + d.valores.slice(ano * 12, ano * 12 + 12).reduce((x, y) => x + y, 0), 0)) }] : [
         { r: 'Receita bruta', v: reais(receita[ano]) }, { r: 'EBITDA', v: reais(ebitda[ano]) }, { r: 'Margem EBITDA', v: fmtPct(margem[ano]) },
         { r: 'Resultado líquido', v: reais(liquido[ano]) }, { r: 'Caixa em dezembro', v: reais(caixa[ano]) },
       ]} acoes={<><label className="ferr-campo"><span>Ano</span><select className="sel" value={ano} onChange={(e) => setAno(Number(e.target.value))}>{rotAnos.map((y, i) => <option key={y} value={i}>{y}</option>)}</select></label>
         <button className="btn" onClick={() => setEditando(true)}>Personalizar</button></>} />
       {erroPlano && <Aviso tom="neg"><b>As premissas atuais não fecham um cálculo:</b> {erroPlano}. Mostrando o último resultado válido.</Aviso>}
       <div className="painel-grade">
-        {cfg.filter((c) => c.visivel).map((c) => <div key={c.id} data-id={c.id} style={{ ['--span' as string]: WIDGETS.find((x) => x.id === c.id)!.largura }} className="painel-item">{blocos[c.id]}</div>)}
+        {cfg.filter((c) => c.visivel && liberado(c.id)).map((c) => <div key={c.id} data-id={c.id} style={{ ['--span' as string]: WIDGETS.find((x) => x.id === c.id)!.largura }} className="painel-item">{blocos[c.id]}</div>)}
       </div>
       <Gaveta aberta={editando} aoFechar={() => setEditando(false)} titulo="Personalizar painel">
         <p className="muted">Escolha o que aparece e em que ordem. Fica salvo neste navegador.</p>
         <ul className="lista">
-          {cfg.map((c, i) => (
+          {cfg.map((c, i) => liberado(c.id) && (
             <li key={c.id} style={{ alignItems: 'center' }}>
               <label className="linha-h" style={{ flex: 1, cursor: 'pointer' }}><input type="checkbox" checked={c.visivel} onChange={(e) => salvar(cfg.map((x) => (x.id === c.id ? { ...x, visivel: e.target.checked } : x)))} />{WIDGETS.find((w) => w.id === c.id)?.rotulo ?? c.id}</label>
               <button className="btn peq" aria-label={`Subir ${c.id}`} disabled={i === 0} onClick={() => mover(i, -1)}><Icone n="cima" tam={14} /></button>

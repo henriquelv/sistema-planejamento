@@ -88,7 +88,7 @@ export function TelaVersoes() {
         </div>
       </Cartao>
 
-      <CompararVersoes />
+      {pode(usuario.perfil, 'consultarDemonstrativos') && <CompararVersoes />}
 
       <Gaveta aberta={rep} aoFechar={fecharRep} titulo="Reprovar versão">
         <p>Toda reprovação exige o motivo. {sit === 'Em aprovação da Gerência' ? 'A Gerência reabre apenas os módulos indicados.' : 'A versão volta à Gerência, que revalida antes de um novo envio.'}</p>

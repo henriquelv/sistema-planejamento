@@ -66,6 +66,29 @@ test('RNF-01 e CA-02: a área de negócio só vê o seu centro de custo e não a
   await expect(page.getByText(/Valor definido pela Controladoria/)).toBeVisible() // não edita o limite que a controla
 })
 
+test('RNF-01: a Visão geral não mostra os demonstrativos à área de negócio, nem ao personalizar', async ({ page }) => {
+  await abrir(page)
+  await expect(page.locator('main')).toContainText('EBITDA') // a Controladoria vê
+  await verComo(page, 'u2')
+  await expect(page.locator('.tit-fatos')).toContainText('Custos dos seus centros de custo')
+  const texto = await page.locator('main').innerText()
+  for (const t of ['EBITDA', 'Receita', 'Resultado líquido', 'Dividendos', 'Folha', 'Caixa', 'Captação']) expect(texto).not.toContain(t)
+  await page.getByRole('button', { name: 'Personalizar' }).click()
+  await expect(page.locator('.gaveta')).not.toContainText(/EBITDA|Resumo plurianual|premissa ao caixa/)
+})
+
+test('RNF-01: Premissas, Folha e Versões também não revelam os totais da empresa à área de negócio', async ({ page }) => {
+  await abrir(page)
+  await irPara(page, 'Folha')
+  const empresa = await page.locator('.tira .val').nth(1).innerText()
+  await verComo(page, 'u2')
+  await expect(page.locator('.tira .val').nth(1)).not.toHaveText(empresa)
+  await irPara(page, 'Premissas')
+  await expect(page.getByText(/EBITDA em 2027/)).toHaveCount(0)
+  await irPara(page, 'Versões e aprovações')
+  await expect(page.getByRole('heading', { name: 'Comparar versões lado a lado' })).toHaveCount(0)
+})
+
 test('Opex: valor com desvio alto é preservado, pede justificativa, lança e o Desfazer devolve', async ({ page }) => {
   await abrir(page)
   await irPara(page, 'Opex')

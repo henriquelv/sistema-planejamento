@@ -10,7 +10,7 @@ import { marcasAnuais } from '../marcos'
 import { anosDe, ratear } from '../../engine/longoprazo'
 import { exigeJustificativa } from '../../engine/opex'
 import { cronogramaContrato } from '../../engine/emprestimos'
-import { justificar, lancar } from '../../gestao/gestao'
+import { justificar, lancar, pode } from '../../gestao/gestao'
 import { NOME_CC } from '../../dominio/usuarios'
 import type { CodigoTributo, Premissas } from '../../dominio/premissas'
 
@@ -36,7 +36,7 @@ const SECOES = [['cfg-alavancas', 'O que mais move o resultado'], ['cfg-horizont
 
 export function TelaPremissas() {
   const { podeEditar, alterar, p } = useEditor()
-  const { plano } = useApp()
+  const { plano, usuario } = useApp()
   const d = !podeEditar
   // Índice lateral: marca a seção que está no topo da tela enquanto a pessoa rola.
   const [secao, setSecao] = useState(SECOES[0][0])
@@ -80,12 +80,12 @@ export function TelaPremissas() {
                 {pc('Crescimento do tráfego por ano', p.crescimentoVegetativo, (x, v) => { x.crescimentoVegetativo = v }, { aoVivo: true, ajuda: 'Crescimento do VDM, o volume diário médio de veículos' })}
                 {pc('Payout', p.payoutDividendos ?? 0, (x, v) => { x.payoutDividendos = v }, { aoVivo: true, max: 1, ajuda: 'Parte do lucro do mês anterior que é distribuída como dividendos' })}
               </div>
-              <div className="faixa-efeito fixa ordem-1" aria-live="polite">
+              {pode(usuario.perfil, 'consultarDemonstrativos') && <div className="faixa-efeito fixa ordem-1" aria-live="polite">
                 {efeito(`Receita em ${p.anoInicial}`, agoraV.rec, base.rec)}
                 {efeito(`EBITDA em ${p.anoInicial}`, agoraV.ebitda, base.ebitda)}
                 {efeito('Resultado líquido', agoraV.liq, base.liq)}
                 {efeito('Caixa em dezembro', agoraV.caixa, base.caixa)}
-              </div>
+              </div>}
             </div>
           </Secao>
           <Secao id="cfg-horizonte" titulo="Horizonte do plano" texto="Até 30 anos, calculados mês a mês.">
@@ -253,7 +253,7 @@ export function TelaFolha() {
   const a0 = p.anoInicial
   const verTudo = usuario.perfil !== 'areas' && usuario.perfil !== 'gerencia'
   const porCC = plano.detalheCustos.filter((d) => d.rubrica === 'DRE211' && (verTudo || ccs.includes(d.cc)))
-  const total = anosDe(plano.resultado.dre.DRE211, 'soma')
+  const total = anosDe(Array.from({ length: plano.meses }, (_, i) => porCC.reduce((t, d) => t + d.valores[i], 0)), 'soma') // só o que o perfil pode ver
   const pessoas = p.folha.linhas.filter((l) => verTudo || ccs.includes(l.cc)).reduce((a, l) => a + l.quantidade, 0)
   return (
     <>
@@ -273,7 +273,7 @@ export function TelaFolha() {
         <div className="rolagem livre"><table className="tab">
           <thead><tr><th>Sindicato</th><th style={{ textAlign: 'left' }}>Dissídio</th><th style={{ textAlign: 'left' }}>Mês da data-base</th><th style={{ textAlign: 'left' }}>Impacto no ano</th></tr></thead>
           <tbody>{p.folha.sindicatos.map((si, k) => {
-            const quadro = p.folha.linhas.filter((l) => l.sindicato === si.id).reduce((acc, l) => acc + l.quantidade * l.salario * (1 + p.folha.encargos), 0) / 1000
+            const quadro = p.folha.linhas.filter((l) => l.sindicato === si.id && (verTudo || ccs.includes(l.cc))).reduce((acc, l) => acc + l.quantidade * l.salario * (1 + p.folha.encargos), 0) / 1000
             const meses = 13 - si.mesDataBase
             return (
               <tr key={si.id}><th scope="row">{si.nome}</th>
