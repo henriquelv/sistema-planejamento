@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 // Regras US-01 a US-05 de docs/usabilidade.md.
-const abrir = async (page: Page) => { await page.goto('/'); await expect(page.getByRole('heading', { name: /fecha com EBITDA/ })).toBeVisible() }
+const abrir = async (page: Page) => { await page.goto('/'); await expect(page.getByRole('heading', { level: 1, name: 'Visão geral' })).toBeVisible() }
 const irNoCelular = async (page: Page, nome: string) => {
   await page.getByRole('button', { name: 'Abrir menu' }).click()
   await page.locator('.gaveta .nav', { hasText: new RegExp(`^${nome}$`) }).click()
@@ -95,6 +95,7 @@ test.describe('tablet de toque, 1024 px', () => {
   test('CA-US-01: no tablet os controles do Painel e das Premissas também têm 44 px', async ({ page }) => {
     await abrir(page)
     expect(await pequenos(page)).toEqual([])
+    await page.getByRole('group', { name: 'Áreas' }).getByRole('button', { name: 'Planejar' }).click()
     await page.locator('nav .nav', { hasText: /^Premissas$/ }).click()
     await expect(page.locator('main h1')).toBeVisible()
     expect(await pequenos(page)).toEqual([])

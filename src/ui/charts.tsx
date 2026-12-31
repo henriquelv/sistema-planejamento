@@ -103,7 +103,7 @@ export function Grafico({ series, rotulos, tipo = 'linha', altura = 240, formata
                 {ativo !== null && <circle cx={x(ativo)} cy={y(s.valores[ativo])} r="4" fill={s.cor} stroke="var(--sup)" strokeWidth="2" />}
               </g>))
             : series.map((s, k) => s.valores.map((v, i) => v === 0 ? null : (
-              <rect key={`${s.nome}${i}`} x={xb(i, k)} y={Math.min(y(v), y(0))} width={Math.max(1, largBarra - 1.5)} height={Math.max(1, Math.abs(y(v) - y(0)))} rx="3" fill={s.fundo ? 'transparent' : s.cor} stroke={s.fundo ? s.cor : undefined} strokeWidth={s.fundo ? 1.5 : undefined} opacity={ativo === null || ativo === i ? 1 : 0.45} />
+              <rect key={`${s.nome}${i}`} x={xb(i, k)} y={Math.min(y(v), y(0))} width={Math.max(1, largBarra - 1.5)} height={Math.max(1, Math.abs(y(v) - y(0)))} rx="1" fill={s.fundo ? 'transparent' : s.cor} stroke={s.fundo ? s.cor : undefined} strokeWidth={s.fundo ? 1.5 : undefined} opacity={ativo === null || ativo === i ? 1 : 0.45} />
             )))}
           {ativo !== null && tipo === 'linha' && <line className="guia" x1={x(ativo)} x2={x(ativo)} y1={mt} y2={altura - mb} />}
         </svg>

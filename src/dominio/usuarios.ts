@@ -2,7 +2,7 @@ import type { Usuario } from '../gestao/gestao'
 
 export const CENTROS_DE_CUSTO = [
   { cc: '1100', nome: 'Operação de praças' }, { cc: '2100', nome: 'Manutenção e conservação' },
-  { cc: '3100', nome: 'Atendimento e CCO' }, { cc: '4100', nome: 'Administrativo' }, { cc: '5100', nome: 'Rotta Serviços' },
+  { cc: '3100', nome: 'Atendimento e CCO' }, { cc: '4100', nome: 'Administrativo' }, { cc: '5100', nome: 'Rota Serviços' },
 ]
 export const NOME_CC: Record<string, string> = Object.fromEntries(CENTROS_DE_CUSTO.map((c) => [c.cc, c.nome]))
 

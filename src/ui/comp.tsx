@@ -44,6 +44,7 @@ const P: Record<string, string> = {
   guia: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-5v-5m0-3v0',
   seta: 'M5 12h14m-5-5 5 5-5 5',
   cima: 'm6 15 6-6 6 6', baixo: 'm6 9 6 6 6-6',
+  expandir: 'M4 6h16M8 12h12M8 18h12M4 11v8', recolher: 'M4 6h16M4 12h16M4 18h16', ratear: 'M12 3v6m0 0-7 5v5m7-10 7 5v5M3 19h4m10 0h4m-11 0h4M12 9v10', lateralD: 'M4 5h16v14H4zM14 5v14',
   usuario: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-8 9c0-4 3.5-6 8-6s8 2 8 6',
 }
 
@@ -97,6 +98,17 @@ export function Cabecalho({ titulo, texto, acoes, destaque }: { titulo: string; 
     <div className="cab">
       <div><div className="titulo-linha"><h1>{titulo}</h1><Termo texto={titulo} soBotao /></div>{destaque && <p className="manchete">{destaque.replace(/R\$ /g, 'R$\u00a0').replace(/(\d) (mi|bi|mil)\b/g, '$1\u00a0$2')}</p>}{texto && <p>{texto}</p>}</div>
       {acoes && <div className="linha-h nao-imprimir" style={{ alignItems: 'flex-end' }}>{acoes}</div>}
+    </div>
+  )
+}
+
+/** Cabeçalho das telas de trabalho: título, situação e os números que resumem a tela, em uma linha. */
+export function Titulo({ titulo, situacao, fatos = [], acoes }: { titulo: string; situacao?: ReactNode; fatos?: { r: string; v: ReactNode }[]; acoes?: ReactNode }) {
+  return (
+    <div className="tit">
+      <div className="tit-nome"><h1>{titulo}</h1><Termo texto={titulo} soBotao />{situacao}</div>
+      <dl className="tit-fatos">{fatos.map((f) => <div key={f.r}><dt>{f.r}<Termo texto={f.r} soBotao /></dt><dd>{f.v}</dd></div>)}</dl>
+      {acoes && <div className="tit-acoes nao-imprimir">{acoes}</div>}
     </div>
   )
 }

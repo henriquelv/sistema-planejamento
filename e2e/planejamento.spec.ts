@@ -2,9 +2,17 @@ import { expect, test, type Page } from '@playwright/test'
 
 // Cada teste usa um navegador novo (sem dados guardados), então começa sempre pela demonstração.
 const nav = (page: Page, nome: string) => page.locator('nav .nav', { hasText: new RegExp(`^${nome}$`) })
-const irPara = async (page: Page, nome: string) => { await nav(page, nome).click(); await expect(page.locator('main h1')).toBeVisible() }
+/** Abre a área da tela; as telas da área aparecem nas abas. */
+const area = async (page: Page, nome: string) => {
+  for (const a of ['Planejar', 'Demonstrativos', 'Acompanhar', 'Gestão', 'Visão geral']) {
+    if (await nav(page, nome).count()) return
+    const b = page.getByRole('group', { name: 'Áreas' }).getByRole('button', { name: a })
+    if (await b.isEnabled()) await b.click()
+  }
+}
+const irPara = async (page: Page, nome: string) => { await area(page, nome); await nav(page, nome).click(); await expect(page.locator('main h1')).toBeVisible() }
 const verComo = (page: Page, id: string) => page.getByLabel('Ver como').selectOption(id)
-const abrir = async (page: Page) => { await page.goto('/'); await expect(page.getByRole('heading', { name: /fecha com EBITDA/ })).toBeVisible() }
+const abrir = async (page: Page) => { await page.goto('/'); await expect(page.getByRole('heading', { level: 1, name: 'Visão geral' })).toBeVisible() }
 
 test('o plano de 30 anos abre com o Balanço fechado (Check zero)', async ({ page }) => {
   await abrir(page)
@@ -46,14 +54,15 @@ test('durante a aprovação ninguém edita premissas, nem a Controladoria', asyn
 test('RNF-01 e CA-02: a área de negócio só vê o seu centro de custo e não abre a DRE', async ({ page }) => {
   await abrir(page)
   await verComo(page, 'u2')
-  await expect(nav(page, 'DRE')).toHaveAttribute('aria-disabled', 'true')
+  await expect(page.getByRole('group', { name: 'Áreas' }).getByRole('button', { name: 'Demonstrativos' })).toBeDisabled()
+  await page.goto('/#/dre')
+  await expect(page.getByText('Sem acesso.')).toBeVisible() // o endereço direto também é barrado
   await nav(page, 'DRE').click({ force: true }) // o cadeado usa aria-disabled de propósito: o clique explica o motivo
   await expect(page.getByText(/não acessa o módulo DRE/)).toBeVisible()
   await irPara(page, 'Opex')
-  const linhas = page.locator('main tbody tr th, main tbody tr td:first-child')
-  const textos = await linhas.allTextContents()
-  expect(textos.length).toBeGreaterThan(0)
-  for (const t of textos) expect(t).toMatch(/^2100 /)
+  const ccs = await page.locator('main tbody tr').evaluateAll((ls) => ls.map((l) => (l as HTMLElement).dataset.cc))
+  expect(ccs.length).toBeGreaterThan(1)
+  for (const cc of ccs) expect(cc).toBe('2100')
   await expect(page.getByText(/Valor definido pela Controladoria/)).toBeVisible() // não edita o limite que a controla
 })
 
@@ -169,12 +178,17 @@ test('tela grande (1920 px): sem rolagem lateral e o Painel usa a largura', asyn
 })
 
 test('as telas não registram erro no console', async ({ page }) => {
+  test.setTimeout(90_000) // abre as 19 telas
   const erros: string[] = []
   page.on('console', (m) => { if (m.type() === 'error') erros.push(m.text()) })
   page.on('pageerror', (e) => erros.push(e.message))
   await abrir(page)
-  const nomes = await page.locator('nav .nav').allTextContents()
-  for (const n of nomes) { await nav(page, n.trim()).click(); await expect(page.locator('main h1')).toBeVisible() }
+  let vistas = 0
+  for (const a of ['Visão geral', 'Planejar', 'Demonstrativos', 'Acompanhar', 'Gestão']) {
+    await page.getByRole('group', { name: 'Áreas' }).getByRole('button', { name: a }).click()
+    for (const n of await page.locator('nav .nav').allTextContents()) { await nav(page, n.trim()).click(); await expect(page.locator('main h1')).toBeVisible(); vistas++ }
+  }
+  expect(vistas).toBe(19)
   expect(erros).toEqual([])
 })
 
@@ -198,14 +212,14 @@ test('plano guardado que não fecha um cálculo mostra o motivo e permite restau
   await expect(page.getByRole('heading', { name: 'Este plano não pôde ser calculado' })).toBeVisible()
   await expect(page.getByText(/360 meses/)).toBeVisible()
   await page.getByRole('button', { name: 'Restaurar dados de demonstração' }).click()
-  await expect(page.getByRole('heading', { name: /fecha com EBITDA/ })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Visão geral' })).toBeVisible()
 })
 
 test('sem IndexedDB o aplicativo abre com a demonstração e avisa que não consegue guardar', async ({ page }) => {
   await page.addInitScript(() => { Object.defineProperty(window, 'indexedDB', { value: undefined, configurable: true }) })
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: /fecha com EBITDA/ })).toBeVisible()
-  await nav(page, 'Premissas').click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Visão geral' })).toBeVisible()
+  await irPara(page, 'Premissas')
   const tarifa = page.getByLabel('Tarifa leve (R$)')
   await tarifa.fill('10'); await tarifa.press('Tab')
   await expect(page.getByText(/Não foi possível guardar suas alterações/)).toBeVisible({ timeout: 10_000 })
@@ -253,8 +267,8 @@ test('praça nova só entra a partir do mês de entrada e a saída antes da entr
   await form.getByLabel('Entra em').fill('2029-01')
   await form.getByRole('button', { name: 'Adicionar praça' }).click()
   await expect(page.getByRole('cell', { name: 'Praça 4 - Nova' })).toBeVisible()
-  await irPara(page, 'Painel')
-  await expect(page.getByRole('heading', { name: /2027 fecha com EBITDA de R\$.71,5.mi/ })).toBeVisible() // 2027 não mudou
+  await irPara(page, 'Visão geral')
+  await expect(page.locator('.tit-fatos')).toContainText('R$ 71,5 mi') // 2027 não mudou
   await irPara(page, 'Receita e tarifa')
   await page.getByLabel('Saída da Praça 4 - Nova').fill('2028-06')
   await expect(page.locator('.toast', { hasText: 'não pode ser anterior à entrada' })).toBeVisible()
@@ -293,7 +307,7 @@ test('cada tela tem endereço próprio: o link abre a tela e o botão Voltar do 
 
 test('endereço de tela inexistente cai no Painel, sem quebrar', async ({ page }) => {
   await page.goto('/#/nao-existe')
-  await expect(page.getByRole('heading', { name: /fecha com EBITDA/ })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Visão geral' })).toBeVisible()
 })
 
 test('a cascata da DRE termina no resultado líquido e a do Fluxo no saldo final', async ({ page }) => {
@@ -302,4 +316,17 @@ test('a cascata da DRE termina no resultado líquido e a do Fluxo no saldo final
   await expect(page.getByRole('img', { name: /Da receita ao resultado líquido em 2027.*Resultado líquido: 39,4 mi/ })).toBeVisible()
   await irPara(page, 'Fluxo de caixa')
   await expect(page.getByRole('img', { name: /Caixa em 2027.*Saldo final: 8,8 mi/ })).toBeVisible()
+})
+
+test('Opex: lança os 12 meses só pelo teclado e a seleção mostra contagem, média e soma', async ({ page }) => {
+  await abrir(page)
+  await irPara(page, 'Opex')
+  await page.getByLabel('Materiais de sinalização, jan/27').click()
+  for (let i = 0; i < 12; i++) { await page.keyboard.type(String(280 + i)); await page.keyboard.press('Tab') }
+  await expect(page.getByLabel('Materiais de sinalização, dez/27')).toHaveValue('291')
+  expect(await page.locator('.g tr', { hasText: 'Materiais de sinalização' }).locator('input').evaluateAll((x) => x.map((i) => Number((i as HTMLInputElement).value)))).toEqual(Array.from({ length: 12 }, (_, i) => 280 + i))
+  await page.getByLabel('Manutenção de pavimento, mar/27').click()
+  await page.keyboard.press('Shift+ArrowRight'); await page.keyboard.press('Shift+ArrowDown')
+  await expect(page.locator('.g-calculo')).toContainText('Células 4')
+  await expect(page.locator('.g-calculo')).toContainText('Soma 1.887')
 })

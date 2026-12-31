@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Aviso, Cabecalho, Cartao, Chip, Gaveta, Icone } from '../comp'
+import { Aviso, Cabecalho, Cartao, Chip, Gaveta, Icone, Titulo } from '../comp'
+import { Grade, type LinhaGrade } from '../Grade'
+import { baixarXlsx } from '../../exportar/baixar'
 import { COR, Grafico } from '../charts'
 import { CampoNum, useEditor } from '../campos'
-import { anoMesLegivel, fmt, fmtCompacto, fmtPct, lerNumero, mesCurto, nomeMes } from '../format'
+import { anoMesLegivel, dataHora, fmt, fmtCompacto, fmtPct, lerNumero, mesCurto, nomeMes } from '../format'
 import { useApp } from '../store'
 import { marcasAnuais } from '../marcos'
 import { anosDe, ratear } from '../../engine/longoprazo'
@@ -288,14 +290,17 @@ export function TelaFolha() {
 type Pendente = { conta: string; cc: string; nome: string; valores: Record<number, number | undefined>; desvio: number }
 
 export function TelaOpex() {
-  const { plano, ccs, usuario, versao, agir } = useApp()
+  const { plano, ccs, usuario, usuarios, versao, estado, agir } = useApp()
   const { alterar, p, podeEditar } = useEditor()
   const limite = p.limiteDesvioOpex ?? 0.2
   const a0 = p.anoInicial
   const [pend, setPend] = useState<Pendente | null>(null)
   const [texto, setTexto] = useState('')
   const [rat, setRat] = useState<{ conta: string; cc: string; nome: string } | null>(null)
-  const [just, setJust] = useState<{ conta: string; cc: string; nome: string; texto: string } | null>(null)
+  const [atual, setAtual] = useState<string | null>(null)
+  const [detalhe, setDetalhe] = useState(() => window.innerWidth >= 1600)
+  const [recolhidos, setRecolhidos] = useState<Set<string>>(new Set())
+  const [filtroCc, setFiltroCc] = useState('todos'), [busca, setBusca] = useState('')
   const visiveis = plano.detalheCustos.filter((d) => d.rubrica !== 'DRE211' && (usuario.perfil === 'controladoria' || usuario.perfil === 'diretoria' || usuario.perfil === 'conselho' || ccs.includes(d.cc)))
     .sort((a, b) => a.cc.localeCompare(b.cc) || a.conta.localeCompare(b.conta))
   const linhasPorConta = new Map(p.opex.map((l) => [l.conta, l]))
@@ -335,81 +340,102 @@ export function TelaOpex() {
       np.opex.find((x) => x.conta === conta)!.justificativa = t
       return justificar(e, versao.id, usuario, cc, { agora, premissas: np, registro: `justificativa:${versao.id}:${conta}`, anterior: '', novo: t })
     }, 'Justificativa registrada.')
-  const num = (t: string) => lerNumero(t)
+  const soma12 = (v: number[]) => v.slice(0, 12).reduce((x, y) => x + y, 0)
+  const filtradas = visiveis.filter((d) => (filtroCc === 'todos' || d.cc === filtroCc) && `${d.conta} ${d.nome}`.toLowerCase().includes(busca.toLowerCase()))
+  const centros = [...new Set(visiveis.map((d) => d.cc))]
+  const somar = (ds: typeof visiveis) => Array.from({ length: 12 }, (_, m) => ds.reduce((t, d) => t + d.valores[m], 0))
+  const grupo = (id: string, codigo: string, nome: string, ds: typeof visiveis): LinhaGrade => { const v = somar(ds); return { id, codigo, nome, grupo: true, valores: v, total: soma12(v), info: ['', fmt(soma12(v) / 12)], dados: { 'data-cc': codigo } } }
+  const linhas: LinhaGrade[] = [...new Set(filtradas.map((d) => d.cc))].flatMap((cc) => {
+    const ds = filtradas.filter((d) => d.cc === cc)
+    return [grupo(cc, cc, NOME_CC[cc] ?? '', ds), ...ds.map((d): LinhaGrade => {
+      const l = linhasPorConta.get(d.conta)!, emPend = pend?.conta === d.conta
+      return {
+        id: d.conta, codigo: d.conta, nome: d.nome, pai: cc, total: soma12(d.valores), dados: { 'data-cc': cc },
+        valores: d.valores.slice(0, 12).map((v, i) => (emPend && i in pend.valores ? pend.valores[i] ?? v : v)),
+        info: [l.regra ? 'regra' : fmtPct(l.indice), fmt(soma12(d.valores) / 12)],
+        marca: l.justificativa ? <span className="g-marca" title={`Justificativa: ${l.justificativa}`}><Icone n="comentario" tam={13} /><span className="sr">com justificativa</span></span> : undefined,
+        estado: (i) => (l.regra ? 'regra' : emPend && i in pend.valores ? 'pendente' : l.manual?.[i] !== undefined ? 'alterada' : 'editavel'),
+      }
+    })]
+  })
+  const base = visiveis.reduce((t, d) => { const l = linhasPorConta.get(d.conta)!; return l.regra ? t : t + (l.realizadoNoPeriodo / l.mesesDoPeriodo) * 12 }, 0)
+  const totalBase = visiveis.reduce((t, d) => (linhasPorConta.get(d.conta)!.regra ? t : t + soma12(d.valores)), 0)
+  const total = visiveis.reduce((t, d) => t + soma12(d.valores), 0)
+  const alteradas = visiveis.reduce((t, d) => t + (linhasPorConta.get(d.conta)!.manual?.filter((v) => v !== undefined && v !== null).length ?? 0), 0)
+  const dAtual = visiveis.find((d) => d.conta === atual), lAtual = dAtual && linhasPorConta.get(dAtual.conta)
+  const variacao = base ? totalBase / base - 1 : 0
+  const exportar = () => baixarXlsx('opex.xlsx', [{ nome: `Opex ${a0}`, linhas: [['CC', 'Conta', 'Descrição', `Total ${a0}`, ...Array.from({ length: 12 }, (_, i) => mesCurto(i, a0))], ...filtradas.map((d) => [d.cc, d.conta, d.nome, soma12(d.valores), ...d.valores.slice(0, 12)])] }])
 
+  if (visiveis.length === 0) return <><Titulo titulo="Opex" /><Aviso>Você não tem centros de custo de Opex sob sua responsabilidade nesta versão.</Aviso></>
   return (
     <>
-      <Cabecalho titulo="Opex" destaque={`${a0}: opex de R$ ${fmtCompacto(visiveis.reduce((t, d) => t + d.valores.slice(0, 12).reduce((x, y) => x + y, 0), 0)).v} ${fmtCompacto(visiveis.reduce((t, d) => t + d.valores.slice(0, 12).reduce((x, y) => x + y, 0), 0)).u} em ${visiveis.length} contas.`} texto="Média do realizado do período-base por centro de custo e conta, corrigida pelo índice de cada conta. Digite um valor, ou cole uma linha do Excel, para que ele prevaleça sobre a média."
-        acoes={podeEditar
-          ? <CampoNum rotulo="Desvio que exige justificativa" valor={limite} escala={100} sufixo="%" min={0} max={5} dec={0} onChange={(v) => alterar('Limite de desvio do Opex', (x) => { x.limiteDesvioOpex = v }, fmtPct(limite, 0), fmtPct(v, 0))} />
-          : <div className="muted peq" style={{ maxWidth: 260 }}>Desvio acima de <b>{fmtPct(limite, 0)}</b> sobre a média exige justificativa. Valor definido pela Controladoria.</div>} />
+      <Titulo titulo="Opex" fatos={[
+        { r: `Total ${a0}, R$ mil`, v: fmt(total) }, { r: 'Média por mês', v: fmt(total / 12) },
+        { r: 'Contra a base realizada', v: `${variacao >= 0 ? '+' : '−'}${fmtPct(Math.abs(variacao))}` },
+        { r: 'Meses alterados', v: alteradas }, { r: 'Contas', v: visiveis.length },
+      ]} acoes={podeEditar
+        ? <CampoNum rotulo="Desvio que exige justificativa" valor={limite} escala={100} sufixo="%" min={0} max={5} dec={0} onChange={(v) => alterar('Limite de desvio do Opex', (x) => { x.limiteDesvioOpex = v }, fmtPct(limite, 0), fmtPct(v, 0))} />
+        : <span className="muted peq">Desvio acima de <b>{fmtPct(limite, 0)}</b> exige justificativa. Valor definido pela Controladoria.</span>} />
+      <div className="ferr nao-imprimir" role="toolbar" aria-label="Ferramentas do Opex">
+        <label className="ferr-campo"><span>Centro de custo</span><select className="sel" value={filtroCc} onChange={(e) => setFiltroCc(e.target.value)}><option value="todos">Todos</option>{centros.map((cc) => <option key={cc} value={cc}>{cc} {NOME_CC[cc]}</option>)}</select></label>
+        <label className="ferr-campo"><span className="sr">Buscar conta</span><input type="search" placeholder="Buscar conta" value={busca} onChange={(e) => setBusca(e.target.value)} /></label>
+        <i />
+        <button className="ferr-b" onClick={() => setRecolhidos(new Set())}><Icone n="expandir" />Expandir</button>
+        <button className="ferr-b" onClick={() => setRecolhidos(new Set(centros))}><Icone n="recolher" />Recolher</button>
+        <i />
+        <button className="ferr-b" disabled={!lAtual || !!lAtual.regra} title={lAtual ? undefined : 'Escolha uma conta na tabela'} onClick={() => dAtual && setRat({ conta: dAtual.conta, cc: dAtual.cc, nome: dAtual.nome })}><Icone n="ratear" />Ratear</button>
+        <button className="ferr-b" onClick={exportar}><Icone n="baixar" />Excel</button>
+        <span className="esp" />
+        <button className="ferr-b" aria-pressed={detalhe} onClick={() => setDetalhe(!detalhe)}><Icone n="lateralD" />Detalhes</button>
+      </div>
       {pend && (
-        <div className="aviso" role="alert" style={{ flexDirection: 'column' }}>
-          <div className="linha-h"><Icone n="alerta" /><b>{pend.nome}: o valor desvia {fmtPct(pend.desvio, 0)} da média, acima do limite de {fmtPct(limite, 0)}.</b></div>
-          <p className="muted">Seu valor foi preservado e ainda não foi lançado. Explique o motivo para lançar.</p>
-          <label className="campo" style={{ width: '100%' }}>Justificativa<textarea rows={2} autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} /></label>
-          <div className="linha-h">
-            <button className="btn prim" disabled={!texto.trim()} onClick={() => { if (lancarLote(pend.conta, pend.cc, pend.nome, pend.valores, texto) === 'ok') setPend(null) }}>Justificar e lançar</button>
-            <button className="btn" onClick={() => setPend(null)}>Cancelar</button>
-          </div>
+        <div className="faixa-msg" role="alert">
+          <Icone n="alerta" />
+          <div><b>{pend.nome}: o valor desvia {fmtPct(pend.desvio, 0)} da média, acima do limite de {fmtPct(limite, 0)}.</b> O valor digitado está guardado na célula e só entra no plano com a justificativa.</div>
+          <label className="campo"><span className="sr">Justificativa</span><input autoFocus placeholder="Escreva a justificativa" value={texto} onChange={(e) => setTexto(e.target.value)} /></label>
+          <button className="btn prim" disabled={!texto.trim()} onClick={() => { if (lancarLote(pend.conta, pend.cc, pend.nome, pend.valores, texto) === 'ok') setPend(null) }}>Justificar e lançar</button>
+          <button className="btn" onClick={() => setPend(null)}>Cancelar</button>
         </div>
       )}
-      {visiveis.length === 0 ? <Aviso>Você não tem centros de custo de Opex sob sua responsabilidade nesta versão.</Aviso> : (
-        <Cartao titulo={`Orçamento de ${a0} por conta`} sub={visiveis.some((d) => linhasPorConta.get(d.conta)?.manual?.some((v) => v !== undefined && v !== null)) ? 'R$ mil por mês. Células com borda laranja foram digitadas; apague o valor para voltar à média.' : 'R$ mil por mês. Digite em um mês para trocar a média por um valor próprio.'}>
-          <p className="dica-rolagem">Role ou deslize a tabela para o lado para ver e editar os meses.</p>
-          <div className="rolagem com-borda"><table className="tab compacta">
-            <thead><tr><th>CC · Conta</th><th className="ano">Total {a0}</th>{Array.from({ length: 12 }, (_, i) => <th key={i} className="mes">{mesCurto(i, a0)}</th>)}</tr></thead>
-            <tbody>{visiveis.map((d) => {
-              const l = linhasPorConta.get(d.conta)!
-              const excecao = !!l.regra
-              return (
-                <tr key={d.conta}>
-                  <td title={d.nome}><div><span style={{ whiteSpace: 'nowrap' }}>{d.cc} ·</span> {d.nome}{l.intercompany && <> <Chip>entre empresas</Chip></>}</div><div className="muted peq">{excecao ? 'exceção, valor por regra' : `índice de ${fmtPct(l.indice)} ao ano`}</div>
-                    <div className="acoes-linha">
-                      <button type="button" className="link-acao" onClick={() => setJust({ conta: d.conta, cc: d.cc, nome: d.nome, texto: l.justificativa ?? '' })}>{l.justificativa ? 'Justificada' : 'Justificar'}</button>
-                      {!excecao && <button type="button" className="link-acao" onClick={() => setRat({ conta: d.conta, cc: d.cc, nome: d.nome })}>Ratear</button>}
-                    </div></td>
-                  <td className="ano">{fmt(d.valores.slice(0, 12).reduce((a, b) => a + b, 0))}</td>
-                  {d.valores.slice(0, 12).map((v, i) => {
-                    const dig = l.manual?.[i] !== undefined
-                    const emPend = pend?.conta === d.conta && i in pend.valores
-                    return (
-                      <td key={i} className="mes">
-                        {excecao ? fmt(v) : <input className={`cel-in num ${dig ? 'pend' : ''} ${emPend ? 'aguarda' : ''}`} defaultValue={emPend ? fmt(pend!.valores[i] ?? v) : fmt(v)} key={`${v}-${dig}-${emPend}`} aria-label={`${d.nome}, ${mesCurto(i, a0)}`}
-                          onPaste={(e) => {
-                            const partes = e.clipboardData.getData('text').trim().split(/[\t\r\n;]+/)
-                            if (partes.length < 2) return
-                            e.preventDefault()
-                            const valores: Record<number, number> = {}
-                            partes.forEach((t, k) => { const n = num(t); if (n !== null && n >= 0 && i + k < 12) valores[i + k] = n })
-                            if (Object.keys(valores).length) tentar(d.conta, d.cc, d.nome, valores)
-                          }}
-                          onBlur={(e) => {
-                            const t = e.target.value.trim()
-                            if (t === fmt(v)) return
-                            const n = t === '' ? undefined : num(t)
-                            if (n === null || (n !== undefined && n < 0)) { e.target.value = fmt(v); return }
-                            if (tentar(d.conta, d.cc, d.nome, { [i]: n }) !== 'ok' && !pend) e.target.value = fmt(v)
-                          }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />}
-                      </td>)
-                  })}
-                </tr>)
-            })}
-            </tbody>
-            <tfoot>
-              <tr className="tot"><td>Total</td><td className="ano">{fmt(visiveis.reduce((t, d) => t + d.valores.slice(0, 12).reduce((x, y) => x + y, 0), 0))}</td>{Array.from({ length: 12 }, (_, m) => <td key={m}>{fmt(visiveis.reduce((t, d) => t + d.valores[m], 0))}</td>)}</tr>
-            </tfoot>
-          </table></div>
-        </Cartao>
-      )}
-      <Gaveta aberta={!!just} aoFechar={() => setJust(null)} titulo={just ? `Justificativa: ${just.nome}` : 'Justificativa'}>
-        {just && <form onSubmit={(e) => { e.preventDefault(); justificarLinha(just.conta, just.cc, just.texto.trim()); setJust(null) }} style={{ display: 'grid', gap: 12 }}>
-          <p className="muted" style={{ margin: 0 }}>Explique por que esta linha foge da média. O texto fica registrado na auditoria com seu nome.</p>
-          <label className="campo"><span className="rotulo" style={{ minHeight: 0 }}>Justificativa</span><textarea rows={5} value={just.texto} onChange={(e) => setJust({ ...just, texto: e.target.value })} /></label>
-          <div className="linha-h"><button className="btn prim" type="submit" disabled={!podeEditar}>Salvar justificativa</button><button className="btn" type="button" onClick={() => setJust(null)}>Cancelar</button></div>
-        </form>}
-      </Gaveta>
-      {rat && <RatearOpex alvo={rat} aoFechar={() => setRat(null)} aoAplicar={(valores) => { const r = tentar(rat.conta, rat.cc, rat.nome, valores); if (r === 'ok') setRat(null); else if (pend === null) { /* recusa já avisada */ } else setRat(null) }} sazonalidade={p.sazonalidade} />}
+      <div className={`area ${detalhe ? 'com-detalhe' : ''}`}>
+        <Grade rotulo={`Opex de ${a0} por centro de custo e conta, em R$ mil`} linhas={linhas} recolhidos={recolhidos}
+          aoRecolher={(id) => setRecolhidos((r) => { const n = new Set(r); if (!n.delete(id)) n.add(id); return n })}
+          cabecalhoNome="Centro de custo e conta" cabecalhoInfo={['Índice', 'Média']} cabecalhoTotal={`Total ${a0}`} tipoTotal="orcado"
+          colunas={Array.from({ length: 12 }, (_, i) => ({ rotulo: mesCurto(i, a0), tipo: 'orcado' }))}
+          rodape={{ ...grupo('total', '', 'Total', filtradas), grupo: false }}
+          selecionada={atual ?? undefined} aoSelecionar={setAtual}
+          aoLancar={(conta, valores) => { const d = visiveis.find((x) => x.conta === conta)!; return tentar(d.conta, d.cc, d.nome, valores) === 'ok' }}
+          legenda={<><span><i className="l-editavel" />Editável</span><span><i className="l-regra" />Calculado por regra</span><span><i className="l-alterada" />Alterado</span><span>R$ mil</span></>} />
+        {detalhe && (
+          <aside className="detalhe" aria-label="Detalhes da conta">
+            <header><h2>{dAtual ? dAtual.nome : 'Detalhes'}</h2><button className="ferr-b" aria-label="Fechar detalhes" onClick={() => setDetalhe(false)}><Icone n="fechar" /></button></header>
+            {!dAtual || !lAtual ? <p className="muted">Escolha uma conta na tabela para ver de onde vem o valor.</p> : (
+              <>
+                <section><h3>Origem do valor</h3>
+                  <dl className="pares">
+                    <div><dt>Conta</dt><dd>{dAtual.conta}</dd></div><div><dt>Centro de custo</dt><dd>{dAtual.cc} {NOME_CC[dAtual.cc]}</dd></div>
+                    {lAtual.regra ? <div><dt>Cálculo</dt><dd>Regra própria da conta</dd></div> : <>
+                      <div><dt>Realizado em {lAtual.mesesDoPeriodo} meses</dt><dd>{fmt(lAtual.realizadoNoPeriodo)}</dd></div>
+                      <div><dt>Média do período</dt><dd>{fmt(lAtual.realizadoNoPeriodo / lAtual.mesesDoPeriodo, 1)}</dd></div>
+                      <div><dt>Índice de correção</dt><dd>{fmtPct(lAtual.indice)}</dd></div>
+                      <div><dt>Média corrigida</dt><dd>{fmt(mediaDe(lAtual), 1)}</dd></div></>}
+                    <div className="forte"><dt>Total {a0}</dt><dd>{fmt(soma12(dAtual.valores))}</dd></div>
+                  </dl>
+                </section>
+                <section><h3>Mês a mês</h3>
+                  <Grafico titulo={`${dAtual.nome} por mês`} tipo="barras" altura={130} rotulos={Array.from({ length: 12 }, (_, i) => mesCurto(i, a0).slice(0, 3))} series={[{ nome: 'Orçado', cor: COR.dest, valores: dAtual.valores.slice(0, 12) }]} /></section>
+                <form key={dAtual.conta + (lAtual.justificativa ?? '')} onSubmit={(e) => { e.preventDefault(); justificarLinha(dAtual.conta, dAtual.cc, String(new FormData(e.currentTarget).get('just')).trim()) }}>
+                  <label className="campo"><span className="rotulo">Justificativa da conta</span><textarea name="just" rows={3} defaultValue={lAtual.justificativa ?? ''} /></label>
+                  <button className="btn" type="submit">Salvar justificativa</button>
+                </form>
+                <section><h3>Histórico</h3>
+                  {(() => { const h = estado.auditoria.filter((r) => r.registro.endsWith(`${versao.id}:${dAtual.conta}`)).slice(-5).reverse()
+                    return h.length === 0 ? <p className="muted">Nenhuma alteração nesta versão.</p> : <ul className="hist">{h.map((r, k) => <li key={k}><b>{r.novo}</b><span>{usuarios.find((u) => u.id === r.usuario)?.nome ?? r.usuario}, {dataHora(r.em)}</span></li>)}</ul> })()}
+                </section>
+              </>)}
+          </aside>)}
+      </div>
+      {rat && <RatearOpex alvo={rat} aoFechar={() => setRat(null)} aoAplicar={(valores) => { tentar(rat.conta, rat.cc, rat.nome, valores); setRat(null) }} sazonalidade={p.sazonalidade} />}
     </>
   )
 }

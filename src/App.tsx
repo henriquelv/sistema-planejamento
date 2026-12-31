@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Icone, Gaveta } from './ui/comp'
+import { Marca } from './ui/Marca'
 import { GLOSSARIO } from './ui/glossario'
 import { comentariosVisiveis, tarefasDe } from './gestao/gestao'
 import { dataHora } from './ui/format'
@@ -25,37 +26,45 @@ const TELAS: Partial<Record<Tela, () => React.ReactElement>> = {
   indicadores: TelaIndicadores, versoes: TelaVersoes, importacao: TelaImportacao, auditoria: TelaAuditoria,
 }
 
-function Menu({ aoEscolher }: { aoEscolher?: () => void }) {
+const DEMO = 'Dados de demonstração, sem ligação com sistemas reais.'
+const ICONE_AREA: Record<string, string> = { 'Visão geral': 'painel', Planejar: 'premissas', Demonstrativos: 'dre', Acompanhar: 'alvo', Gestão: 'versoes' }
+const GRUPOS = [...new Set(NAV.map((n) => n.grupo))]
+
+/** Item de tela: nas abas da área (computador) e na lista do menu (celular). */
+function ItemTela({ id, aoEscolher }: { id: Tela; aoEscolher?: () => void }) {
   const { tela, irPara, usuario, avisar } = useApp()
-  const grupos = [...new Set(NAV.map((n) => n.grupo))]
+  const n = NAV.find((x) => x.id === id)!, ok = n.acesso(usuario.perfil)
   return (
-    <>
-      <div className="marca">
-        <div className="marca-logo"><Icone n="estrada" tam={20} /></div>
-        <div><b>Planejamento</b><span>Rodovia Mogiana</span><span className="selo-mini" title="Dados de demonstração: concessão fictícia, sem ligação com sistemas reais.">Demonstração</span></div>
-      </div>
-      <nav aria-label="Módulos">
-        {grupos.map((g) => (
-          <div key={g}>
-            <div className="grupo">{g}</div>
-            {NAV.filter((n) => n.grupo === g).map((n) => {
-              const ok = n.acesso(usuario.perfil)
-              return (
-                <button key={n.id} className="nav" aria-disabled={!ok} aria-current={tela === n.id ? 'page' : undefined}
-                  onClick={() => {
-                    if (!ok) { avisar('recusa', `O perfil ${NOME_PERFIL[usuario.perfil]} não acessa o módulo ${n.rotulo}. Cada perfil vê só o que é da sua responsabilidade.`); return }
-                    irPara(n.id); aoEscolher?.()
-                  }}>
-                  <Icone n={n.icone} />{n.rotulo}{!ok && <span className="trava"><Icone n="cadeado" tam={14} /></span>}
-                </button>
-              )
-            })}
-          </div>
-        ))}
-      </nav>
-      <div className="selo-demo">Dados de demonstração: concessão fictícia, sem ligação com sistemas reais.</div>
-    </>
-  )
+    <button className="nav" aria-disabled={!ok} aria-current={tela === id ? 'page' : undefined}
+      onClick={() => {
+        if (!ok) { avisar('recusa', `O perfil ${NOME_PERFIL[usuario.perfil]} não acessa o módulo ${n.rotulo}. Cada perfil vê só o que é da sua responsabilidade.`); return }
+        irPara(id); aoEscolher?.()
+      }}>{n.rotulo}{!ok && <span className="trava"><Icone n="cadeado" tam={13} /></span>}</button>)
+}
+
+/** Menu do celular: todas as áreas abertas em lista. */
+function Menu({ aoEscolher }: { aoEscolher: () => void }) {
+  return (
+    <nav aria-label="Módulos">
+      {GRUPOS.map((g) => <div key={g}><div className="grupo">{g}</div>{NAV.filter((n) => n.grupo === g).map((n) => <ItemTela key={n.id} id={n.id} aoEscolher={aoEscolher} />)}</div>)}
+      <p className="selo-demo">{DEMO}</p>
+    </nav>)
+}
+
+/** Trilho das áreas. Cada área reabre na última tela usada nela. */
+function Areas() {
+  const { tela, irPara, usuario } = useApp()
+  const atual = NAV.find((n) => n.id === tela)!.grupo
+  const [ultima, setUltima] = useState<Record<string, Tela>>({})
+  if (ultima[atual] !== tela) setUltima({ ...ultima, [atual]: tela })
+  return (
+    <div className="areas" role="group" aria-label="Áreas">
+      {GRUPOS.map((g) => {
+        const abertas = NAV.filter((n) => n.grupo === g && n.acesso(usuario.perfil))
+        const destino = abertas.find((n) => n.id === ultima[g]) ?? abertas[0]
+        return <button key={g} disabled={!destino} aria-pressed={g === atual} onClick={() => irPara(destino.id)}><Icone n={ICONE_AREA[g]} tam={20} />{g}</button>
+      })}
+    </div>)
 }
 
 function Avisos({ aberta, fechar }: { aberta: boolean; fechar: () => void }) {
@@ -169,12 +178,6 @@ function Casca() {
         el.classList.toggle('tem-mais', el.scrollWidth - el.clientWidth - el.scrollLeft > 4)
         if (!el.dataset.escuta) { el.dataset.escuta = '1'; el.addEventListener('scroll', () => el.classList.toggle('tem-mais', el.scrollWidth - el.clientWidth - el.scrollLeft > 4), { passive: true }) }
       })
-      // A barra lateral só esmaece embaixo enquanto ainda há itens escondidos.
-      document.querySelectorAll<HTMLElement>('.lateral').forEach((el) => {
-        const ver = () => el.classList.toggle('tem-mais-baixo', el.scrollHeight - el.clientHeight - el.scrollTop > 4)
-        ver()
-        if (!el.dataset.escuta) { el.dataset.escuta = '1'; el.addEventListener('scroll', ver, { passive: true }) }
-      })
     }
     let agendado = false
     const agenda = () => { if (agendado) return; agendado = true; requestAnimationFrame(() => { agendado = false; atualizar() }) } // agrupa as mudanças em um quadro só
@@ -198,30 +201,33 @@ function Casca() {
     </>
   )
   const Tela = TELAS[tela]
+  const area = NAV.find((n) => n.id === tela)!.grupo
   const acesso = NAV.find((n) => n.id === tela)?.acesso(usuario.perfil) ?? false
   return (
     <div className="app">
       <a className="pular" href="#conteudo" onClick={(e) => { e.preventDefault(); document.getElementById('conteudo')?.focus() }}>Pular para o conteúdo</a>
-      <aside className="lateral fixa"><Menu /></aside>
       <Gaveta aberta={menu} aoFechar={() => setMenu(false)} titulo="Menu" esquerda><Menu aoEscolher={() => setMenu(false)} /><div className="gaveta-ajustes">{ajustes}</div></Gaveta>
-      <div className="principal">
-        <header className="topo">
-          <button className="btn menu-btn" aria-label="Abrir menu" onClick={() => setMenu(true)}><Icone n="menu" /></button>
-          <label className="campo topo-campo topo-versao"><span className="rot-topo">Versão</span>
-            <select value={versao.id} onChange={(e) => trocarVersao(e.target.value)} aria-label="Versão">{estado.versoes.map((v) => <option key={v.id} value={v.id}>{v.nome}</option>)}</select>
-          </label>
-          <span className="esp" />
-          {calculando && <span className="calculando-chip area-calc" role="status"><span className="girando" aria-hidden="true" />Calculando</span>}
+      <header className="topo">
+        <button className="btn menu-btn" aria-label="Abrir menu" onClick={() => setMenu(true)}><Icone n="menu" /></button>
+        <div className="topo-marca"><Marca altura={18} /><span>Planejamento</span></div>
+        <label className="campo topo-campo topo-versao"><span className="rot-topo">Versão</span>
+          <select value={versao.id} onChange={(e) => trocarVersao(e.target.value)} aria-label="Versão">{estado.versoes.map((v) => <option key={v.id} value={v.id}>{v.nome}</option>)}</select>
+        </label>
+        <span className="topo-sit">{versao.situacao}</span>
+        <span className="topo-demo" title={DEMO}>Demonstração</span>
+        <span className="esp" />
+        {calculando && <span className="calculando-chip area-calc" role="status"><span className="girando" aria-hidden="true" />Calculando</span>}
           <button className="btn btn-undo" onClick={desfazer} disabled={!podeDesfazer} aria-label={podeDesfazer ? 'Desfazer' : 'Nada para desfazer'} aria-describedby={podeDesfazer ? 'o-que-desfaz' : undefined} title={podeDesfazer ? `Desfazer: ${rotuloDesfazer} (Ctrl Z)` : 'Nada para desfazer'}><Icone n="desfazer" /><span id="o-que-desfaz" hidden>{rotuloDesfazer}</span></button>
           <button className="btn btn-busca" onClick={() => setPaleta(true)} aria-label="Buscar (Ctrl K)"><Icone n="busca" /><span className="muted rot-busca">Buscar</span><kbd className="chip dica-teclado">Ctrl K</kbd></button>
           <button className="btn btn-sino" onClick={() => setSino(true)} aria-label={`Avisos e pendências${pendentes ? `: ${pendentes}` : ''}`} style={{ position: 'relative' }}><Icone n="sino" />{pendentes > 0 && <span className="selo">{pendentes}</span>}</button>
           {ajustes}
-        </header>
+      </header>
+      <Areas />
+      <nav className="telas" aria-label="Telas da área">{NAV.filter((n) => n.grupo === area).map((n) => <ItemTela key={n.id} id={n.id} />)}</nav>
         <main className="pagina" id="conteudo" tabIndex={-1}>
           {!acesso ? <Aviso tom="neg"><b>Sem acesso.</b> O perfil {NOME_PERFIL[usuario.perfil]} não acessa este módulo (RNF-01).</Aviso>
             : Tela ? <Tela /> : <Pendente id={tela} />}
         </main>
-      </div>
       <PainelRastro />
       <Avisos aberta={sino} fechar={() => setSino(false)} />
       <Roteiro aberta={guia} fechar={() => setGuia(false)} />

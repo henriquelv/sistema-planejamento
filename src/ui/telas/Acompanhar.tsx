@@ -300,7 +300,7 @@ export function TelaConsolidacao() {
           <div className="num" style={{ fontSize: 26, fontWeight: 600, letterSpacing: '-.02em' }}>R$ {fmtCompacto(c.valores.resultadoLiquido - c.minoritarios + c.equivalencia).v} {fmtCompacto(c.valores.resultadoLiquido - c.minoritarios + c.equivalencia).u}</div>
         </div>
         <div className="grade g2">
-        <CampoNum rotulo="Participação na Rotta Serviços" valor={part} escala={100} sufixo="%" min={0} max={1} dec={0} onChange={setPart} />
+        <CampoNum rotulo="Participação na Rota Serviços" valor={part} escala={100} sufixo="%" min={0} max={1} dec={0} onChange={setPart} />
         <CampoNum rotulo="Valor reconhecido pela contraparte" sufixo="R$ mil" valor={valorPara} dec={0} min={0} onChange={setContraparte} ajuda={`Para o fechamento, deve ser ${fmt(interCusto)}`} />
         </div>
       </div>

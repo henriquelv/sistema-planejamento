@@ -1,27 +1,28 @@
-import { FLUXO_FC, FLUXO_ORC } from './Gestao'
 import { useMemo, useState, type ReactNode } from 'react'
-import { Aviso, Cartao, Gaveta, Icone, Termo } from '../comp'
+import { FLUXO_FC, FLUXO_ORC } from './Gestao'
+import { Arvore, type No } from '../Arvore'
+import { Aviso, Gaveta, Icone, Titulo } from '../comp'
 import { COR, Grafico } from '../charts'
-import { dataHora, fmt, fmtCompacto, fmtPct, mesCurto, nomeMes } from '../format'
-import { useApp } from '../store'
-import { formatarIndicador, valorIndicador, variaveisDoAno } from './Indicadores'
+import { dataHora, fmt, fmtCompacto, fmtPct, mesCurto } from '../format'
+import { useApp, type Tela } from '../store'
+import { valorIndicador, variaveisDoAno } from './Indicadores'
 import { anosDe } from '../../engine/longoprazo'
 import { TOLERANCIA_CHECK } from '../../engine/mensal'
 import { tarefasDe } from '../../gestao/gestao'
-import { marcasAnuais, marcosDaConcessao } from '../marcos'
+import { marcosDaConcessao } from '../marcos'
 
 interface Widget { id: string; rotulo: string; largura: 4 | 6 | 8 | 12 }
 const WIDGETS: Widget[] = [
-  { id: 'pendencias', rotulo: 'Faixa de pendências', largura: 12 },
-  { id: 'tempo', rotulo: 'Linha do tempo da concessão', largura: 12 },
-  { id: 'mensal', rotulo: 'Receita e EBITDA por mês', largura: 8 },
-  { id: 'saude', rotulo: 'Saúde do plano', largura: 4 },
-  { id: 'horizonte', rotulo: 'Horizonte de longo prazo', largura: 8 },
-  { id: 'caixa', rotulo: 'Caixa no fim de cada ano', largura: 4 },
-  { id: 'indicadores', rotulo: 'Seus indicadores', largura: 12 },
+  { id: 'processo', rotulo: 'Etapas da aprovação', largura: 12 },
+  { id: 'arvore', rotulo: 'Da premissa ao caixa', largura: 12 },
+  { id: 'resumo', rotulo: 'Resumo plurianual', largura: 8 },
+  { id: 'situacao', rotulo: 'Situação do plano', largura: 4 },
+  { id: 'marcos', rotulo: 'Marcos da concessão', largura: 4 },
+  { id: 'mensal', rotulo: 'Receita e EBITDA por mês', largura: 6 },
+  { id: 'caixa', rotulo: 'Caixa no fim de cada ano', largura: 6 },
 ]
 type Config = { id: string; visivel: boolean }[]
-const CHAVE = 'rotta.painel.v2'
+const CHAVE = 'rotta.painel.v3'
 function lerConfig(): Config {
   try {
     const c = JSON.parse(localStorage.getItem(CHAVE) ?? 'null') as Config | null
@@ -33,133 +34,116 @@ function lerConfig(): Config {
   return WIDGETS.map((w) => ({ id: w.id, visivel: true }))
 }
 
-const rotuloMarco = (m: { t: number; rot: string }) => `${Math.floor(m.t)}: ${m.rot}`
+const dinheiro = (n: number) => { const c = fmtCompacto(n); return c.u === 'mi' ? { v: fmt(n / 1e3, 1), u: 'R$ mi' } : { v: c.v, u: `R$ ${c.u}` } }
+const reais = (n: number) => { const d = dinheiro(n); return `R$ ${d.v} ${d.u.replace('R$ ', '')}` }
 
 export function Painel() {
   const { plano, usuario, estado, versao, agora, irPara, erroPlano, usuarios } = useApp()
-  const anos = Math.floor(plano.meses / 12)
-  const a0 = plano.premissas.anoInicial
+  const anos = Math.floor(plano.meses / 12), a0 = plano.premissas.anoInicial
   const [ano, setAno] = useState(0)
   const [cfg, setCfg] = useState<Config>(lerConfig)
   const [editando, setEditando] = useState(false)
   const salvar = (c: Config) => { setCfg(c); localStorage.setItem(CHAVE, JSON.stringify(c)) }
   const mover = (i: number, d: -1 | 1) => { const c = [...cfg]; const j = i + d; if (j < 0 || j >= c.length) return; [c[i], c[j]] = [c[j], c[i]]; salvar(c) }
 
-  const r = plano.resultado
+  const r = plano.resultado, p = plano.premissas
   const soma = (s: number[]) => anosDe(s, 'soma'), ult = (s: number[]) => anosDe(s, 'ultimo')
-  const receita = soma(r.dre.DRE100), ebitda = soma(r.dre.DRE910), liquido = soma(r.dre.DRE900), caixa = ult(r.fluxo.saldoFinal)
-  const recLiq = receita.map((v, i) => v - soma(r.dre.DRE130)[i])
-  const var_ = (s: number[]) => (ano > 0 && s[ano - 1] !== 0 ? (s[ano] - s[ano - 1]) / Math.abs(s[ano - 1]) : null)
-  const rec = fmtCompacto(receita[ano]), ebi = fmtCompacto(ebitda[ano]), liq = fmtCompacto(liquido[ano])
+  const receita = soma(r.dre.DRE100), tributos = soma(r.dre.DRE130), custos = soma(r.dre.DRE200), ebitda = soma(r.dre.DRE910), liquido = soma(r.dre.DRE900), caixa = ult(r.fluxo.saldoFinal)
+  const pessoal = soma(r.dre.DRE211), operacao = soma(r.dre.DRE210).map((v, i) => v - pessoal[i]), contratuais = soma(r.dre.DRE220)
+  const recLiq = receita.map((v, i) => v - tributos[i])
+  const margem = ebitda.map((v, i) => (recLiq[i] ? v / recLiq[i] : 0))
+  const pos = (s: number[]) => soma(s).map(Math.abs)
+  const invest = pos(r.fluxo.investimentos), irpj = pos(r.fluxo.impostoRendaPago), divid = pos(r.fluxo.dividendosPagos)
+  const servico = soma(r.fluxo.juros).map((v, i) => Math.abs(v) + Math.abs(soma(r.fluxo.amortizacao)[i]))
+  // Praças em operação em dezembro de cada ano, com o crescimento vegetativo (sem a sazonalidade, que só redistribui entre os meses).
+  const vdm = receita.map((_, i) => p.pracas.filter((x) => (!x.inicio || x.inicio <= `${a0 + i}-12`) && (!x.fim || x.fim >= `${a0 + i}-12`)).reduce((t, x) => t + x.vdm, 0) * Math.pow(1 + p.crescimentoVegetativo, i))
+  const tarifa = ult(plano.tarifaLeve)
+
   const checkOk = r.check.every((c) => Math.abs(c) < TOLERANCIA_CHECK)
-  const alertas = r.alertasCaixaMinimo.filter(Boolean).length
-  const i0 = r.alertasCaixaMinimo.findIndex(Boolean), ano0 = Math.floor(Math.max(0, i0) / 12)
-  const captAno0 = r.captacaoAutomatica.slice(ano0 * 12, ano0 * 12 + 12).reduce((x, y) => x + y, 0)
-  const captado = r.captacaoAutomatica.reduce((a, b) => a + b, 0)
+  const i0 = r.alertasCaixaMinimo.findIndex(Boolean), captAno = soma(r.captacaoAutomatica)
   const tarefas = tarefasDe(estado, usuario, agora())
   const dias = Math.round((Date.parse(estado.calendario.fim) - Date.parse(agora().slice(0, 10))) / 86_400_000)
-  const mesesAno = Array.from({ length: 12 }, (_, k) => mesCurto(ano * 12 + k, a0))
   const rotAnos = Array.from({ length: anos }, (_, i) => String(a0 + i))
+  const mesesAno = Array.from({ length: 12 }, (_, k) => mesCurto(ano * 12 + k, a0))
   const varsAno = useMemo(() => variaveisDoAno(plano, ano), [plano, ano])
-  const indicadores = plano.premissas.indicadores ?? []
-  const ultimaAlteracao = [...estado.auditoria].reverse().find((x) => !x.registro.startsWith('comentario'))
+  const ultima = [...estado.auditoria].reverse().find((x) => !x.registro.startsWith('comentario'))
+  const etapas = versao.tipo === 'forecast' ? FLUXO_FC : FLUXO_ORC, etapa = etapas.indexOf(versao.situacao)
 
-  const marcos = marcosDaConcessao(plano)
-  const proximo = marcos.find((m) => m.t >= a0 + ano)
-  const marcasAno = marcasAnuais(plano)
+  const no = (id: string, rotulo: string, s: number[], tela: Tela, col: number, lin: number, para?: string, extra?: Partial<No>): No => {
+    const d = dinheiro(s[ano])
+    return { id, rotulo, valor: d.v, unidade: d.u, variacao: ano > 0 && s[ano - 1] ? s[ano] / s[ano - 1] - 1 : null, serie: s.slice(ano, ano + 6), tela, col, lin, para, ...extra }
+  }
+  const nos: No[] = [
+    no('trafego', 'Tráfego', vdm, 'premissas', 0, 0, 'receita', { valor: fmt(vdm[ano]), unidade: 'veíc./dia' }),
+    no('tarifa', 'Tarifa leve', tarifa, 'premissas', 0, 1, 'receita', { valor: fmt(tarifa[ano], 2), unidade: 'R$ em dez' }),
+    no('pessoal', 'Folha', pessoal, 'folha', 0, 3, 'custos', { saida: true }),
+    no('operacao', 'Opex', operacao, 'opex', 0, 4, 'custos', { saida: true }),
+    no('contratuais', 'Custos contratuais', contratuais, 'opex', 0, 5, 'custos', { saida: true }),
+    no('receita', 'Receita bruta', receita, 'receita', 1, 0.5, 'ebitda'),
+    no('tributos', 'Tributos', tributos, 'dre', 1, 2, 'ebitda', { saida: true }),
+    no('custos', 'Custos', custos, 'mapa', 1, 4, 'ebitda', { saida: true }),
+    no('ebitda', 'EBITDA', ebitda, 'dre', 2, 2, 'caixa'),
+    no('ir', 'IR e CSLL pagos', irpj, 'fluxo', 3, 0.5, 'caixa', { saida: true }),
+    no('invest', 'Investimentos', invest, 'capex', 3, 3, 'caixa', { saida: true }),
+    no('servico', 'Juros e amortização', servico, 'divida', 3, 4, 'caixa', { saida: true }),
+    no('divid', 'Dividendos', divid, 'fluxo', 3, 5, 'caixa', { saida: true }),
+    no('caixa', 'Caixa em dezembro', caixa, 'fluxo', 4, 2),
+  ]
+
+  const linhasResumo: { r: string; s: number[]; pct?: boolean; forte?: boolean; tela: Tela }[] = [
+    { r: 'Receita bruta', s: receita, tela: 'receita' }, { r: 'Tributos sobre a receita', s: tributos.map((v) => -v), tela: 'dre' }, { r: 'Receita líquida', s: recLiq, forte: true, tela: 'dre' },
+    { r: 'Custos', s: custos.map((v) => -v), tela: 'mapa' }, { r: 'EBITDA', s: ebitda, forte: true, tela: 'dre' }, { r: 'Margem EBITDA', s: margem, pct: true, tela: 'dre' },
+    { r: 'Resultado líquido', s: liquido, forte: true, tela: 'dre' }, { r: 'Investimentos', s: invest.map((v) => -v), tela: 'capex' }, { r: 'Captação sugerida', s: captAno, tela: 'divida' }, { r: 'Caixa em dezembro', s: caixa, forte: true, tela: 'fluxo' },
+    ...(p.indicadores ?? []).filter((x) => x.formato === 'pct').map((x) => ({ r: x.nome, s: rotAnos.map((_, i) => valorIndicador(x, i === ano ? varsAno : variaveisDoAno(plano, i)) ?? 0), pct: true, tela: 'indicadores' as Tela })),
+  ]
+  const nAnos = Math.min(8, anos - ano)
 
   const blocos: Record<string, ReactNode> = {
-    pendencias: tarefas.length === 0
-      ? <div className="card faixa"><Icone n="ok" /><span><b>Nenhuma aprovação pendente.</b> <span className="muted">Nada aguarda o seu perfil nesta versão.</span></span><span style={{ flex: 1 }} /><button className="btn peq" onClick={() => irPara('versoes')}>Versões e aprovações</button></div>
-      : <div className="card faixa" style={{ borderColor: 'var(--alerta)' }}><Icone n="alerta" /><span><b>{tarefas.length === 1 ? '1 pendência' : `${tarefas.length} pendências`}:</b> {tarefas.map((t) => t.titulo).join(' · ')}</span><span style={{ flex: 1 }} /><button className="btn peq prim" onClick={() => irPara('versoes')}>Resolver</button></div>,
-    tempo: (
-      <Cartao titulo="Linha do tempo da concessão" sub={`${a0} a ${a0 + anos - 1}. Os marcos saem das premissas; a tarifa é reajustada todo ano em ${nomeMes(plano.premissas.mesReajuste - 1)}.`}>
-        <div className="rolagem-tempo"><div className="linha-tempo" role="img" aria-label={`Marcos da concessão: ${marcos.map(rotuloMarco).join('; ')}`}>
-          <div className="eixo-t" />
-          <div className="trecho" style={{ left: 0, width: `${Math.min(100, ((Number(plano.premissas.fimConcessao.slice(0, 4)) + 1 - a0) / anos) * 100)}%` }} />
-          {Array.from({ length: Math.floor(anos / 5) + 1 }, (_, k) => k * 5).filter((k) => k < anos).map((k) => <span key={k} className="ano-t" style={k === 0 ? { left: 0, transform: 'none' } : { left: `${(k / anos) * 100}%` }}>{a0 + k}</span>)}
-          {marcos.map((m, i) => {
-            const pct = Math.min(100, Math.max(0, ((m.t - a0) / anos) * 100))
-            const x = `${pct}%`
-            const ponta = pct < 9 ? { transform: 'none', textAlign: 'left' as const } : pct > 91 ? { transform: 'translateX(-100%)', textAlign: 'right' as const } : {}
-            return (
-              <span key={m.rot}>
-                <span className={`ponto ${m.alerta ? 'alerta' : ''}`} style={{ left: x }} />
-                <div className={`marco ${i % 2 ? 'baixo' : 'cima'}`} style={{ left: x, ...ponta }}><b>{Math.floor(m.t)}</b><br /><span className="muted">{m.rot}</span></div>
-              </span>)
-          })}
-        </div></div>
-        <ul className="marcos-lista">{marcos.map((m) => <li key={m.rot}><span className={`ponto-lista ${m.alerta ? 'alerta' : ''}`} aria-hidden="true" /><b>{Math.floor(m.t)}</b><span>{m.rot}</span></li>)}</ul>
-        <div className="legenda-tempo"><span><i />obra, mudança de regra</span><span><i className="alerta" />quitação ou fim de prazo</span></div>
-      </Cartao>),
+    processo: (
+      <section className="bloco processo" aria-label="Etapas da aprovação">
+        <ol>{etapas.map((e, i) => <li key={e} className={i < etapa ? 'feita' : i === etapa ? 'atual' : ''} aria-current={i === etapa ? 'step' : undefined}><span>{i < etapa ? <Icone n="ok" tam={13} /> : i + 1}</span>{e}</li>)}</ol>
+        <button className={`btn ${tarefas.length ? 'prim' : ''}`} onClick={() => irPara('versoes')}>{tarefas.length ? `Resolver ${tarefas.length} ${tarefas.length === 1 ? 'pendência' : 'pendências'}` : 'Abrir aprovações'}</button>
+      </section>),
+    arvore: (
+      <section className="bloco"><header><h2>Da premissa ao caixa, {a0 + ano}</h2><span className="muted">{ano > 0 && `Variação contra ${a0 + ano - 1}. `}Barras: {a0 + ano} a {a0 + Math.min(anos - 1, ano + 5)}. Clique para abrir a tela.</span></header>
+        <Arvore nos={nos} irPara={irPara} rotulosSerie={rotAnos.slice(ano, ano + 6)} /></section>),
+    resumo: (
+      <section className="bloco"><header><h2>Resumo plurianual</h2><span className="muted">R$ mil</span></header>
+        <div className="grade-rolagem"><table className="g g-fixa" aria-label="Resumo plurianual">
+          <thead><tr><th scope="col">Linha</th>{rotAnos.slice(ano, ano + nAnos).map((y) => <th key={y} scope="col" data-tipo="orcado">{y}</th>)}</tr></thead>
+          <tbody>{linhasResumo.map((l) => <tr key={l.r} className={l.forte ? 'g-forte' : ''}><th scope="row"><button type="button" className="g-link" onClick={() => irPara(l.tela)}>{l.r}</button></th>{l.s.slice(ano, ano + nAnos).map((v, i) => <td key={i} className={v < 0 && l.forte ? 'g-neg' : ''}>{l.pct ? fmtPct(v) : fmt(v)}</td>)}</tr>)}</tbody>
+        </table></div></section>),
+    situacao: (
+      <section className="bloco"><header><h2>Situação do plano</h2></header>
+        <dl className="pares situ">
+          <div><dt><Icone n={checkOk ? 'ok' : 'alerta'} tam={16} />Balanço {checkOk ? 'fecha' : 'não fecha'}</dt><dd>{checkOk ? `Ativo e passivo iguais nos ${plano.meses} meses.` : 'Há meses com diferença.'}</dd></div>
+          <div className={i0 < 0 ? '' : 'atencao'}><dt><Icone n={i0 < 0 ? 'ok' : 'alerta'} tam={16} />Caixa mínimo</dt><dd>{i0 < 0 ? `Sempre acima de R$ ${fmt(p.caixaMinimo)} mil` : `Captação de ${reais(captAno[Math.floor(i0 / 12)])} em ${a0 + Math.floor(i0 / 12)}`}</dd></div>
+          <div className={dias < 0 ? 'atencao' : ''}><dt><Icone n={dias < 0 ? 'alerta' : 'ok'} tam={16} />Calendário</dt><dd>{dias >= 0 ? `${dias} ${dias === 1 ? 'dia' : 'dias'}, até ${estado.calendario.fim.split('-').reverse().join('/')}` : 'Encerrado'}</dd></div>
+          <div><dt><Icone n="usuario" tam={16} />Suas pendências</dt><dd>{tarefas.length || 'Nenhuma'}</dd></div>
+          <div><dt><Icone n="versoes" tam={16} />Última alteração</dt><dd>{ultima ? `${usuarios.find((u) => u.id === ultima.usuario)?.nome ?? ultima.usuario}, ${dataHora(ultima.em)}` : 'Nenhuma'}</dd></div>
+        </dl></section>),
     mensal: (
-      <Cartao titulo={`Receita e EBITDA mês a mês, ${a0 + ano}`} sub="Toque ou passe o mouse no gráfico para ver os valores. R$ mil.">
-        <Grafico titulo="Receita e EBITDA por mês" rotulos={mesesAno} altura={270} area
-          series={[{ nome: 'Receita', cor: COR.dest, valores: r.dre.DRE100.slice(ano * 12, ano * 12 + 12) }, { nome: 'EBITDA', cor: COR.ocre, valores: r.dre.DRE910.slice(ano * 12, ano * 12 + 12) }]} />
-      </Cartao>),
-    saude: (
-      <Cartao titulo="Saúde do plano">
-        <ul className="lista">
-          <li><Icone n={checkOk ? 'ok' : 'alerta'} /><div><b>Balanço {checkOk ? 'fecha' : 'não fecha'}</b><p className="muted peq">{checkOk ? `Ativo e passivo iguais nos ${plano.meses} meses.` : 'Há meses com diferença entre ativo e passivo.'}</p></div></li>
-          <li className={alertas === 0 ? '' : 'item-alerta'}><Icone n={alertas === 0 ? 'ok' : 'alerta'} /><div><b>{alertas === 0 ? 'Caixa mínimo respeitado' : `Captação sugerida a partir de ${plano.premissas.anoInicial + ano0}`}</b><p className="muted peq">{alertas === 0 ? `Saldo sempre acima de R$ ${fmt(plano.premissas.caixaMinimo)} mil.` : `R$ ${fmtCompacto(captAno0).v} ${fmtCompacto(captAno0).u} em ${plano.premissas.anoInicial + ano0} e R$ ${fmtCompacto(captado).v} ${fmtCompacto(captado).u} em todo o plano, para manter o caixa mínimo.`}</p></div></li>
-          <li><Icone n="cadeado" /><div><b>Calendário de planejamento</b><p className="muted peq">{dias >= 0 ? `Termina em ${dias} ${dias === 1 ? 'dia' : 'dias'}, em ${estado.calendario.fim.split('-').reverse().join('/')}.` : 'Encerrado: lançamentos estão bloqueados.'}</p></div></li>
-          {(() => { const f = versao.tipo === 'forecast' ? FLUXO_FC : FLUXO_ORC, i = f.indexOf(versao.situacao), prox = f[i + 1]
-            return <li><Icone n="versoes" /><div><b>Etapa {i + 1} de {f.length} da aprovação</b><p className="muted peq">{prox ? `Agora: ${versao.situacao}. Próxima: ${prox}.` : `${versao.situacao}${versao.oficial ? ', versão oficial' : ''}.`}</p></div></li> })()}
-          {proximo && <li><Icone n="tendencia" /><div><b>Próximo marco: {Math.floor(proximo.t)}</b><p className="muted peq">{proximo.rot}</p></div></li>}
-          {ultimaAlteracao && <li><Icone n="escudo" /><div><b>Última alteração</b><p className="muted peq">{usuarios.find((u) => u.id === ultimaAlteracao.usuario)?.nome ?? ultimaAlteracao.usuario}, {dataHora(ultimaAlteracao.em)}</p></div></li>}
-        </ul>
-      </Cartao>),
-    horizonte: (
-      <Cartao titulo={`Horizonte de ${anos} ${anos === 1 ? 'ano' : 'anos'}`} sub="Receita e EBITDA por ano. O ano sempre sai da soma dos meses.">
-        <Grafico titulo="Receita e EBITDA por ano" tipo="barras" rotulos={rotAnos} altura={250} marcas={marcasAno} formatar={(n) => fmtCompacto(n).v + ' ' + fmtCompacto(n).u}
-          series={[{ nome: 'Receita', cor: COR.dest, valores: receita }, { nome: 'EBITDA', cor: COR.ocre, valores: ebitda }]} />
-      </Cartao>),
+      <section className="bloco"><header><h2>Receita e EBITDA, {a0 + ano}</h2><span className="muted">R$ mil</span></header>
+        <Grafico titulo="Receita e EBITDA por mês" tipo="barras" rotulos={mesesAno} altura={200} series={[{ nome: 'Receita', cor: COR.dest, valores: r.dre.DRE100.slice(ano * 12, ano * 12 + 12) }, { nome: 'EBITDA', cor: COR.ocre, valores: r.dre.DRE910.slice(ano * 12, ano * 12 + 12) }]} /></section>),
     caixa: (
-      <Cartao titulo="Caixa no fim do ano" sub={`Saldo de dezembro nos próximos ${Math.min(10, caixa.length)} anos, contra o caixa mínimo de R$ ${fmtCompacto(plano.premissas.caixaMinimo).v} ${fmtCompacto(plano.premissas.caixaMinimo).u}.`}>
-        <Grafico titulo="Saldo final de caixa por ano" rotulos={rotAnos.slice(0, 10)} altura={250} area marcas={marcasAno.filter((m) => m.indice < 10)} formatar={(n) => fmtCompacto(n).v + ' ' + fmtCompacto(n).u}
-          series={[{ nome: 'Saldo final', cor: COR.ardosia, valores: caixa.slice(0, 10) }, { nome: 'Caixa mínimo', cor: COR.ocre, valores: caixa.slice(0, 10).map(() => plano.premissas.caixaMinimo), tracejado: true }]} />
-      </Cartao>),
-    indicadores: (
-      <Cartao titulo={`Seus indicadores, ${a0 + ano}`} acoes={<button className="btn peq" onClick={() => irPara('indicadores')}>Gerenciar</button>}>
-        {indicadores.length === 0 ? <p className="muted">Crie indicadores por fórmula na tela Indicadores.</p> : (
-          <div className="grade g3">{indicadores.map((i) => {
-            const v = valorIndicador(i, varsAno)
-            return <div key={i.id}><div className="muted peq">{i.nome}</div><div className="num" style={{ fontSize: 24, fontWeight: 600, letterSpacing: '-.02em', color: v !== null && v < 0 ? 'var(--neg)' : undefined }}>{formatarIndicador(i, v, false, true)}</div></div>
-          })}</div>)}
-      </Cartao>),
+      <section className="bloco"><header><h2>Caixa em dezembro</h2><span className="muted">R$</span></header>
+        <Grafico titulo="Saldo final de caixa por ano" rotulos={rotAnos.slice(ano, ano + 10)} altura={200} formatar={(n) => `${fmtCompacto(n).v} ${fmtCompacto(n).u}`}
+          series={[{ nome: 'Caixa', cor: COR.dest, valores: caixa.slice(ano, ano + 10) }, { nome: 'Mínimo', cor: COR.ardosia, valores: caixa.slice(ano, ano + 10).map(() => p.caixaMinimo), tracejado: true }]} /></section>),
+    marcos: (
+      <section className="bloco"><header><h2>Marcos da concessão</h2></header>
+        <dl className="pares marcos">{marcosDaConcessao(plano).map((m) => <div key={m.rot} className={Math.floor(m.t) < a0 + ano ? 'passado' : ''}><dt>{Math.floor(m.t)}</dt><dd>{m.rot}</dd></div>)}</dl></section>),
   }
-
-  const tag = (v: number | null) => (v !== null && Math.abs(v) >= 0.0005 ? <span className="tag">{v >= 0 ? '+' : '−'}{Math.abs(v * 100).toFixed(1).replace('.', ',')}% no ano</span> : null)
 
   return (
     <>
-      <section className="hero" aria-label="Resumo do ano">
-        <div className="hero-topo">
-          <div>
-            <span className="eyebrow">Olá, {usuario.nome.split(' ')[0]} · {versao.nome} · {versao.situacao}</span>
-            <h1 style={{ textWrap: 'balance' }}>{a0 + ano} fecha com EBITDA de R$ {ebi.v} {ebi.u} e caixa de R$ {fmtCompacto(caixa[ano]).v} {fmtCompacto(caixa[ano]).u}</h1>
-            <p>{caixa[ano] >= plano.premissas.caixaMinimo ? `O caixa fica R$ ${fmtCompacto(caixa[ano] - plano.premissas.caixaMinimo).v} ${fmtCompacto(caixa[ano] - plano.premissas.caixaMinimo).u} acima do mínimo de R$ ${fmtCompacto(plano.premissas.caixaMinimo).v} ${fmtCompacto(plano.premissas.caixaMinimo).u}.` : 'O caixa fica abaixo do mínimo: veja a captação sugerida.'} Os números são calculados na hora, a partir das premissas da versão.</p>
-          </div>
-          <div className="hero-acoes">
-            <label className="campo" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, color: 'rgba(255,255,255,.8)' }}><span>Ano em foco</span>
-              <select className="sel" value={ano} onChange={(e) => setAno(Number(e.target.value))} aria-label="Ano em foco">{rotAnos.map((y, i) => <option key={y} value={i}>{y}</option>)}</select>
-            </label>
-            <button className="btn" onClick={() => setEditando(true)}>Personalizar painel</button>
-          </div>
-        </div>
-        <div className="hero-kpis">
-          <div className="hk"><div className="rot">Receita {a0 + ano}</div><div className="val">R$ {rec.v}<small>{rec.u}</small></div><div className="linha-kpi">{tag(var_(receita))}<span>{fmt(plano.premissas.pracas.reduce((a, x) => a + x.vdm, 0))} veículos por dia</span></div></div>
-          <div className="hk"><div className="rot"><Termo texto="EBITDA" /></div><div className="val">R$ {ebi.v}<small>{ebi.u}</small></div><div className="linha-kpi">{tag(var_(ebitda))}<span>o que a operação gera antes de juros e impostos</span></div></div>
-          <div className="hk"><div className="rot"><Termo texto="Margem EBITDA" /></div><div className="val">{fmtPct(recLiq[ano] ? ebitda[ano] / recLiq[ano] : null)}</div><div className="linha-kpi"><span>sobre a receita líquida de R$ {fmtCompacto(recLiq[ano]).v} {fmtCompacto(recLiq[ano]).u}</span></div></div>
-          <div className="hk"><div className="rot">Resultado líquido</div><div className="val">R$ {liq.v}<small>{liq.u}</small></div><div className="linha-kpi">{tag(var_(liquido))}<span>{fmtPct(receita[ano] ? liquido[ano] / receita[ano] : null)} da receita bruta</span></div></div>
-        </div>
-      </section>
+      <Titulo titulo="Visão geral" fatos={[
+        { r: 'Receita bruta', v: reais(receita[ano]) }, { r: 'EBITDA', v: reais(ebitda[ano]) }, { r: 'Margem EBITDA', v: fmtPct(margem[ano]) },
+        { r: 'Resultado líquido', v: reais(liquido[ano]) }, { r: 'Caixa em dezembro', v: reais(caixa[ano]) },
+      ]} acoes={<><label className="ferr-campo"><span>Ano</span><select className="sel" value={ano} onChange={(e) => setAno(Number(e.target.value))}>{rotAnos.map((y, i) => <option key={y} value={i}>{y}</option>)}</select></label>
+        <button className="btn" onClick={() => setEditando(true)}>Personalizar</button></>} />
       {erroPlano && <Aviso tom="neg"><b>As premissas atuais não fecham um cálculo:</b> {erroPlano}. Mostrando o último resultado válido.</Aviso>}
       <div className="painel-grade">
-        {cfg.filter((c) => c.visivel).map((c) => {
-          const w = WIDGETS.find((x) => x.id === c.id)
-          return w ? <div key={c.id} style={{ ['--span' as string]: w.largura }} className="painel-item">{blocos[c.id]}</div> : null
-        })}
+        {cfg.filter((c) => c.visivel).map((c) => <div key={c.id} data-id={c.id} style={{ ['--span' as string]: WIDGETS.find((x) => x.id === c.id)!.largura }} className="painel-item">{blocos[c.id]}</div>)}
       </div>
       <Gaveta aberta={editando} aoFechar={() => setEditando(false)} titulo="Personalizar painel">
         <p className="muted">Escolha o que aparece e em que ordem. Fica salvo neste navegador.</p>

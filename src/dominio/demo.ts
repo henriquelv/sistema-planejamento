@@ -49,7 +49,7 @@ const opex = (id: string, cc: string, conta: string, nome: string, rubrica: Linh
 
 export function premissasDemo(): Premissas {
   return {
-    nome: 'Concessionária Rodovia Mogiana',
+    nome: 'Concessionária Rota Mogiana',
     anoInicial: 2027, meses: 360,
     tarifaLeve: 9.5, multiplicadorPesado: 2.5, participacaoPesado: 0.2,
     indiceTarifa: 0.04, mesReajuste: 7,
@@ -85,7 +85,7 @@ export function premissasDemo(): Premissas {
       opex('O1', '2100', '3.2.01', 'Serviços de roçada e conservação', 'DRE212', 520, 0.045),
       opex('O2', '3100', '3.2.02', 'Serviços de atendimento ao usuário', 'DRE212', 310, 0.045),
       opex('O3', '4100', '3.2.03', 'Consultorias e auditorias', 'DRE212', 140, 0.05),
-      opex('O4', '4100', '3.2.04', 'Serviços da Rotta Serviços', 'DRE212', 400, 0, { intercompany: true }),
+      opex('O4', '4100', '3.2.04', 'Serviços da Rota Serviços', 'DRE212', 400, 0, { intercompany: true }),
       opex('O5', '2100', '3.3.01', 'Materiais de sinalização', 'DRE213', 260, 0.04),
       opex('O6', '2100', '3.3.02', 'Combustíveis e veículos', 'DRE213', 190, 0.05),
       opex('O7', '2100', '3.4.01', 'Manutenção de pavimento', 'DRE214', 620, 0.05),
@@ -125,7 +125,7 @@ export function premissasServicos(): Premissas {
   const base = premissasDemo()
   return {
     ...base,
-    nome: 'Rotta Serviços Ltda',
+    nome: 'Rota Serviços Ltda',
     pracas: [], ajustesVdm: [],
     receitaAcessoriaMensal: 250, receitaIntercompanyMensal: 400, indiceAcessoria: 0.04,
     folha: {

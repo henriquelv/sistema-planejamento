@@ -18,7 +18,7 @@ export interface ItemNav { id: Tela; rotulo: string; grupo: string; icone: strin
 const naoAdmin = (p: Perfil) => p !== 'administrador'
 const demonstr = (p: Perfil) => pode(p, 'consultarDemonstrativos')
 export const NAV: ItemNav[] = [
-  { id: 'painel', rotulo: 'Painel', grupo: 'Visão geral', icone: 'painel', acesso: naoAdmin },
+  { id: 'painel', rotulo: 'Visão geral', grupo: 'Visão geral', icone: 'painel', acesso: naoAdmin },
   { id: 'premissas', rotulo: 'Premissas', grupo: 'Planejar', icone: 'premissas', acesso: naoAdmin },
   { id: 'receita', rotulo: 'Receita e tarifa', grupo: 'Planejar', icone: 'receita', acesso: (p) => p === 'controladoria' || demonstr(p) },
   { id: 'folha', rotulo: 'Folha', grupo: 'Planejar', icone: 'pessoas', acesso: naoAdmin },
