@@ -16,7 +16,7 @@ export function Estrada({ anoInicial, receita, ebitda, marcos, ano, aoMudar }: {
   const x = (i: number) => PINO / 2 + (n > 1 ? (i * (L - PINO)) / (n - 1) : (L - PINO) / 2)
   const max = Math.max(...receita, 1), y = (v: number) => pista - 6 - (Math.max(0, v) / max) * (pista - 6 - teto)
   const topo = (s: number[]) => curva(s.map((v, i) => [x(i), y(v)] as [number, number])), morro = (s: number[]) => `${topo(s)}L${x(n - 1)} ${pista}L${x(0)} ${pista}Z`
-  const passo = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((L - PINO) / 58))))
+  const decadas = estreita && n >= 20, passo = decadas ? 10 : Math.max(1, Math.ceil(n / Math.max(2, Math.floor((L - PINO) / 58))))
   // Placas em duas fileiras; a que não couber em nenhuma não é desenhada.
   const ate = [-99, -99]
   const placas = estreita ? [] : marcos.map((m) => {
@@ -35,7 +35,7 @@ export function Estrada({ anoInicial, receita, ebitda, marcos, ano, aoMudar }: {
         <line x1="0" x2={x(ano)} y1={pista + alt / 2} y2={pista + alt / 2} className="es-faixa andada" />
         <line x1={x(ano)} x2={x(ano)} y1={y(receita[ano])} y2={pista} className="es-guia" />
         <circle cx={x(ano)} cy={y(receita[ano])} r="5" className="es-ponto" /><circle cx={x(ano)} cy={y(ebitda[ano])} r="5" className="es-ponto turq" />
-        {receita.map((_, i) => ((n - 1 - i) % passo === 0 || i === ano) && (i === ano || (Math.abs(x(i) - x(ano)) >= (ano === 0 || ano === n - 1 ? 58 : 46) && (i === n - 1 || x(n - 1) - x(i) >= 56))) && <text key={i} x={x(i)} y={H - 6} textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'} className={i === ano ? 'atual' : ''}>{anoInicial + i}</text>)}
+        {receita.map((_, i) => ((n - 1 - i) % passo === 0 || i === ano || (decadas && i === 0)) && (i === ano || (Math.abs(x(i) - x(ano)) >= (ano === 0 || ano === n - 1 ? 58 : 46) && (i === n - 1 || x(n - 1) - x(i) >= 56))) && <text key={i} x={x(i)} y={H - 6} textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'} className={i === ano ? 'atual' : ''}>{anoInicial + i}</text>)}
       </svg>
       {placas.map((m) => m.fila >= 0 && <span key={m.rot} className={`es-placa ${m.fim ? 'fim' : ''}`} style={{ top: m.fila * 28, ...(m.fim ? { right: L - m.px } : { left: m.px }) }}><b>{Math.floor(m.t)}</b> {m.rot}</span>)}
       {aoMudar && <input type="range" min={0} max={n - 1} step={1} value={ano} disabled={n < 2} onChange={(e) => aoMudar(Number(e.target.value))} style={{ top: pista + alt / 2 - 22 }}

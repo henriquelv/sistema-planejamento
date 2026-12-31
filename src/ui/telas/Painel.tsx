@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { FLUXO_FC, FLUXO_ORC } from './Gestao'
 import { Arvore } from '../Arvore'
 import { janela, nosDoPlano, resumoAnual } from '../pontes'
@@ -8,6 +8,7 @@ import { acompanhar, reais } from '../alertas'
 import { ListaAchados } from './Monitorar'
 import { COR, Grafico } from '../charts'
 import { dataHora, fmt, fmtCompacto, fmtPct, mesCurto } from '../format'
+import { encaixar } from '../largura'
 import { useApp, type Tela } from '../store'
 import { valorIndicador, variaveisDoAno } from './Indicadores'
 import { anosDe } from '../../engine/longoprazo'
@@ -55,12 +56,19 @@ export function Painel() {
   const [meus, setMeus] = useState<GraficoMeu[]>(lerMeus)
   const [criando, setCriando] = useState<GraficoMeu | null>(null)
   const [editando, setEditando] = useState(false)
+  const [recem, setRecem] = useState('') // gráfico recém-salvo: a tela vai até ele e o destaca por um instante
+  useEffect(() => {
+    if (!recem) return
+    document.querySelector(`[data-id="${recem}"]`)?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    const t = setTimeout(() => setRecem(''), 1600)
+    return () => clearTimeout(t)
+  }, [recem])
   const salvar = (c: Config) => { setCfg(c); localStorage.setItem(CHAVE, JSON.stringify(c)) }
   const gravarMeus = (m: GraficoMeu[]) => { setMeus(m); localStorage.setItem(CHAVE_MEUS, JSON.stringify(m)) }
   const guardar = (g: GraficoMeu) => {
     gravarMeus(meus.some((x) => x.id === g.id) ? meus.map((x) => (x.id === g.id ? g : x)) : [...meus, g])
     if (!cfg.some((c) => c.id === g.id)) salvar([...cfg.slice(0, 2), { id: g.id, visivel: true }, ...cfg.slice(2)]) // logo abaixo da árvore, à vista
-    setCriando(null)
+    setCriando(null); setRecem(g.id)
   }
   const apagar = (id: string) => { gravarMeus(meus.filter((x) => x.id !== id)); salvar(cfg.filter((c) => c.id !== id)) }
   const mover = (i: number, d: -1 | 1) => { const c = [...cfg]; const j = i + d; if (j < 0 || j >= c.length) return; [c[i], c[j]] = [c[j], c[i]]; salvar(c) }
@@ -115,7 +123,7 @@ export function Painel() {
           <tbody>{linhasResumo.map((l) => <tr key={l.r} className={l.forte ? 'g-forte' : ''}><th scope="row"><button type="button" className="g-link" onClick={() => irPara(l.tela)}>{l.r}</button></th>{l.s.slice(ini, ini + nAnos).map((v, i) => <td key={i} className={`${v < 0 && l.forte ? 'g-neg' : ''} ${ini + i === ano ? 'g-ano' : ''}`}>{l.pct ? fmtPct(v) : fmt(v)}</td>)}</tr>)}</tbody>
         </table></div></section>),
     atencao: (
-      <section className="bloco"><header><h2>O que merece atenção</h2><button className="btn peq fantasma" onClick={() => irPara('acompanhamento')}>Ver tudo</button></header>
+      <section className="bloco"><header><h2>O que merece atenção</h2><span className="muted">Realizado simulado</span><button className="btn peq fantasma" onClick={() => irPara('acompanhamento')}>Ver tudo</button></header>
         {achados.length ? <ListaAchados achados={achados.slice(0, 3)} irPara={irPara} /> : <p className="muted">Nenhuma diferença relevante entre orçado e realizado.</p>}</section>),
     situacao: (
       <section className="bloco"><header><h2>Situação do plano</h2></header>
@@ -123,7 +131,7 @@ export function Painel() {
           <div><dt><Icone n={checkOk ? 'ok' : 'alerta'} tam={16} />Balanço {checkOk ? 'fecha' : 'não fecha'}</dt><dd>{checkOk ? `Ativo e passivo iguais nos ${plano.meses} meses.` : 'Há meses com diferença.'}</dd></div>
           {macro && <div className={i0 < 0 ? '' : 'atencao'}><dt><Icone n={i0 < 0 ? 'ok' : 'alerta'} tam={16} />Caixa mínimo</dt><dd>{i0 < 0 ? `Sempre acima de R$ ${fmt(p.caixaMinimo)} mil` : `Captação de ${reais(captAno.reduce((t, v) => t + v, 0))} em ${captAno.filter((v) => v > 0.5).length} ${captAno.filter((v) => v > 0.5).length === 1 ? 'ano' : 'anos'}, ${reais(captAno[Math.floor(i0 / 12)])} já em ${a0 + Math.floor(i0 / 12)}`}</dd></div>}
           <div className={dias < 0 ? 'atencao' : ''}><dt><Icone n={dias < 0 ? 'alerta' : 'ok'} tam={16} />Calendário</dt><dd>{dias >= 0 ? `${dias} ${dias === 1 ? 'dia' : 'dias'}, até ${estado.calendario.fim.split('-').reverse().join('/')}` : 'Encerrado'}</dd></div>
-          <div><dt><Icone n="usuario" tam={16} />Suas pendências</dt><dd>{tarefas.length || 'Nenhuma'}</dd></div>
+          <div><dt><Icone n="usuario" tam={16} />Aprovações pendentes</dt><dd>{tarefas.length || 'Nenhuma'}</dd></div>
           <div><dt><Icone n="versoes" tam={16} />Última alteração</dt><dd>{ultima ? `${usuarios.find((u) => u.id === ultima.usuario)?.nome ?? ultima.usuario}, ${dataHora(ultima.em)}` : 'Nenhuma'}</dd></div>
         </dl></section>),
     horizonte: (
@@ -141,6 +149,7 @@ export function Painel() {
         <dl className="pares marcos">{marcos.map((m) => <div key={m.rot} className={Math.floor(m.t) < a0 + ano ? 'passado' : ''}><dt>{Math.floor(m.t)}</dt><dd>{m.rot}</dd></div>)}</dl></section>),
   }
 
+  const visiveis = cfg.filter((c) => c.visivel && liberado(c.id)), spans = encaixar(visiveis.map((c) => largura(c.id, meus)))
   return (
     <>
       <header className={`heroi ${macro ? '' : 'simples'}`}>
@@ -160,7 +169,7 @@ export function Painel() {
       </header>
       {erroPlano && <Aviso tom="neg"><b>As premissas atuais não fecham um cálculo:</b> {erroPlano}. Mostrando o último resultado válido.</Aviso>}
       <div className="painel-grade">
-        {cfg.filter((c) => c.visivel && liberado(c.id)).map((c) => <div key={c.id} data-id={c.id} style={{ ['--span' as string]: largura(c.id, meus) }} className="painel-item">{blocos[c.id] ?? <GraficoProprio g={meus.find((g) => g.id === c.id)!} ano={ano} aoEditar={setCriando} aoApagar={apagar} />}</div>)}
+        {visiveis.map((c, i) => <div key={c.id} data-id={c.id} style={{ ['--span' as string]: spans[i] }} className={`painel-item ${c.id === recem ? 'recem' : ''}`}>{blocos[c.id] ?? <GraficoProprio g={meus.find((g) => g.id === c.id)!} ano={ano} aoEditar={setCriando} aoApagar={apagar} />}</div>)}
       </div>
       <Gaveta aberta={editando} aoFechar={() => setEditando(false)} titulo="Personalizar painel">
         <p className="muted">Escolha o que aparece e em que ordem. Fica salvo neste navegador.</p>

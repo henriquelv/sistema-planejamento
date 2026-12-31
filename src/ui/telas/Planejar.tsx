@@ -481,14 +481,14 @@ export function TelaOpex() {
                   {nAnosOpex > 1 && <CampoNum rotulo={`Só em ${a0 + 1}`} valor={lAtual.indiceAno2 ?? lAtual.indice} escala={100} sufixo="%" min={-0.5} max={1} onChange={(v) => alterar(`Índice de ${dAtual.nome} em ${a0 + 1}`, (x) => { x.opex.find((l) => l.conta === dAtual.conta)!.indiceAno2 = v }, fmtPct(lAtual.indiceAno2 ?? lAtual.indice), fmtPct(v))} />}</section>}
                 <section><h3>Mês a mês</h3>
                   <Grafico titulo={`${dAtual.nome} por mês`} tipo="barras" altura={130} rotulos={Array.from({ length: 12 }, (_, i) => mesCurto(i, a0).slice(0, 3))} series={[{ nome: 'Orçado', cor: COR.dest, valores: doAno(dAtual.valores) }]} /></section>
-                <form key={dAtual.conta + (lAtual.justificativa ?? '')} onSubmit={(e) => { e.preventDefault(); justificarLinha(dAtual.conta, dAtual.cc, String(new FormData(e.currentTarget).get('just')).trim()) }}>
+                <form id="just-conta" key={dAtual.conta + (lAtual.justificativa ?? '')} onSubmit={(e) => { e.preventDefault(); justificarLinha(dAtual.conta, dAtual.cc, String(new FormData(e.currentTarget).get('just')).trim()) }}>
                   <label className="campo"><span className="rotulo">Justificativa da conta</span><textarea name="just" rows={3} defaultValue={lAtual.justificativa ?? ''} /></label>
-                  <button className="btn" type="submit">Salvar justificativa</button>
                 </form>
                 <section><h3>Histórico</h3>
                   {(() => { const h = estado.auditoria.filter((r) => r.registro.endsWith(`${versao.id}:${dAtual.conta}`)).slice(-5).reverse()
                     return h.length === 0 ? <p className="muted">Nenhuma alteração nesta versão.</p> : <ul className="hist">{h.map((r, k) => <li key={k}><b>{r.novo}</b><span>{usuarios.find((u) => u.id === r.usuario)?.nome ?? r.usuario}, {dataHora(r.em)}</span></li>)}</ul> })()}
                 </section>
+                <footer className="det-pe"><button className="btn prim" type="submit" form="just-conta">Salvar justificativa</button></footer>
               </>)}
           </aside>)}
       </div>

@@ -12,8 +12,8 @@ Cobertura dos 47 requisitos funcionais: 39 prontos, 7 parciais e 1 fora (integra
 
 | Verificação | Resultado |
 |---|---|
-| Testes unitários | 253 passam (motor, gestão, plano completo, fórmulas, exportação, importação .xlsx, backup, diferenças entre versões, armazenamento, cálculo no Worker, desempenho, passos dos botões − e +, glossário) |
-| Testes de ponta a ponta (Edge) | 52 passam (rodados na última versão): usabilidade US-01 a US-05, backup e restauração, importação .xlsx, comparação de versões, praça nova, endereço próprio por tela, cascatas da DRE e do Fluxo, aprovação até a reprovação do Conselho, bloqueio durante a aprovação, acesso por perfil, Opex com justificativa e Desfazer, persistência após recarregar, teclado na DRE, detalhe por CC, `.xlsx` baixado, Indicadores, Simulador, celular (390 px), tela grande (1920 px), erro de plano guardado, navegador sem IndexedDB e console sem erro |
+| Testes unitários | 254 passam (motor, gestão, plano completo, fórmulas, exportação, importação .xlsx, backup, diferenças entre versões, armazenamento, cálculo no Worker, desempenho, passos dos botões − e +, glossário) |
+| Testes de ponta a ponta (Edge) | 56 passam (rodados na última versão): usabilidade US-01 a US-05, backup e restauração, importação .xlsx, comparação de versões, praça nova, endereço próprio por tela, cascatas da DRE e do Fluxo, aprovação até a reprovação do Conselho, bloqueio durante a aprovação, acesso por perfil, Opex com justificativa e Desfazer, persistência após recarregar, teclado na DRE, detalhe por CC, `.xlsx` baixado, Indicadores, Simulador, celular (390 px), tela grande (1920 px), erro de plano guardado, navegador sem IndexedDB e console sem erro |
 | `react-doctor` | nota 55 de 100, 0 erros (começou em 41, com 5 erros). Sobram avisos de estilo e falsos positivos avaliados um a um |
 | Critérios de aceite CA-01 a CA-14 | Todos têm teste com o ID no nome |
 | Check do Balanço | Zero em todos os meses: 360 meses da concessão fictícia e 40 cenários aleatórios com prejuízo, captação e dividendos |
@@ -112,11 +112,22 @@ npm run e2e     # ponta a ponta no Edge (liga o servidor sozinho se precisar)
 
 ## Revisão de design (honesta)
 
-Um revisor independente de design avaliou o aplicativo em 23 rodadas. As sete primeiras reprovaram (de 5,1 a 6,75 de 10). Da oitava em diante a nota subiu de 7,0 até 9,0, e a última rodada **aprovou as 19 telas com nota 9** (meta do cliente: nenhuma tela abaixo de 9), em 1440 px, 1920 px, celular de 390 px e tema escuro.
+O desenho atual, com a estrada dos 30 anos, foi avaliado por um revisor independente em três rodadas, com o aplicativo aberto no navegador: **6,8**, depois **7,9** e por fim **8,3, reprovado**. A meta de nota 9 em todas as telas **não foi alcançada nas notas medidas**.
 
-O que mudou para chegar lá: cascatas da DRE e do Fluxo (barras horizontais no celular); frase de conclusão no topo de todas as telas de cálculo; total do ano logo após o nome em todas as tabelas; os 12 meses cabem sem rolar a partir de 1280 px; aviso e esmaecimento quando a tabela rola; marcos da concessão com legenda nos gráficos de 30 anos; mesmo formato de data (mmm/aa), de unidade (sufixo dentro do campo) e de casas decimais em todas as telas; Simulador com a origem marcada em cada controle; Consolidação, Importações, Indicadores e Versões reorganizados; celular sem nenhuma tela mais larga que 390 px (há um teste automático para isso).
+| Tela | Nota na 3ª rodada |
+|---|---|
+| DRE | 8,6 |
+| Visão geral, Simulador | 8,4 |
+| Faixas de risco | 8,3 |
+| Acompanhamento, Apresentação | 8,2 |
+| Cenários, Usuários, Opex, Orçado x real | 8,1 |
+| Assistente | 8,0 |
 
-O revisor trabalhou só com capturas de tela: o navegador dele não conectou em nenhuma rodada. Interação, foco por teclado e estados de erro foram verificados pelos testes de ponta a ponta, não pelo revisor. Ficaram como sugestões opcionais, sem baixar nota: sobra de espaço no fim de dois cartões do Painel, recuo do texto de dois botões discretos em Indicadores e nomes longos em três linhas na tabela de investimentos do celular.
+A reprovação veio de três defeitos visíveis: gavetas deslocadas do topo, texto do quadro Tráfego encostado nas barras e recuo torto em Usuários no celular. Os três e os demais apontamentos dessa rodada foram corrigidos depois e conferidos por captura de tela em 1920, 1440, 1024 e 390 px e no tema escuro. **Não houve nova nota depois dessas correções**, porque o limite combinado é de três rodadas.
+
+Por decisão, os campos de Cenários continuam em uma coluna no celular (botões grandes, para uso com o dedo). Ainda pode melhorar: em Orçado x real, no celular, o botão de ajuda cai para a segunda linha quando o título é longo.
+
+O desenho anterior tinha recebido 9 na última de 23 rodadas, mas o cliente o considerou genérico; aquela nota não vale para o desenho atual.
 
 ## Usabilidade para todos os públicos
 

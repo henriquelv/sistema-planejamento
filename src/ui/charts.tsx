@@ -99,6 +99,7 @@ export function Grafico({ rotulos, tipo = 'linha', altura = 240, formatar = (n) 
               <g key={`${p.m.indice}-${k}`}>
                 <line className="marca-v" x1={p.mx} x2={p.mx} y1={linhaDe[k] ? mt + 6 : mt} y2={tipo === 'barras' ? Math.max(mt + 6, y(Math.max(0, ...series.map((s) => s.valores[p.m.indice] ?? 0))) - 4) : altura - mb} />
                 <text x={p.fim ? p.mx - 4 : p.mx + 4} y={14 + linhaDe[k] * 14} textAnchor={p.fim ? 'end' : 'start'} className="marca-txt">{p.m.rotulo}</text>
+                {tipo === 'linha' && series[0] && <circle cx={p.mx} cy={y(series[0].valores[p.m.indice])} r="5" fill={series[0].cor} stroke="var(--sup)" strokeWidth="2" />}
               </g>))
           })()}
           {tipo === 'linha'

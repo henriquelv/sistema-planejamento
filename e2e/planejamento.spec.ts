@@ -418,10 +418,11 @@ test('gráfico próprio: cria, continua depois de recarregar e some para quem n�
   await abrir(page)
   await page.getByRole('button', { name: 'Criar gráfico' }).click()
   await expect(page.getByRole('button', { name: 'Pôr na Visão geral' })).toBeDisabled()
+  expect((await page.getByRole('dialog').boundingBox())!.y).toBe(0) // a gaveta encosta no topo
   await page.getByLabel('Nome').fill('Meu EBITDA')
   await page.getByLabel('2ª linha, se quiser comparar').selectOption('DRE900')
   await page.getByRole('button', { name: 'Pôr na Visão geral' }).click()
-  await expect(page.getByRole('heading', { name: 'Meu EBITDA' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Meu EBITDA' })).toBeInViewport() // a tela vai até o gráfico novo
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Meu EBITDA' })).toBeVisible()
   await verComo(page, 'u2')

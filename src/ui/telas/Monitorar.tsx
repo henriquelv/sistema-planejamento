@@ -7,7 +7,7 @@ import { CampoNum } from '../campos'
 import { Cascata } from '../cascata'
 import { COR, Grafico } from '../charts'
 import { Aviso, Cabecalho, Cartao, Icone, Vazio } from '../comp'
-import { mesCurto } from '../format'
+import { mesCurto, semQuebra } from '../format'
 import { ALERTAS_EXEMPLO, NAV, useApp, type Tela } from '../store'
 
 export function ListaAchados({ achados, irPara }: { achados: Achado[]; irPara: (t: Tela) => void }) {
@@ -16,7 +16,7 @@ export function ListaAchados({ achados, irPara }: { achados: Achado[]; irPara: (
     <ul className="achados">{achados.map((a) => {
       const abre = NAV.find((n) => n.id === a.tela)?.acesso(usuario.perfil), alto = a.tom !== 'bom' && a.impacto >= grave, miolo = <>
         <span className={`ach-ic ${a.tom} ${alto ? 'alto' : ''}`}><Icone n={a.tom === 'bom' ? 'ok' : alto ? 'alerta' : 'guia'} tam={17} /><span className="sr">{a.tom === 'bom' ? 'Favorável' : alto ? 'Efeito alto' : 'Efeito menor'}</span></span>
-        <span className="ach-t"><b>{a.titulo}</b><span>{a.texto}</span><i style={{ width: `${Math.max(2, (a.impacto / max) * 100)}%` }} className={alto ? 'alto' : a.tom} aria-hidden="true" /></span></>
+        <span className="ach-t"><b>{semQuebra(a.titulo)}</b><span>{semQuebra(a.texto)}</span><i style={{ width: `${Math.max(2, (a.impacto / max) * 100)}%` }} className={alto ? 'alto' : a.tom} aria-hidden="true" /></span></>
       return <li key={a.titulo}>{abre ? <button type="button" onClick={() => irPara(a.tela)}>{miolo}<Icone n="chevR" tam={16} /></button> : <div>{miolo}</div>}</li>
     })}</ul>)
 }
@@ -34,11 +34,11 @@ export function TelaAcompanhamento() {
   const [novo, setNovo] = useState<Omit<RegraAlerta, 'id'>>({ nome: '', metrica: 'margem', sinal: 'abaixo', limite: 0.4 })
   const fora = av.filter((x) => x.fora.length), f = METRICAS[novo.metrica].formato
   const trocarMetrica = (m: MetricaAlerta) => { const k = METRICAS[m].formato; setNovo({ ...novo, metrica: m, sinal: m === 'dividaEbitda' || m === 'captacao' ? 'acima' : 'abaixo', limite: k === 'pct' ? 0.4 : k === 'vezes' ? 2 : m === 'captacao' ? 0 : 5000 }) }
-  const atencao = achados.filter((x) => x.tom === 'atencao').length
+  const atencao = achados.filter((x) => x.tom === 'atencao').length, favor = achados.length - atencao
   return (
     <>
-      <Cabecalho titulo="Acompanhamento" destaque={`${atencao} ${atencao === 1 ? 'ponto pede' : 'pontos pedem'} atenção até ${mesCurto(mesCorte - 1, a0)}${macro ? ` e ${fora.length} de ${av.length} limites ${fora.length === 1 ? 'é descumprido' : 'são descumpridos'} em algum ano` : ''}.`}
-        texto="O sistema compara orçado, realizado e horizonte sozinho e põe na frente o que tem maior efeito em reais." />
+      <Cabecalho titulo="Acompanhamento" destaque={`${atencao} ${atencao === 1 ? 'ponto pede' : 'pontos pedem'} atenção${favor ? ` e ${favor} ${favor === 1 ? 'é favorável' : 'são favoráveis'}` : ''} até ${mesCurto(mesCorte - 1, a0)}${macro ? `. ${fora.length} de ${av.length} limites ${fora.length === 1 ? 'é descumprido' : 'são descumpridos'} em algum ano` : ''}.`}
+        texto="O sistema compara orçado, realizado e horizonte sozinho e põe na frente o que tem maior efeito em reais. Realizado simulado nesta demonstração." />
       <div className={macro ? 'grade acomp' : 'grade'}>
         <Cartao titulo="O que merece atenção" sub="Do maior efeito ao menor. Clique para abrir a tela que explica.">{achados.length ? <ListaAchados achados={achados} irPara={irPara} /> : <Vazio titulo="Tudo dentro do plano" texto="Nenhuma diferença relevante entre orçado e realizado." />}</Cartao>
         {macro && <div className="acomp-d"><Cartao titulo="Limites em todos os anos" sub={`Cada quadrado é um ano, de ${a0} a ${a0 + Math.floor(plano.meses / 12) - 1}. Cheio: fora do limite.${av.some((x) => x.serie.includes(null)) ? ' Só contorno: sem dívida no ano.' : ''}`}>
@@ -74,11 +74,11 @@ function Conversa({ pergunta, ctx, nova }: { pergunta: string; ctx: ContextoAssi
     <article className="fala">
       <h2>{pergunta}</h2>
       <div className="fala-r">
-        <p className="fala-t">{r.texto}</p>
+        <p className="fala-t">{semQuebra(r.texto)}</p>
         {g && <Grafico titulo={g.nome} tipo="barras" altura={190} rotulos={g.rotulos} foco={g.foco} formatar={(n) => mostrar(n, g.formato).replace('R$ ', '')} series={[{ nome: g.nome, cor: COR.dest, valores: g.valores }]} />}
         {r.etapas && <Cascata titulo={pergunta} etapas={r.etapas} altura={210} aproximar />}
         {r.tabela && <div className="fala-tab"><table><thead><tr>{r.tabela.cab.map((c) => <th key={c}>{c}</th>)}</tr></thead><tbody>{r.tabela.linhas.map((l, i) => <tr key={i}>{l.map((v, k) => (k === 0 ? <th key={k} scope="row">{v}</th> : <td key={k} data-r={r.tabela!.cab[k]}>{v}</td>))}</tr>)}</tbody></table></div>}
-        {r.como && <p className="muted peq">{r.como}</p>}
+        {r.como && <p className="muted peq">{semQuebra(r.como)}</p>}
         <div className="linha-h">{tela && <button className="btn" onClick={() => irPara(tela.id)}>Abrir {tela.rotulo}<Icone n="seta" tam={15} /></button>}{r.sugestoes.filter((s) => s !== pergunta).slice(0, r.naoEntendi ? 6 : 2).map((s) => <button key={s} className="chip-btn" onClick={() => nova(s)}>{s}</button>)}</div>
       </div>
     </article>)
@@ -98,8 +98,8 @@ export function TelaAssistente() {
     <>
       <Cabecalho titulo="Assistente" texto={<>Respostas calculadas na hora com os números da versão <b>{versao.nome}</b>. Nada sai deste computador, e cada perfil só recebe o que pode ver.</>} />
       {perguntas.length === 0 && <section className="perg-inicio"><h2>O que você quer saber?</h2>{campo}<ul>{(macro ? sugestoesDoPlano(plano) : SUGESTOES_AREA).map((s) => <li key={s}><button onClick={() => enviar(s)}>{s}<Icone n="seta" tam={16} /></button></li>)}</ul></section>}
-      <div className={perguntas.length ? 'conversa' : ''}><div className="falas" ref={fim} aria-live="polite">{perguntas.map((x) => <Conversa key={x.id} pergunta={x.texto} ctx={ctx} nova={enviar} />)}</div>
+      <div className={perguntas.length ? 'conversa' : ''}><div><div className="falas" ref={fim} aria-live="polite">{perguntas.map((x) => <Conversa key={x.id} pergunta={x.texto} ctx={ctx} nova={enviar} />)}</div>
+        {perguntas.length > 0 && <div className="perg-pe">{campo}</div>}</div>
       {perguntas.length > 0 && <aside className="outras"><h3>Outras perguntas</h3><ul>{(macro ? sugestoesDoPlano(plano) : SUGESTOES_AREA).filter((s) => !perguntas.some((x) => x.texto === s)).map((s) => <li key={s}><button onClick={() => enviar(s)}>{s}</button></li>)}</ul></aside>}</div>
-      {perguntas.length > 0 && <div className="perg-pe">{campo}</div>}
     </>)
 }

@@ -1,3 +1,6 @@
+/** Mantém R$, número e unidade na mesma linha. */
+export const semQuebra = (t: string) => t.replace(/R\$ /g, 'R$\u00a0').replace(/(\d) (mi|bi|mil)\b/g, '$1\u00a0$2')
+
 const cache = new Map<number, Intl.NumberFormat>()
 function nf(dec: number) {
   let f = cache.get(dec)

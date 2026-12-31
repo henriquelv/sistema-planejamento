@@ -504,3 +504,26 @@ i.crono-entrada { background: var(--turquesa) !important; } .crono-l i.crono-ent
 @media (min-width: 861px) and (max-width: 1180px) { .ferr-campo:has(select) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 @media (max-width: 860px) { .tab.so-acum.mes-acum tr { grid-template-columns: auto auto 1fr; gap: 4px 14px; } .tab.so-acum td[data-r]::before { white-space: nowrap; } .tab.so-acum.mes-acum tr:has(.nao-acum) td { display: block; } .tab.so-acum.mes-acum tr:has(.nao-acum) td.nao-acum { display: none; } }
 @media (max-width: 600px) { .processo li.atual + li em { position: absolute; width: 1px; height: 1px; overflow: hidden; } .processo li.atual + li { flex: 1 !important; } }
+
+/* gavetas são fixas: o espaço entre blocos da página não vale para elas */
+.app > .pagina > :is(.gaveta, .scrim) { margin: 0 !important; }
+.meu-acoes { gap: 8px; } .painel-item.recem > * { animation: recem 1.5s ease-out; } @keyframes recem { 0%, 60% { box-shadow: 0 0 0 3px var(--dest); } }
+@media (min-width: 861px) { .acomp { align-items: stretch; } .acomp > .card:first-child { display: flex; flex-direction: column; } .acomp > .card:first-child .achados { flex: 1; display: grid; grid-auto-rows: 1fr; } .acomp > .card:first-child .achados li { display: grid; align-items: center; } .acomp-d { align-content: start; } }
+.quadro .tor-eixo { height: 44px; } .quadro .tornado li { min-height: 104px; }
+.chances li { max-width: none; }
+.conversa .falas, .conversa .perg-pe { max-width: 940px; } .fala-t { max-width: 80ch; } @media (min-width: 1280px) { .conversa { grid-template-columns: minmax(0, 1fr) 340px; } .conversa .falas, .conversa .perg-pe { max-width: none; } }
+.det-pe { position: sticky; bottom: -16px; z-index: 2; margin: 0 -16px -16px; padding: 12px 16px; background: var(--sup); border-top: 1px solid var(--linha); } .det-pe .btn { width: 100%; }
+@media (min-width: 1501px) { .area.com-detalhe .detalhe { max-height: none; min-height: 387px; contain: size; } } /* a altura da linha é a da tabela */
+.cen-res th:first-child { width: 240px; } .cen-dif { position: relative; display: block; height: 6px; margin-top: 6px; border-radius: 3px; background: linear-gradient(var(--texto3), var(--texto3)) 50% 0 / 1px 100% no-repeat, var(--sup2); } .cen-dif i { position: absolute; top: 0; bottom: 0; left: 50%; border-radius: 0 3px 3px 0; background: var(--dest); } .cen-dif.menos i { left: auto; right: 50%; border-radius: 3px 0 0 3px; } .cen-dif.neg i { background: var(--ocre); }
+@media (min-width: 861px) { .app .card .cen-res td { padding-block: 10px; height: auto; } }
+.cam-mais { display: none; }
+@media (max-width: 860px) {
+  .cen-res th:first-child { width: 27%; } .cen-dif { display: none; }
+  .app .pessoas td:nth-last-child(1) { padding-left: 0 !important; }
+  .cam-mais { display: grid; place-items: center; position: absolute; right: -8px; bottom: -6px; min-width: 24px; height: 20px; padding: 0 4px; border-radius: 10px; background: #00dcf5; color: #011a53; font: 700 12px var(--fonte-t); }
+  .quadro .tornado li { min-height: 0; } .quadro .tor-eixo { height: 26px; }
+  .grade-caixa .g th:first-child { padding-block: 6px; line-height: 1.3; }
+}
+@media (max-width: 480px) { .tit-acoes:has(> .btn + .btn) > .campo-inline { flex: 1 0 100%; } .tit-acoes:has(> .campo-inline) > .btn { flex: 1; justify-content: center; } }
+.det-pe .btn { justify-content: center; }
+@media (max-width: 860px) { .detalhe > header .ferr-b { flex: none; width: 44px; justify-content: center; } .detalhe .indices-conta { grid-template-columns: minmax(0, 1fr); } }

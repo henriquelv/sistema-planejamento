@@ -49,7 +49,7 @@ export function nosDoPlano(plano: Plano, ano: number, origem?: Plano): No[] {
   }
   const saida = { saida: true }
   return [
-    no('trafego', 'Tráfego', 'vdm', 'premissas', 0, 0, 'receita', { valor: fmt(s.vdm[ano]), unidade: 'veíc./dia' }),
+    no('trafego', 'Tráfego por dia', 'vdm', 'premissas', 0, 0, 'receita', { valor: fmt(s.vdm[ano]), unidade: 'veíc.' }),
     no('tarifa', 'Tarifa leve', 'tarifa', 'premissas', 0, 1, 'receita', { valor: fmt(s.tarifa[ano], 2), unidade: 'R$ em dez' }),
     no('pessoal', 'Folha', 'pessoal', 'folha', 0, 3, 'custos', saida), no('operacao', 'Opex', 'operacao', 'opex', 0, 4, 'custos', saida), no('contratuais', 'Contratuais', 'contratuais', 'opex', 0, 5, 'custos', saida),
     no('receita', 'Receita bruta', 'receita', 'receita', 1, 0.5, 'ebitda'), no('tributos', 'Tributos', 'tributos', 'dre', 1, 2, 'ebitda', saida), no('custos', 'Custos', 'custos', 'mapa', 1, 4, 'ebitda', saida),

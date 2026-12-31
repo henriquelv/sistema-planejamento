@@ -7,7 +7,7 @@ import { reais } from '../alertas'
 import { CampoNum } from '../campos'
 import { Grafico } from '../charts'
 import { Aviso, Cabecalho, Cartao, Icone } from '../comp'
-import { fmtCompacto, fmtPct } from '../format'
+import { fmtCompacto, fmtPct, semQuebra } from '../format'
 import { Leque } from '../Leque'
 import { resumoAnual } from '../pontes'
 import { useApp } from '../store'
@@ -39,6 +39,9 @@ function Cenarios() {
   const iguais = colunas.slice(1).filter((g) => g.r && colunas[0].r && g.r[m].every((v, k) => Math.abs(v - colunas[0].r![m][k]) < 0.5)).map((g) => g.nome || 'Sem nome')
   type Coluna = (typeof colunas)[number]
   const criar = (nome = `Cenário ${[...'ABC'].find((l) => !lista.some((g) => g.nome === `Cenário ${l}`))}`, c: Partial<Cenario> = {}) => { const id = `c${Date.now()}`; gravar([...lista, { id, nome, c: { ...NEUTRO, ...c } }]); setSel(id) }, base = colunas[0]
+  const linhasRes = [...METR.map(([id, rot]) => ({ rot, v: (g: Coluna) => g.r?.[id][i] ?? null, custo: false })), { rot: `Captação em ${anos} ${anos === 1 ? 'ano' : 'anos'}`, v: (g: Coluna) => (g.r ? g.capt : null), custo: true }]
+  // Uma escala só para a tabela inteira: barras de linhas diferentes podem ser comparadas.
+  const maiorDif = Math.max(1e-9, ...linhasRes.flatMap((l) => { const b0 = l.v(base); return b0 ? colunas.slice(1).map((g) => Math.abs((l.v(g) ?? b0) / b0 - 1)) : [] }))
   return (
     <>
       <Cabecalho titulo="Cenários" texto="Monte até três cenários e veja todos lado a lado com o plano. São seus: ficam neste navegador e não alteram nenhuma versão."
@@ -55,8 +58,8 @@ function Cenarios() {
         <Cartao titulo={`O que acontece em ${a0 + i}`} sub="Valores em R$. Abaixo de cada um, a diferença para o plano.">
           <div className="rolagem livre"><table className="tab cen-res" aria-label="Resultado dos cenários">
             <thead><tr><th>Resultado</th>{colunas.map((g, k) => <th key={g.id}><i style={{ background: CORES[k] }} />{g.nome || 'Sem nome'}</th>)}</tr></thead>
-            <tbody>{[...METR.map(([id, rot]) => ({ rot, v: (g: Coluna) => g.r?.[id][i] ?? null, custo: false })), { rot: `Captação em ${anos} ${anos === 1 ? 'ano' : 'anos'}`, v: (g: Coluna) => (g.r ? g.capt : null), custo: true }].map((l) => (
-              <tr key={l.rot}><th scope="row">{l.rot}</th>{colunas.map((g, k) => { const v = l.v(g), b0 = l.v(base) ?? 0, d = (v ?? 0) - b0; return <td key={g.id}>{v === null ? 'não fecha' : <><b>{curto(v)}</b>{k > 0 && <span className={`var ${Math.abs(d) < 0.5 ? '' : d > 0 !== l.custo ? 'pos' : 'neg'}`}>{Math.abs(d) < 0.5 ? 'igual' : `${d > 0 ? '+' : '−'}${b0 ? fmtPct(Math.abs(d / b0)) : curto(Math.abs(d))}`}</span>}</>}</td> })}</tr>))}</tbody>
+            <tbody>{linhasRes.map((l) => (
+              <tr key={l.rot}><th scope="row">{l.rot}</th>{colunas.map((g, k) => { const v = l.v(g), b0 = l.v(base) ?? 0, d = (v ?? 0) - b0; return <td key={g.id}>{v === null ? 'não fecha' : <><b>{curto(v)}</b>{k > 0 && <span className={`var ${Math.abs(d) < 0.5 ? '' : d > 0 !== l.custo ? 'pos' : 'neg'}`}>{Math.abs(d) < 0.5 ? 'igual' : `${d > 0 ? '+' : '−'}${b0 ? fmtPct(Math.abs(d / b0)) : curto(Math.abs(d))}`}</span>}{k > 0 && b0 !== 0 && <i className={`cen-dif ${d < 0 ? 'menos' : ''} ${d > 0 !== l.custo ? 'pos' : 'neg'}`} aria-hidden="true"><i style={{ width: `${(Math.abs(d / b0) / maiorDif) * 50}%` }} /></i>}</>}</td> })}</tr>))}</tbody>
           </table></div>
           {colunas.some((g) => !g.r) && <Aviso tom="neg">Um dos cenários não fecha um cálculo. Reduza as mudanças.</Aviso>}
         </Cartao>
@@ -106,8 +109,8 @@ export function TelaRisco() {
           <p className="muted peq" style={{ marginTop: 14 }}>Valores de partida, ainda sem calibrar com o histórico da concessão. As premissas variam de forma independente.</p></Cartao>
       </div>
       <Cartao titulo="Chance de precisar captar" sub={r ? `Parte das rodadas em que o caixa não fica acima do mínimo sem empréstimo novo. O ano mais apertado é ${a0 + pior}.` : 'Parte das rodadas em que falta caixa.'}>
-        {r ? <><ol className="chances">{r.chanceCaptar.map((c, i) => <li key={i}><b>{fmtPct(c, 0)}</b><div aria-hidden="true"><i style={{ height: `${Math.max(1.5, c * 100)}%` }} /></div><span>{a0 + i}</span></li>)}</ol>
-          <p className="chance-frase">No plano, a captação soma <b>{reais(r.captacaoBase)}</b> em {anos} anos. Para cobrir 95% das rodadas, seriam <b>{reais(capAlta)}</b>.</p></> : <div className="esqueleto" style={{ height: 190 }} aria-hidden="true" />}
+        {r ? <><ol className="chances">{r.chanceCaptar.map((c, i) => <li key={i}><b>{fmtPct(c, 0)}</b><div aria-hidden="true"><i style={{ height: `${c < 0.005 ? 0 : Math.max(1.5, c * 100)}%` }} /></div><span>{a0 + i}</span></li>)}</ol>
+          <p className="chance-frase">No plano, a captação soma <b>{semQuebra(reais(r.captacaoBase))}</b> em {anos} anos. Para cobrir 95% das rodadas, seriam <b>{semQuebra(reais(capAlta))}</b>.</p></> : <div className="esqueleto" style={{ height: 190 }} aria-hidden="true" />}
       </Cartao>
     </>)
 }

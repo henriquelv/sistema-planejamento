@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { acharTermo } from './glossario'
+import { semQuebra } from './format'
 
 // Um único conjunto de ícones de traço de 1,5px, desenhados para o projeto.
 const P: Record<string, string> = {
@@ -97,7 +98,7 @@ export function Cabecalho({ titulo, texto, acoes, destaque }: { titulo: string; 
   return (
     <div className="tit">
       <div className="tit-nome"><h1>{titulo}</h1><Termo texto={titulo} soBotao /></div>
-      <div className="tit-texto">{destaque && <p className="manchete">{destaque.replace(/R\$ /g, 'R$\u00a0').replace(/(\d) (mi|bi|mil)\b/g, '$1\u00a0$2')}</p>}{texto && <p>{texto}</p>}</div>
+      <div className="tit-texto">{destaque && <p className="manchete">{semQuebra(destaque)}</p>}{texto && <p>{texto}</p>}</div>
       {acoes && <div className="tit-acoes nao-imprimir">{acoes}</div>}
     </div>
   )

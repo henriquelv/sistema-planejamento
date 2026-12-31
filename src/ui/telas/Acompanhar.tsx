@@ -73,8 +73,8 @@ export function TelaOrcadoReal() {
       ) : <Aviso>O perfil {usuario.perfil === 'areas' ? 'de área de negócio' : usuario.perfil} não consulta os demonstrativos. Abaixo estão as despesas dos seus centros de custo.</Aviso>}
       <Cartao titulo="Despesas operacionais por centro de custo e conta" sub={(() => { const exige = exigem, feitas = exige.filter((d) => justDe(d.conta)).length
         return exige.length ? `Detalhe até a conta e o CC sob sua responsabilidade. ${feitas} de ${exige.length} ${exige.length === 1 ? 'variação justificada' : 'variações justificadas'}.` : 'Detalhe até a conta e o CC sob sua responsabilidade. Nenhuma variação exige justificativa neste mês.' })() + ` Pede justificativa a conta cuja variação acumulada chega a ${fmtPct(limite, 0)}.`}
-        acoes={exigem.length > 0 && <div className="abas" role="group" aria-label="Contas"><button aria-pressed={soPendentes} onClick={() => setSoPendentes(true)}>Pedem justificativa ({exigem.length})</button><button aria-pressed={!soPendentes} onClick={() => setSoPendentes(false)}>Todas ({desp.length})</button></div>}>
-        <div className="rolagem livre"><table className="tab empilha">
+        acoes={<><button className="btn peq so-celular" aria-pressed={comMes} onClick={() => setComMes(!comMes)}>{comMes ? 'Só o acumulado' : 'Mostrar o mês'}</button>{exigem.length > 0 && <div className="abas" role="group" aria-label="Contas"><button aria-pressed={soPendentes} onClick={() => setSoPendentes(true)}>Pedem justificativa ({exigem.length})</button><button aria-pressed={!soPendentes} onClick={() => setSoPendentes(false)}>Todas ({desp.length})</button></div>}</>}>
+        <div className="rolagem livre"><table className={`tab empilha ${comMes ? '' : 'so-acum'}`}>
           <thead><tr><th>CC · Conta</th><th data-tipo="orcado">Orçado do mês</th><th data-tipo="real">Real do mês</th><th>Variação</th><th>Variação acumulada</th><th className="just" style={{ textAlign: 'left' }}>Justificativa da variação</th></tr></thead>
           <tbody>{mostrar.map((d) => {
             const r = realPorConta.get(d.conta)

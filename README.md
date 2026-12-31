@@ -10,7 +10,7 @@ Esta versão é uma demonstração: roda inteira no navegador, com dados fictíc
 npm install
 npm run dev        # abre em http://127.0.0.1:5173
 npm test           # 159 testes unitários: motor de cálculo, regras de gestão e o plano completo
-npm run e2e        # 16 testes de ponta a ponta no Edge
+npm run e2e        # 56 testes de ponta a ponta no Edge
 npm run build      # versão de produção em dist/
 ```
 
