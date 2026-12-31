@@ -104,11 +104,11 @@ export function Cabecalho({ titulo, texto, acoes, destaque }: { titulo: string; 
 }
 
 /** Cabeçalho das telas de trabalho: título, situação e os números que resumem a tela, em uma linha. */
-export function Titulo({ titulo, situacao, fatos = [], acoes }: { titulo: string; situacao?: ReactNode; fatos?: { r: string; v: ReactNode }[]; acoes?: ReactNode }) {
+export function Titulo({ titulo, situacao, fatos = [], acoes }: { titulo: string; situacao?: ReactNode; fatos?: { r: string; v: ReactNode; /** Comparação logo abaixo do número. */ d?: string }[]; acoes?: ReactNode }) {
   return (
     <div className="tit">
       <div className="tit-nome"><h1>{titulo}</h1><Termo texto={titulo} soBotao />{situacao}</div>
-      <dl className="tit-fatos">{fatos.map((f) => <div key={f.r}><dt>{f.r}<Termo texto={f.r} soBotao /></dt><dd>{f.v}</dd></div>)}</dl>
+      <dl className="tit-fatos">{fatos.map((f) => <div key={f.r}><dt>{f.r}<Termo texto={f.r} soBotao /></dt><dd>{f.v}</dd>{f.d && <dd className="fato-d">{f.d}</dd>}</div>)}</dl>
       {acoes && <div className="tit-acoes nao-imprimir">{acoes}</div>}
     </div>
   )

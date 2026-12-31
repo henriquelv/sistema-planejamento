@@ -10,8 +10,8 @@ export function Arvore({ nos, irPara, rotulosSerie, cols = 5, lins = 6 }: { nos:
     <div className="arvore" style={{ '--h': `${lins * 74}px` } as React.CSSProperties}>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         {nos.filter((n) => n.para).map((n) => {
-          const d = nos.find((k) => k.id === n.para)!, xa = x(n.col) + larg, xb = x(d.col), xm = xb - 1.6
-          return <path key={n.id} d={`M${xa} ${y(n.lin)}H${xm}V${y(d.lin)}H${xb}`} />
+          const d = nos.find((k) => k.id === n.para)!, xa = x(n.col) + larg, xb = x(d.col), xm = (xa + xb) / 2
+          return <path key={n.id} d={`M${xa} ${y(n.lin)}C${xm} ${y(n.lin)} ${xm} ${y(d.lin)} ${xb} ${y(d.lin)}`} />
         })}
       </svg>
       {nos.map((n) => {

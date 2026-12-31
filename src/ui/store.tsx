@@ -4,8 +4,8 @@ import { armazemIndexedDB, carregarEstado, gravarComPausa } from '../dominio/arm
 import { responder, type PedidoCalculo, type RespostaCalculo } from '../dominio/calculo'
 import { estadoInicial } from '../dominio/inicial'
 import { MES_CORTE } from '../dominio/importar'
-import { USUARIOS_DEMO } from '../dominio/usuarios'
-import { ccsVisiveis, desfazerAlteracao, pode, type Estado, type Perfil, type Usuario, type Versao } from '../gestao/gestao'
+import { CENTROS_DE_CUSTO, USUARIOS_DEMO } from '../dominio/usuarios'
+import { ccsVisiveis, desfazerAlteracao, pode, type Estado, type Perfil, type RegraAlerta, type Usuario, type Versao } from '../gestao/gestao'
 import type { Premissas } from '../dominio/premissas'
 import type { LinhaRel } from './relatorio'
 
@@ -14,13 +14,16 @@ export type Tela =
   | 'dre' | 'fluxo' | 'balanco' | 'consolidacao'
   | 'orcadoreal' | 'forecast' | 'mapa' | 'simulador' | 'indicadores' | 'analise' | 'metas' | 'apresentacao'
   | 'versoes' | 'importacao' | 'auditoria'
+  | 'assistente' | 'acompanhamento' | 'cenarios' | 'risco' | 'usuarios'
 
 export interface ItemNav { id: Tela; rotulo: string; grupo: string; icone: string; acesso: (p: Perfil) => boolean }
 const naoAdmin = (p: Perfil) => p !== 'administrador'
 const demonstr = (p: Perfil) => pode(p, 'consultarDemonstrativos')
 export const NAV: ItemNav[] = [
-  { id: 'painel', rotulo: 'Visão geral', grupo: 'Visão geral', icone: 'painel', acesso: naoAdmin },
-  { id: 'apresentacao', rotulo: 'Apresentação', grupo: 'Visão geral', icone: 'expandir', acesso: demonstr },
+  { id: 'painel', rotulo: 'Visão geral', grupo: 'Início', icone: 'painel', acesso: naoAdmin },
+  { id: 'acompanhamento', rotulo: 'Acompanhamento', grupo: 'Início', icone: 'indicador', acesso: naoAdmin },
+  { id: 'assistente', rotulo: 'Assistente', grupo: 'Início', icone: 'comentario', acesso: naoAdmin },
+  { id: 'apresentacao', rotulo: 'Apresentação', grupo: 'Início', icone: 'expandir', acesso: demonstr },
   { id: 'premissas', rotulo: 'Premissas', grupo: 'Planejar', icone: 'premissas', acesso: naoAdmin },
   { id: 'receita', rotulo: 'Receita e tarifa', grupo: 'Planejar', icone: 'receita', acesso: (p) => p === 'controladoria' || demonstr(p) },
   { id: 'folha', rotulo: 'Folha', grupo: 'Planejar', icone: 'pessoas', acesso: naoAdmin },
@@ -38,10 +41,21 @@ export const NAV: ItemNav[] = [
   { id: 'indicadores', rotulo: 'Indicadores', grupo: 'Acompanhar', icone: 'indicador', acesso: demonstr },
   { id: 'simulador', rotulo: 'Simulador', grupo: 'Acompanhar', icone: 'simulador', acesso: (p) => p === 'controladoria' || p === 'gerencia' || p === 'diretoria' },
   { id: 'metas', rotulo: 'Sensibilidade e metas', grupo: 'Acompanhar', icone: 'alvo', acesso: demonstr },
+  { id: 'cenarios', rotulo: 'Cenários', grupo: 'Acompanhar', icone: 'rede', acesso: demonstr },
+  { id: 'risco', rotulo: 'Faixas de risco', grupo: 'Acompanhar', icone: 'tendencia', acesso: demonstr },
   { id: 'versoes', rotulo: 'Versões e aprovações', grupo: 'Gestão', icone: 'versoes', acesso: naoAdmin },
   { id: 'importacao', rotulo: 'Importações', grupo: 'Gestão', icone: 'importar', acesso: (p) => p === 'controladoria' },
+  { id: 'usuarios', rotulo: 'Usuários e perfis', grupo: 'Gestão', icone: 'pessoas', acesso: (p) => p === 'controladoria' || p === 'administrador' },
   { id: 'auditoria', rotulo: 'Auditoria e acessos', grupo: 'Gestão', icone: 'escudo', acesso: (p) => p === 'controladoria' || p === 'administrador' },
 ]
+
+/** Limites de partida, até a Controladoria cadastrar os do contrato. A tela avisa que são exemplos. */
+export const ALERTAS_EXEMPLO: RegraAlerta[] = [
+  { id: 'ex1', nome: 'Margem da operação', metrica: 'margem', sinal: 'abaixo', limite: 0.45 },
+  { id: 'ex2', nome: 'Folga para pagar a dívida', metrica: 'cobertura', sinal: 'abaixo', limite: 2 },
+  { id: 'ex3', nome: 'Tamanho da dívida', metrica: 'dividaEbitda', sinal: 'acima', limite: 3 },
+]
+const chaveInicial = (id: string) => `rotta.telaInicial.${id}`
 
 export interface AvisoUI { id: number; tipo: 'ok' | 'recusa'; texto: string }
 export interface Rastro { linha: LinhaRel; mes: number | null; ano: number | null }
@@ -60,6 +74,8 @@ interface Ctx {
   restaurar: () => void
   podeDesfazer: boolean; rotuloDesfazer: string; desfazer: () => void
   restaurarBackup: (e: Estado) => void
+  perguntas: { id: number; texto: string }[]; perguntar: (q: string) => void
+  telaInicial: Tela; definirTelaInicial: (t: Tela) => void
 }
 
 const C = createContext<Ctx | null>(null)
@@ -133,7 +149,11 @@ function Interno({ inicial, armazem, children }: { inicial: Estado; armazem: Ret
   const aplicar = useCallback((novo: Estado) => { ref.current = novo; setEstado(novo) }, [])
   const [usuarioId, setUsuarioId] = useState(() => localStorage.getItem('rotta.usuario') ?? 'u1')
   const [versaoId, setVersaoId] = useState(() => localStorage.getItem('rotta.versao') ?? 'v1')
-  const [tela, setTela] = useState<Tela>(() => telaDoHash() ?? 'painel')
+  const usuarios = estado.usuarios ?? USUARIOS_DEMO
+  const usuario = usuarios.find((u) => u.id === usuarioId && !u.inativo) ?? usuarios.find((u) => !u.inativo) ?? USUARIOS_DEMO[0]
+  const primeiraTela = (u: Usuario): Tela => { const g = localStorage.getItem(chaveInicial(u.id)), n = NAV.find((x) => x.id === g && x.acesso(u.perfil)); return n?.id ?? (u.perfil === 'administrador' ? 'usuarios' : 'painel') }
+  const [tela, setTela] = useState<Tela>(() => telaDoHash() ?? primeiraTela(usuario))
+  const [, atualizar] = useState(0)
   const [tema, setTema] = useState<'claro' | 'escuro'>(() => (localStorage.getItem('rotta.tema') as 'claro' | 'escuro') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'escuro' : 'claro'))
   const [avisos, setAvisos] = useState<AvisoUI[]>([])
   const [rastro, abrirRastro] = useState<Rastro | null>(null)
@@ -142,7 +162,9 @@ function Interno({ inicial, armazem, children }: { inicial: Estado; armazem: Ret
   const [nPilha, setNPilha] = useState(0)
   const versaoRef = useRef(versaoId)
   const usuarioRef = useRef(usuarioId)
-  useEffect(() => { versaoRef.current = versaoId; usuarioRef.current = usuarioId }, [versaoId, usuarioId])
+  const usuarioObj = useRef(usuario)
+  useEffect(() => { versaoRef.current = versaoId; usuarioRef.current = usuario.id; usuarioObj.current = usuario }, [versaoId, usuario])
+  const [perguntas, setPerguntas] = useState<{ id: number; texto: string }[]>([])
 
   const avisarRef = useRef<((t: AvisoUI['tipo'], x: string) => void) | null>(null)
   const [gravador] = useState(() => gravarComPausa(armazem, 400, () => avisarRef.current?.('recusa', 'Não foi possível guardar suas alterações neste navegador. Exporte o que for importante.')))
@@ -168,7 +190,6 @@ function Interno({ inicial, armazem, children }: { inicial: Estado; armazem: Ret
   }, [letrasGrandes])
   useEffect(() => { localStorage.setItem('rotta.usuario', usuarioId); localStorage.setItem('rotta.versao', versaoId) }, [usuarioId, versaoId])
 
-  const usuario = USUARIOS_DEMO.find((u) => u.id === usuarioId) ?? USUARIOS_DEMO[0]
   const versao = estado.versoes.find((v) => v.id === versaoId) ?? estado.versoes[0]
 
   const { r: calc, erro: erroPlano, calculando } = useCalculo(versao.premissas, mesCorte)
@@ -201,7 +222,7 @@ function Interno({ inicial, armazem, children }: { inicial: Estado; armazem: Ret
   const desfazer = useCallback(() => {
     const ultimo = pilha.current[pilha.current.length - 1]
     if (!ultimo) return
-    const u = USUARIOS_DEMO.find((x) => x.id === usuarioRef.current)!
+    const u = usuarioObj.current
     try {
       aplicar(desfazerAlteracao(ref.current, ultimo.versaoId, u, { agora: agoraLocal(), premissas: ultimo.premissas, autorId: ultimo.autorId, descricao: ultimo.descricao }))
       pilha.current.pop(); setNPilha(pilha.current.length)
@@ -209,7 +230,7 @@ function Interno({ inicial, armazem, children }: { inicial: Estado; armazem: Ret
     } catch (err) { avisar('recusa', (err as Error).message) }
   }, [avisar, aplicar])
   const restaurarBackup = useCallback((novo: Estado) => {
-    const u = USUARIOS_DEMO.find((x) => x.id === usuarioRef.current)!
+    const u = usuarioObj.current
     aplicar({ ...novo, auditoria: [...novo.auditoria, { usuario: u.id, em: agoraLocal(), registro: 'backup:restaurado', anterior: '', novo: `${novo.versoes.length} versões` }] })
     pilha.current = []; setNPilha(0)
     setVersaoId(novo.versoes[0].id)
@@ -220,6 +241,7 @@ function Interno({ inicial, armazem, children }: { inicial: Estado; armazem: Ret
     if (telaDoHash() !== t) history.pushState(null, '', `#/${t}`) // cada tela tem endereço próprio: Voltar e links funcionam
     window.scrollTo({ top: 0 })
   }, [])
+  const perguntar = useCallback((q: string) => { setPerguntas((l) => [...l.slice(-19), { id: Date.now() + Math.random(), texto: q }]); irPara('assistente') }, [irPara])
   useEffect(() => {
     const aoVoltar = () => setTela(telaDoHash() ?? 'painel')
     window.addEventListener('popstate', aoVoltar)
@@ -227,14 +249,17 @@ function Interno({ inicial, armazem, children }: { inicial: Estado; armazem: Ret
   }, [])
   const restaurar = useCallback(() => { aplicar(estadoInicial(new Date())); setVersaoId('v1'); setUsuarioId('u1'); avisar('ok', 'Dados de demonstração restaurados.') }, [avisar, aplicar])
 
+  const ccs = useMemo(() => ccsVisiveis(usuario, CENTROS_DE_CUSTO.map((c) => c.cc)), [usuario])
   const valor: Ctx = {
-    estado, usuario, usuarios: USUARIOS_DEMO, versao, plano: calc?.plano as Plano, real: calc?.real as Plano, erroPlano, mesCorte, calculando,
-    ccs: ccsVisiveis(usuario, ['1100', '2100', '3100', '4100', '5100']),
+    estado, usuario, usuarios, versao, plano: calc?.plano as Plano, real: calc?.real as Plano, erroPlano, mesCorte, calculando,
+    ccs,
+    perguntas, perguntar, telaInicial: primeiraTela(usuario), definirTelaInicial: (t) => { localStorage.setItem(chaveInicial(usuario.id), t); atualizar((n) => n + 1) },
     tela, irPara, tema, alternarTema: () => setTema((t) => (t === 'claro' ? 'escuro' : 'claro')), letrasGrandes, alternarLetras: () => setLetras((l) => !l),
     trocarUsuario: (id) => {
       setUsuarioId(id)
-      const u = USUARIOS_DEMO.find((x) => x.id === id)!
-      if (!NAV.find((n) => n.id === tela)?.acesso(u.perfil)) setTela(u.perfil === 'administrador' ? 'auditoria' : 'painel')
+      const u = usuarios.find((x) => x.id === id)!
+      setPerguntas([]) // a conversa é de quem perguntou
+      if (!NAV.find((n) => n.id === tela)?.acesso(u.perfil)) setTela(primeiraTela(u))
     },
     restaurarBackup, podeDesfazer: nPilha > 0, rotuloDesfazer: pilha.current[pilha.current.length - 1]?.descricao ?? '', desfazer,
     trocarVersao: setVersaoId, agir, agora: agoraLocal, avisos, avisar, rastro, abrirRastro, restaurar,

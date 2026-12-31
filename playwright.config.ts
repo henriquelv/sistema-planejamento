@@ -3,6 +3,7 @@ import { defineConfig, devices } from '@playwright/test'
 // Roda no Microsoft Edge instalado, sem baixar navegador. O servidor de desenvolvimento é reaproveitado se já estiver ligado.
 export default defineConfig({
   testDir: 'e2e',
+  testIgnore: '**/_*', // roteiros locais de captura de tela, sem verificação
   timeout: 45_000,
   expect: { timeout: 15_000 },
   fullyParallel: true,

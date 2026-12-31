@@ -2,7 +2,10 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { FLUXO_FC, FLUXO_ORC } from './Gestao'
 import { Arvore } from '../Arvore'
 import { dinheiro, nosDoPlano, resumoAnual } from '../pontes'
-import { Aviso, Gaveta, Icone, Titulo } from '../comp'
+import { Aviso, Gaveta, Icone, Termo } from '../comp'
+import { Estrada } from '../Estrada'
+import { acompanhar } from '../alertas'
+import { ListaAchados } from './Monitorar'
 import { COR, Grafico } from '../charts'
 import { dataHora, fmt, fmtCompacto, fmtPct, mesCurto } from '../format'
 import { useApp, type Tela } from '../store'
@@ -14,35 +17,37 @@ import { CHAVE_MEUS, EditorGrafico, GraficoProprio, lerMeus, novoGrafico, type G
 import { marcasAnuais, marcosDaConcessao } from '../marcos'
 
 /** `macro`: mostra números dos demonstrativos, só para quem pode consultá-los (RNF-01). */
-interface Widget { id: string; rotulo: string; largura: 4 | 6 | 8 | 12; macro?: boolean }
+interface Widget { id: string; rotulo: string; largura: 4 | 6 | 8 | 12; macro?: boolean; /** Fica disponível em Personalizar, mas não abre ligado. */ opcional?: boolean }
 const WIDGETS: Widget[] = [
   { id: 'processo', rotulo: 'Etapas da aprovação', largura: 12 },
   { id: 'arvore', rotulo: 'Da premissa ao caixa', largura: 12, macro: true },
   { id: 'resumo', rotulo: 'Resumo plurianual', largura: 8, macro: true },
+  { id: 'atencao', rotulo: 'O que merece atenção', largura: 4 },
   { id: 'situacao', rotulo: 'Situação do plano', largura: 4 },
-  { id: 'marcos', rotulo: 'Marcos da concessão', largura: 4 },
-  { id: 'horizonte', rotulo: 'Horizonte de longo prazo', largura: 12, macro: true },
   { id: 'mensal', rotulo: 'Receita e EBITDA por mês', largura: 6, macro: true },
   { id: 'caixa', rotulo: 'Caixa no fim de cada ano', largura: 6, macro: true },
+  { id: 'marcos', rotulo: 'Marcos da concessão', largura: 4, opcional: true },
+  { id: 'horizonte', rotulo: 'Horizonte de longo prazo', largura: 12, macro: true, opcional: true },
 ]
 type Config = { id: string; visivel: boolean }[]
-const CHAVE = 'rotta.painel.v3'
+const CHAVE = 'rotta.painel.v4'
+const padrao = (meus: GraficoMeu[]): Config => [...WIDGETS, ...meus].map((w) => ({ id: w.id, visivel: !('opcional' in w && w.opcional) }))
 const largura = (id: string, meus: GraficoMeu[]) => WIDGETS.find((w) => w.id === id)?.largura ?? meus.find((g) => g.id === id)!.largura
 function lerConfig(meus: GraficoMeu[]): Config {
   try {
     const c = JSON.parse(localStorage.getItem(CHAVE) ?? 'null') as Config | null
     if (Array.isArray(c)) {
       const ids = new Set(c.map((x) => x.id)), todos = [...WIDGETS, ...meus]
-      return [...c.filter((x) => todos.some((w) => w.id === x.id)), ...todos.filter((w) => !ids.has(w.id)).map((w) => ({ id: w.id, visivel: true }))]
+      return [...c.filter((x) => todos.some((w) => w.id === x.id)), ...padrao(meus).filter((w) => !ids.has(w.id))]
     }
   } catch { /* configuração corrompida: usa o padrão */ }
-  return [...WIDGETS, ...meus].map((w) => ({ id: w.id, visivel: true }))
+  return padrao(meus)
 }
 
 const reais = (n: number) => { const d = dinheiro(n); return `R$ ${d.v} ${d.u.replace('R$ ', '')}` }
 
 export function Painel() {
-  const { plano, usuario, estado, versao, agora, irPara, erroPlano, usuarios, ccs } = useApp()
+  const { plano, usuario, estado, versao, agora, irPara, erroPlano, usuarios, ccs, real, mesCorte } = useApp()
   const macro = pode(usuario.perfil, 'consultarDemonstrativos')
   const liberado = (id: string) => macro || WIDGETS.some((w) => w.id === id && !w.macro) // gráfico próprio usa os demonstrativos
   const anos = Math.floor(plano.meses / 12), a0 = plano.premissas.anoInicial
@@ -66,6 +71,7 @@ export function Painel() {
   const r = plano.resultado, p = plano.premissas
   const { receita, tributos, liquida: recLiq, custos, ebitda, liquido, caixa, invest } = useMemo(() => resumoAnual(plano), [plano])
   const margem = ebitda.map((v, i) => (recLiq[i] ? v / recLiq[i] : 0))
+  const marcos = useMemo(() => marcosDaConcessao(plano), [plano])
   const nos = useMemo(() => nosDoPlano(plano, ano), [plano, ano])
 
   const checkOk = r.check.every((c) => Math.abs(c) < TOLERANCIA_CHECK)
@@ -74,7 +80,7 @@ export function Painel() {
   const dias = Math.round((Date.parse(estado.calendario.fim) - Date.parse(agora().slice(0, 10))) / 86_400_000)
   const rotAnos = Array.from({ length: anos }, (_, i) => String(a0 + i))
   const mesesAno = Array.from({ length: 12 }, (_, k) => mesCurto(ano * 12 + k, a0))
-  const nAnos = Math.min(8, anos - ano)
+  const nAnos = Math.min(7, anos - ano)
   const varsAnos = useMemo(() => Array.from({ length: anos }, (_, i) => (i >= ano && i < ano + nAnos ? variaveisDoAno(plano, i) : null)), [plano, anos, ano, nAnos])
   const ultima = [...estado.auditoria].reverse().find((x) => !x.registro.startsWith('comentario'))
   const etapas = versao.tipo === 'forecast' ? FLUXO_FC : FLUXO_ORC, etapa = etapas.indexOf(versao.situacao)
@@ -85,6 +91,13 @@ export function Painel() {
     { r: 'Resultado líquido', s: liquido, forte: true, tela: 'dre' }, { r: 'Investimentos', s: invest.map((v) => -v), tela: 'capex' }, { r: 'Captação sugerida', s: captAno, tela: 'divida' }, { r: 'Caixa em dezembro', s: caixa, forte: true, tela: 'fluxo' },
     ...(p.indicadores ?? []).filter((x) => x.nome !== 'Receita líquida').map((x) => ({ r: x.nome, s: varsAnos.map((v) => (v && valorIndicador(x, v)) ?? 0), pct: x.formato === 'pct', tela: 'indicadores' as Tela })),
   ]
+
+  const achados = useMemo(() => acompanhar(plano, real, mesCorte, { macro, ccs }), [plano, real, mesCorte, macro, ccs])
+  const custoDoAno = (i: number) => plano.detalheCustos.filter((d) => ccs.includes(d.cc)).reduce((t, d) => t + d.valores.slice(i * 12, i * 12 + 12).reduce((x, y) => x + y, 0), 0)
+  /** Comparação com o ano anterior, em palavras. */
+  const contra = (s: number[]) => { if (!ano) return 'primeiro ano'; const a = s[ano - 1], v = a > 0 ? s[ano] / a - 1 : null; return v === null ? `${a0 + ano - 1}: ${reais(a)}` : `${v >= 0 ? '+' : '−'}${fmtPct(Math.abs(v))} sobre ${a0 + ano - 1}` }
+  const custosCC = macro ? [] : Array.from({ length: anos }, (_, i) => custoDoAno(i))
+  const pontos = ano ? (margem[ano] - margem[ano - 1]) * 100 : 0
 
   const blocos: Record<string, ReactNode> = {
     processo: (
@@ -98,9 +111,12 @@ export function Painel() {
     resumo: (
       <section className="bloco"><header><h2>Resumo plurianual</h2><span className="muted">R$ mil</span></header>
         <div className="grade-rolagem"><table className="g g-fixa" aria-label="Resumo plurianual">
-          <thead><tr><th scope="col">Linha</th>{rotAnos.slice(ano, ano + nAnos).map((y) => <th key={y} scope="col" data-tipo="orcado">{y}</th>)}</tr></thead>
+          <thead><tr><th scope="col">Linha</th>{rotAnos.slice(ano, ano + nAnos).map((y) => <th key={y} scope="col">{y}</th>)}</tr></thead>
           <tbody>{linhasResumo.map((l) => <tr key={l.r} className={l.forte ? 'g-forte' : ''}><th scope="row"><button type="button" className="g-link" onClick={() => irPara(l.tela)}>{l.r}</button></th>{l.s.slice(ano, ano + nAnos).map((v, i) => <td key={i} className={v < 0 && l.forte ? 'g-neg' : ''}>{l.pct ? fmtPct(v) : fmt(v)}</td>)}</tr>)}</tbody>
         </table></div></section>),
+    atencao: (
+      <section className="bloco"><header><h2>O que merece atenção</h2><button className="btn peq fantasma" onClick={() => irPara('acompanhamento')}>Ver tudo</button></header>
+        {achados.length ? <ListaAchados achados={achados.slice(0, 3)} irPara={irPara} /> : <p className="muted">Nenhuma diferença relevante entre orçado e realizado.</p>}</section>),
     situacao: (
       <section className="bloco"><header><h2>Situação do plano</h2></header>
         <dl className="pares situ">
@@ -122,16 +138,26 @@ export function Painel() {
           series={[{ nome: 'Caixa', cor: COR.dest, valores: caixa.slice(ano, ano + 10) }, { nome: 'Mínimo', cor: COR.ardosia, valores: caixa.slice(ano, ano + 10).map(() => p.caixaMinimo), tracejado: true }]} /></section>),
     marcos: (
       <section className="bloco"><header><h2>Marcos da concessão</h2></header>
-        <dl className="pares marcos">{marcosDaConcessao(plano).map((m) => <div key={m.rot} className={Math.floor(m.t) < a0 + ano ? 'passado' : ''}><dt>{Math.floor(m.t)}</dt><dd>{m.rot}</dd></div>)}</dl></section>),
+        <dl className="pares marcos">{marcos.map((m) => <div key={m.rot} className={Math.floor(m.t) < a0 + ano ? 'passado' : ''}><dt>{Math.floor(m.t)}</dt><dd>{m.rot}</dd></div>)}</dl></section>),
   }
 
   return (
     <>
-      <Titulo titulo="Visão geral" fatos={!macro ? [{ r: 'Custos dos seus centros de custo', v: reais(plano.detalheCustos.filter((d) => ccs.includes(d.cc)).reduce((t, d) => t + d.valores.slice(ano * 12, ano * 12 + 12).reduce((x, y) => x + y, 0), 0)) }] : [
-        { r: 'Receita bruta', v: reais(receita[ano]) }, { r: 'EBITDA', v: reais(ebitda[ano]) }, { r: 'Margem EBITDA', v: fmtPct(margem[ano]) },
-        { r: 'Resultado líquido', v: reais(liquido[ano]) }, { r: 'Caixa em dezembro', v: reais(caixa[ano]) },
-      ]} acoes={<><label className="ferr-campo"><span>Ano</span><select className="sel" value={ano} onChange={(e) => setAno(Number(e.target.value))}>{rotAnos.map((y, i) => <option key={y} value={i}>{y}</option>)}</select></label>
-        {macro && <button className="btn" onClick={() => setCriando(novoGrafico())}><Icone n="mais" tam={15} />Criar gráfico</button>}<button className="btn" onClick={() => setEditando(true)}>Personalizar</button></>} />
+      <header className={`heroi ${macro ? '' : 'simples'}`}>
+        <div className="heroi-topo">
+          <div><h1>Visão geral</h1>
+            <p className="manchete">{!macro ? `Seus centros de custo em ${a0 + ano}.` : ebitda[ano] >= 0 ? <>Em {a0 + ano}, de cada R$ 100 de receita líquida, <b>R$ {fmt(margem[ano] * 100)}</b> sobram depois dos custos da operação.</> : <>Em {a0 + ano}, os custos da operação passam a receita líquida em <b>{reais(-ebitda[ano])}</b>.</>}</p></div>
+          <div className="tit-acoes"><label className="ferr-campo"><span>Ano</span><select className="sel" value={ano} onChange={(e) => setAno(Number(e.target.value))}>{rotAnos.map((y, i) => <option key={y} value={i}>{y}</option>)}</select></label>
+            {macro && <button className="btn" onClick={() => setCriando(novoGrafico())}><Icone n="mais" tam={15} />Criar gráfico</button>}<button className="btn" onClick={() => setEditando(true)}>Personalizar</button></div>
+        </div>
+        <dl className="tit-fatos">{(macro ? [
+          { r: 'Receita bruta', v: reais(receita[ano]), d: contra(receita) }, { r: 'EBITDA', v: reais(ebitda[ano]), d: contra(ebitda) },
+          { r: 'Margem EBITDA', v: fmtPct(margem[ano]), d: ano ? `${pontos >= 0 ? '+' : '−'}${fmt(Math.abs(pontos), 1)} ${Math.abs(pontos) < 2 ? 'ponto' : 'pontos'} sobre ${a0 + ano - 1}` : 'primeiro ano' },
+          { r: 'Resultado líquido', v: reais(liquido[ano]), d: contra(liquido) }, { r: 'Caixa em dezembro', v: reais(caixa[ano]), d: contra(caixa) },
+        ] : [{ r: 'Custos dos seus centros de custo', v: reais(custosCC[ano]), d: contra(custosCC) }]).map((f) => <div key={f.r}><dt>{f.r}<Termo texto={f.r} soBotao /></dt><dd>{f.v}</dd><dd className="fato-d">{f.d}</dd></div>)}</dl>
+        {macro && <><Estrada anoInicial={a0} receita={receita} ebitda={ebitda} marcos={marcos} ano={ano} aoMudar={setAno} />
+          <div className="heroi-leg"><span><i className="rec" />Receita bruta</span><span><i className="ebi" />EBITDA</span><span className="dica-e">Arraste o marcador na estrada para mudar o ano</span></div></>}
+      </header>
       {erroPlano && <Aviso tom="neg"><b>As premissas atuais não fecham um cálculo:</b> {erroPlano}. Mostrando o último resultado válido.</Aviso>}
       <div className="painel-grade">
         {cfg.filter((c) => c.visivel && liberado(c.id)).map((c) => <div key={c.id} data-id={c.id} style={{ ['--span' as string]: largura(c.id, meus) }} className="painel-item">{blocos[c.id] ?? <GraficoProprio g={meus.find((g) => g.id === c.id)!} ano={ano} aoEditar={setCriando} aoApagar={apagar} />}</div>)}
@@ -146,7 +172,7 @@ export function Painel() {
               <button className="btn peq" aria-label={`Descer ${rotuloBloco(c.id)}`} disabled={i === cfg.length - 1} onClick={() => mover(i, 1)}><Icone n="baixo" tam={14} /></button>
             </li>))}
         </ul>
-        <button className="btn" onClick={() => salvar([...WIDGETS, ...meus].map((w) => ({ id: w.id, visivel: true })))}>Restaurar o padrão</button>
+        <button className="btn" onClick={() => salvar(padrao(meus))}>Restaurar o padrão</button>
       </Gaveta>
       <EditorGrafico g={criando} aoFechar={() => setCriando(null)} aoGuardar={guardar} />
     </>

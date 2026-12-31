@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 const nav = (page: Page, nome: string) => page.locator('nav .nav', { hasText: new RegExp(`^${nome}$`) })
 /** Abre a área da tela; as telas da área aparecem nas abas. */
 const area = async (page: Page, nome: string) => {
-  for (const a of ['Planejar', 'Demonstrativos', 'Acompanhar', 'Gestão', 'Visão geral']) {
+  for (const a of ['Planejar', 'Demonstrativos', 'Acompanhar', 'Gestão', 'Início']) {
     if (await nav(page, nome).count()) return
     const b = page.getByRole('group', { name: 'Áreas' }).getByRole('button', { name: a })
     if (await b.isEnabled()) await b.click()
@@ -207,11 +207,11 @@ test('as telas não registram erro no console', async ({ page }) => {
   page.on('pageerror', (e) => erros.push(e.message))
   await abrir(page)
   let vistas = 0
-  for (const a of ['Visão geral', 'Planejar', 'Demonstrativos', 'Acompanhar', 'Gestão']) {
+  for (const a of ['Início', 'Planejar', 'Demonstrativos', 'Acompanhar', 'Gestão']) {
     await page.getByRole('group', { name: 'Áreas' }).getByRole('button', { name: a }).click()
     for (const n of await page.locator('nav .nav').allTextContents()) { await nav(page, n.trim()).click(); await expect(page.locator('main h1')).toBeVisible(); vistas++ }
   }
-  expect(vistas).toBe(22)
+  expect(vistas).toBe(27)
   expect(erros).toEqual([])
 })
 

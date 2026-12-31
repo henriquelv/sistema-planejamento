@@ -6,6 +6,7 @@ import { Cascata } from '../cascata'
 import { COR, Grafico } from '../charts'
 import { Cabecalho, Icone } from '../comp'
 import { Reparte, Tornado } from '../Desenhos'
+import { Estrada } from '../Estrada'
 import { fmtCompacto, fmtPct } from '../format'
 import { Marca } from '../Marca'
 import { marcasAnuais, marcosDaConcessao } from '../marcos'
@@ -31,7 +32,7 @@ export function TelaApresentacao() {
   const minimo = caixa.indexOf(Math.min(...caixa)), obras = p.investimentos, picoInv = invest.indexOf(Math.max(...invest))
 
   const quadros: { titulo: string; corpo: ReactNode; capa?: boolean }[] = [
-    { titulo: versao.nome, capa: true, corpo: <><Marca altura={54} /><h2>{versao.nome}</h2><p>{p.nome}</p><p>{A}, {versao.situacao.toLowerCase()}{versao.oficial ? ', versão oficial' : ''}</p></> },
+    { titulo: versao.nome, capa: true, corpo: <><Marca altura={54} /><h2>{versao.nome}</h2><p>{p.nome}</p><p>{A}, {versao.situacao.toLowerCase()}{versao.oficial ? ', versão oficial' : ''}</p><Estrada anoInicial={a0} receita={receita} ebitda={ebitda} marcos={marcosDaConcessao(plano)} ano={ano} /></> },
     { titulo: `${A}: receita de ${reais(receita[ano])} e margem EBITDA de ${fmtPct(margem(ebitda[ano], liquida[ano]))}`, corpo: <dl className="ap-numeros">{([['Receita bruta', receita], ['EBITDA', ebitda], ['Resultado líquido', liquido], ['Investimentos', invest], ['Caixa em dezembro', caixa]] as [string, number[]][]).map(([r, s]) => <div key={r}><dt>{r}</dt><dd>{reais(s[ano])}</dd><small>{cresc(s)}</small></div>)}</dl> },
     { titulo: `Do tráfego ao caixa: o que forma o resultado de ${A}`, corpo: <Arvore nos={nosDoPlano(plano, ano)} irPara={irPara} rotulosSerie={Array.from({ length: 6 }, (_, k) => String(A + k))} /> },
     { titulo: `De cada R$ 100 arrecadados em ${A}, sobram R$ ${((liquido[ano] / receita[ano]) * 100).toFixed(1).replace('.', ',')}`, corpo: <Reparte titulo={`De cada R$ 100 arrecadados em ${A}`} altura={400} {...reparteDaReceita(plano, ano)} /> },

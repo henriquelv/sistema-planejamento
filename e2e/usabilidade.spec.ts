@@ -29,6 +29,7 @@ test.describe('tela de toque, 390 px', () => {
     expect(await pequenos(page)).toEqual([])
     await irNoCelular(page, 'Orçado x real')
     expect(await pequenos(page)).toEqual([])
+    for (const t of ['Acompanhamento', 'Assistente', 'Cenários', 'Faixas de risco']) { await irNoCelular(page, t); expect(await pequenos(page), t).toEqual([]) }
   })
 
   test('CA-US-04: o botão + da tarifa leve sobe R$ 0,10 e o plano recalcula', async ({ page }) => {
@@ -50,7 +51,7 @@ test.describe('tela de toque, 390 px', () => {
     const largas: string[] = []
     for (const nome of nomes) {
       await irNoCelular(page, nome)
-      const sobra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      const sobra = await page.evaluate(() => document.documentElement.scrollWidth) - page.viewportSize()!.width // innerWidth cresce junto com o conteúdo no celular
       if (sobra > 0) largas.push(`${nome} (+${sobra} px)`)
     }
     expect(largas).toEqual([])
@@ -60,7 +61,7 @@ test.describe('tela de toque, 390 px', () => {
     await abrir(page)
     await irNoCelular(page, 'Orçado x real')
     const fora = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('main .var')]
-      .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.right > window.innerWidth || r.left < 0) }).length)
+      .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.right > window.screen.width || r.left < 0) }).length)
     expect(fora).toBe(0)
   })
 })
@@ -95,9 +96,7 @@ test.describe('tablet de toque, 1024 px', () => {
   test('CA-US-01: no tablet os controles do Painel e das Premissas também têm 44 px', async ({ page }) => {
     await abrir(page)
     expect(await pequenos(page)).toEqual([])
-    await page.getByRole('group', { name: 'Áreas' }).getByRole('button', { name: 'Planejar' }).click()
-    await page.locator('nav .nav', { hasText: /^Premissas$/ }).click()
-    await expect(page.locator('main h1')).toBeVisible()
+    await irNoCelular(page, 'Premissas')
     expect(await pequenos(page)).toEqual([])
   })
 })

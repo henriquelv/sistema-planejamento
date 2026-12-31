@@ -10,6 +10,8 @@ interface Props {
   /** Falso deixa o eixo começar perto dos dados (linhas de indicador); barras sempre partem do zero. */
   zeroBase?: boolean
   /** Linhas verticais de referência (por exemplo o corte do forecast ou marcos da concessão). */
+  /** Posições em destaque; as outras barras ficam claras. */
+  foco?: number[]
   marcas?: { indice: number; rotulo?: string; concessao?: boolean }[]
 }
 
@@ -28,12 +30,14 @@ function escala(min: number, max: number) {
 }
 
 /** O SVG é desenhado na largura real do contêiner: o texto fica sempre em 12 px, em qualquer tela. */
-export function Grafico({ series, rotulos, tipo = 'linha', altura = 240, formatar = (n) => fmt(n), titulo, area = false, zeroBase = true, marcas = [] }: Props) {
+export function Grafico({ rotulos, tipo = 'linha', altura = 240, formatar = (n) => fmt(n), titulo, area = false, zeroBase = true, marcas = [], foco, series: todas }: Props) {
   const id = useId()
   const gid = id.replace(/[^a-zA-Z0-9]/g, '')
   const caixa = useRef<HTMLDivElement>(null)
   const [L, setL] = useState(640)
   const [ativo, setAtivo] = useState<number | null>(null)
+  const [ocultas, setOcultas] = useState<string[]>([])
+  const series = todas.filter((s) => !ocultas.includes(s.nome) || todas.every((x) => ocultas.includes(x.nome)))
   useEffect(() => {
     const el = caixa.current
     if (!el) return
@@ -103,7 +107,7 @@ export function Grafico({ series, rotulos, tipo = 'linha', altura = 240, formata
                 {ativo !== null && <circle cx={x(ativo)} cy={y(s.valores[ativo])} r="4" fill={s.cor} stroke="var(--sup)" strokeWidth="2" />}
               </g>))
             : series.map((s, k) => s.valores.map((v, i) => v === 0 ? null : (
-              <rect key={`${s.nome}${i}`} x={xb(i, k)} y={Math.min(y(v), y(0))} width={Math.max(1, largBarra - 1.5)} height={Math.max(1, Math.abs(y(v) - y(0)))} rx="1" fill={s.fundo ? 'transparent' : s.cor} stroke={s.fundo ? s.cor : undefined} strokeWidth={s.fundo ? 1.5 : undefined} opacity={ativo === null || ativo === i ? 1 : 0.45} />
+              <rect key={`${s.nome}${i}`} x={xb(i, k)} y={Math.min(y(v), y(0))} width={Math.max(1, largBarra - 1.5)} height={Math.max(1, Math.abs(y(v) - y(0)))} rx={Math.min(3, largBarra / 4)} fill={s.fundo ? 'transparent' : s.cor} stroke={s.fundo ? s.cor : undefined} strokeWidth={s.fundo ? 1.5 : undefined} opacity={ativo === null ? (!foco || foco.includes(i) ? 1 : 0.32) : ativo === i ? 1 : 0.45} />
             )))}
           {ativo !== null && tipo === 'linha' && <line className="guia" x1={x(ativo)} x2={x(ativo)} y1={mt} y2={altura - mb} />}
         </svg>
@@ -113,7 +117,7 @@ export function Grafico({ series, rotulos, tipo = 'linha', altura = 240, formata
           <b>{rotulos[ativo]}</b>{series.map((s) => <div key={s.nome}>{s.nome}: {formatar(s.valores[ativo])}</div>)}
         </div>
       )}
-      {(series.length > 1 || marcas.some((m) => m.concessao)) && <div className="legenda">{series.map((s) => <span key={s.nome}><i style={{ background: s.cor, opacity: s.fundo ? 0.5 : 1, ...(s.tracejado ? { background: `repeating-linear-gradient(90deg, ${s.cor} 0 4px, transparent 4px 7px)`, width: 16, height: 2, borderRadius: 0 } : {}) }} />{s.nome}</span>)}{marcas.some((m) => m.concessao) && <span><i style={{ width: 2, height: 12, borderRadius: 0, background: 'repeating-linear-gradient(180deg, var(--texto3) 0 3px, transparent 3px 6px)' }} />marco da concessão</span>}</div>}
+      {(todas.length > 1 || marcas.some((m) => m.concessao)) && <div className="legenda">{todas.map((s) => <button type="button" key={s.nome} disabled={todas.length < 2} aria-pressed={!ocultas.includes(s.nome)} title={todas.length < 2 ? undefined : ocultas.includes(s.nome) ? `Mostrar ${s.nome}` : `Esconder ${s.nome}`} onClick={() => setOcultas((o) => { const n = o.includes(s.nome) ? o.filter((x) => x !== s.nome) : [...o, s.nome]; return n.length === todas.length ? [] : n })}><i style={{ background: s.cor, opacity: s.fundo ? 0.5 : 1, ...(s.tracejado ? { background: `repeating-linear-gradient(90deg, ${s.cor} 0 4px, transparent 4px 7px)`, width: 16, height: 2, borderRadius: 0 } : {}) }} />{s.nome}</button>)}{marcas.some((m) => m.concessao) && <span><i style={{ width: 2, height: 12, borderRadius: 0, background: 'repeating-linear-gradient(180deg, var(--texto3) 0 3px, transparent 3px 6px)' }} />marco da concessão</span>}</div>}
     </figure>
   )
 }

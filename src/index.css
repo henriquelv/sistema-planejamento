@@ -302,8 +302,8 @@ h1 { font-size: 32px; letter-spacing: -.03em; }
 .indice-cfg { position: sticky; top: 84px; display: grid; gap: 2px; font-size: 13px; }
 .indice-cfg a { padding: 6px 10px; border-radius: 8px; color: var(--texto2); text-decoration: none; }
 .indice-cfg a:hover { background: var(--sup2); color: var(--texto); }
-@media (max-width: 1100px) { .pagina-cfg { grid-template-columns: 1fr; } .indice-cfg { display: none; } }
-@media (max-width: 860px) { .secao { grid-template-columns: 1fr; gap: 14px; } }
+@media (max-width: 1100px) { .pagina-cfg { grid-template-columns: minmax(0, 1fr); } .indice-cfg { display: none; } }
+@media (max-width: 860px) { .secao { grid-template-columns: minmax(0, 1fr); gap: 14px; } }
 .sazon { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 600px) { .sazon { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 600px) and (pointer: coarse) { .sazon { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

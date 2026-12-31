@@ -4,7 +4,7 @@
 import type { Premissas } from '../dominio/premissas'
 
 export type Perfil = 'controladoria' | 'areas' | 'gerencia' | 'diretoria' | 'conselho' | 'administrador'
-export interface Usuario { id: string; nome: string; perfil: Perfil; ccs: string[] }
+export interface Usuario { id: string; nome: string; perfil: Perfil; ccs: string[]; /** Acesso encerrado: não entra, mas continua no histórico. */ inativo?: boolean }
 
 export type Situacao =
   | 'Em preparação' | 'Aberta' | 'Em consolidação' | 'Em aprovação da Gerência'
@@ -21,8 +21,13 @@ export interface Aprovacao {
 }
 export interface RegistroAuditoria { usuario: string; em: string; registro: string; anterior: string; novo: string }
 export interface Comentario { id: string; versaoId: string; alvo: string; cc: string; texto: string; autor: string; em: string }
+export type MetricaAlerta = 'margem' | 'ebitda' | 'liquido' | 'caixa' | 'captacao' | 'dividaEbitda' | 'cobertura'
+export interface RegraAlerta { id: string; nome: string; metrica: MetricaAlerta; sinal: 'abaixo' | 'acima'; limite: number }
 export interface Estado {
   versoes: Versao[]
+  /** Sem lista própria valem os usuários de demonstração. */
+  usuarios?: Usuario[]
+  alertas?: RegraAlerta[]
   calendario: { inicio: string; fim: string }
   aprovacoes: Aprovacao[]
   auditoria: RegistroAuditoria[]
@@ -298,4 +303,34 @@ export function comentar(e: Estado, versaoId: string, u: Usuario, c: { alvo: str
 
 export function comentariosVisiveis(e: Estado, versaoId: string, u: Usuario): Comentario[] {
   return e.comentarios.filter((c) => c.versaoId === versaoId && ccsVisiveis(u, [c.cc]).length > 0)
+}
+
+// ----- Usuários (RF-26, tabela 6.1) -----
+const descreverUsuario = (u: Usuario) => `${u.nome}, ${u.perfil}${u.ccs.length ? `, CC ${u.ccs.join(' e ')}` : ''}${u.inativo ? ', sem acesso' : ''}`
+
+/** Só o Administrador cria, altera ou encerra acessos. Sempre sobra um Administrador, e ninguém muda o próprio acesso. */
+export function salvarUsuario(e: Estado, atuais: readonly Usuario[], novo: Usuario, u: Usuario, o: Contexto & { ccsExistentes: readonly string[] }): Estado {
+  exigir(u, 'gerirUsuarios')
+  const antes = atuais.find((x) => x.id === novo.id), nome = novo.nome.trim()
+  if (!nome) throw new Error('informe o nome do usuário')
+  if (atuais.some((x) => x.id !== novo.id && x.nome.toLowerCase() === nome.toLowerCase())) throw new Error(`já existe um usuário chamado ${nome}`)
+  const usaCC = novo.perfil === 'areas' || novo.perfil === 'gerencia', ccs = usaCC ? novo.ccs : []
+  if (usaCC && ccs.length === 0) throw new Error('escolha ao menos um centro de custo para este perfil')
+  if (ccs.some((c) => !o.ccsExistentes.includes(c))) throw new Error('centro de custo inexistente')
+  if (novo.id === u.id && (novo.perfil !== u.perfil || novo.inativo)) throw new Error('ninguém muda o próprio acesso: peça a outro Administrador')
+  const salvo: Usuario = { ...novo, nome, ccs }
+  const usuarios = antes ? atuais.map((x) => (x.id === novo.id ? salvo : x)) : [...atuais, salvo]
+  if (!usuarios.some((x) => x.perfil === 'administrador' && !x.inativo)) throw new Error('o sistema precisa de ao menos um Administrador com acesso')
+  return { ...e, usuarios, auditoria: [...e.auditoria, auditar(u, o, `usuario:${novo.id}`, antes ? descreverUsuario(antes) : '', descreverUsuario(salvo))] }
+}
+
+// ----- Alertas -----
+/** Regras de acompanhamento valem para todas as versões; só a Controladoria muda. */
+export function salvarAlertas(e: Estado, alertas: RegraAlerta[], u: Usuario, o: Contexto & { descricao: string }): Estado {
+  exigir(u, 'cadastrarPremissas')
+  for (const a of alertas) {
+    if (!a.nome.trim()) throw new Error('dê um nome ao alerta')
+    if (!Number.isFinite(a.limite)) throw new Error('informe o limite do alerta')
+  }
+  return { ...e, alertas, auditoria: [...e.auditoria, auditar(u, o, 'alertas', '', o.descricao)] }
 }
