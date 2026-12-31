@@ -55,6 +55,7 @@ function ItemTela({ id, aoEscolher }: { id: Tela; aoEscolher?: () => void }) {
 function Menu({ aoEscolher }: { aoEscolher: () => void }) {
   return (
     <nav aria-label="Módulos">
+      <Marca altura={24} />
       {GRUPOS.map((g) => <div key={g}><div className="grupo">{g}</div>{NAV.filter((n) => n.grupo === g).map((n) => <ItemTela key={n.id} id={n.id} aoEscolher={aoEscolher} />)}</div>)}
       <p className="selo-demo">{DEMO}</p>
     </nav>)
@@ -193,7 +194,7 @@ function Casca() {
   }, [desfazer])
   useEffect(() => {
     const atualizar = () => {
-      document.querySelectorAll<HTMLElement>('.rolagem, .abas').forEach((el) => {
+      document.querySelectorAll<HTMLElement>('.rolagem, .abas, .grade-rolagem').forEach((el) => {
         el.classList.toggle('larga', el.scrollWidth - el.clientWidth > 4)
         el.classList.toggle('tem-mais', el.scrollWidth - el.clientWidth - el.scrollLeft > 4)
         if (!el.dataset.escuta) { el.dataset.escuta = '1'; el.addEventListener('scroll', () => el.classList.toggle('tem-mais', el.scrollWidth - el.clientWidth - el.scrollLeft > 4), { passive: true }) }
@@ -207,6 +208,8 @@ function Casca() {
     window.addEventListener('resize', agenda)
     return () => { obs.disconnect(); window.removeEventListener('resize', agenda) }
   }, [])
+  const [telaMenu, setTelaMenu] = useState(tela)
+  if (telaMenu !== tela) { setTelaMenu(tela); setMenu(false) } // o botão Voltar também fecha o menu
   // Perfil, letras e tema: na barra do topo no computador; no celular ficam no menu, para o topo caber em uma linha.
   const ajustes = (
     <>
@@ -236,7 +239,7 @@ function Casca() {
         <span className="esp" />
         {calculando && <span className="calculando-chip area-calc" role="status"><span className="girando" aria-hidden="true" />Calculando</span>}
           <button className="btn btn-undo" onClick={desfazer} disabled={!podeDesfazer} aria-label={podeDesfazer ? 'Desfazer' : 'Nada para desfazer'} aria-describedby={podeDesfazer ? 'o-que-desfaz' : undefined} title={podeDesfazer ? `Desfazer: ${rotuloDesfazer} (Ctrl Z)` : 'Nada para desfazer'}><Icone n="desfazer" /><span id="o-que-desfaz" hidden>{rotuloDesfazer}</span></button>
-          <button className="btn btn-busca" onClick={() => setPaleta(true)} aria-label="Buscar (Ctrl K)"><Icone n="busca" /><span className="muted rot-busca">Buscar tela ou perguntar um número</span><kbd className="chip dica-teclado">Ctrl K</kbd></button>
+          <button className="btn btn-busca" onClick={() => setPaleta(true)} aria-label="Buscar (Ctrl K)"><Icone n="busca" /><span className="muted rot-busca">Buscar ou perguntar</span><kbd className="chip dica-teclado">Ctrl K</kbd></button>
           <button className="btn btn-sino" onClick={() => setSino(true)} aria-label={`Avisos e pendências${pendentes ? `: ${pendentes}` : ''}`} style={{ position: 'relative' }}><Icone n="sino" />{pendentes > 0 && <span className="selo">{pendentes}</span>}</button>
           {ajustes}
       </header>

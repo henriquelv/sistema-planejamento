@@ -411,7 +411,8 @@ export function TelaOpex() {
   const total = visiveis.reduce((t, d) => t + soma12(d.valores), 0)
   const contratual = visiveis.filter((d) => d.rubrica.startsWith('DRE22')).reduce((t, d) => t + soma12(d.valores), 0) // na Visão geral aparecem fora do Opex
   const alteradas = visiveis.reduce((t, d) => t + (linhasPorConta.get(d.conta)!.manual?.slice(ini, ini + 12).filter((v) => v !== undefined && v !== null).length ?? 0), 0)
-  const dAtual = visiveis.find((d) => d.conta === atual), lAtual = dAtual && linhasPorConta.get(dAtual.conta)
+  const maior = visiveis.reduce<(typeof visiveis)[number] | undefined>((m, d) => (!m || soma12(d.valores) > soma12(m.valores) ? d : m), undefined)
+  const escolhida = atual ?? (detalhe ? maior?.conta ?? null : null), dAtual = visiveis.find((d) => d.conta === escolhida), lAtual = dAtual && linhasPorConta.get(dAtual.conta)
   const variacao = base ? totalBase / base - 1 : 0
   const semRegra = visiveis.map((d) => ({ d, l: linhasPorConta.get(d.conta)! })).filter((x) => !x.l.regra)
   const indiceR = semRegra.reduce((t, { l }) => t + (mediaDe(l) - l.realizadoNoPeriodo / l.mesesDoPeriodo) * 12, 0)
@@ -426,16 +427,14 @@ export function TelaOpex() {
         { r: 'Contra a base realizada', v: `${variacao >= 0 ? '+' : '−'}${fmtPct(Math.abs(variacao))}` },
         { r: 'Meses alterados', v: alteradas }, { r: 'Contas', v: visiveis.length },
       ]} acoes={podeEditar
-        ? <CampoNum rotulo="Desvio que exige justificativa" valor={limite} escala={100} sufixo="%" min={0} max={5} dec={0} onChange={(v) => alterar('Limite de desvio do Opex', (x) => { x.limiteDesvioOpex = v }, fmtPct(limite, 0), fmtPct(v, 0))} />
+        ? <div className="lim-opex"><CampoNum rotulo="Desvio que exige justificativa" valor={limite} escala={100} sufixo="%" min={0} max={5} dec={0} onChange={(v) => alterar('Limite de desvio do Opex', (x) => { x.limiteDesvioOpex = v }, fmtPct(limite, 0), fmtPct(v, 0))} /><span className="muted peq">Mês orçado contra a média do realizado, já corrigida.</span></div>
         : <span className="muted peq">Desvio acima de <b>{fmtPct(limite, 0)}</b> exige justificativa. Valor definido pela Controladoria.</span>} />
       <div className="ferr nao-imprimir" role="toolbar" aria-label="Ferramentas do Opex">
         {nAnosOpex > 1 && <label className="ferr-campo"><span>Ano</span><select className="sel" value={ano} onChange={(e) => { setAnoOpex(Number(e.target.value)); setPend(null) }}><option value={0}>{a0}</option><option value={1}>{a0 + 1}</option></select></label>}
         <label className="ferr-campo"><span>Centro de custo</span><select className="sel" value={filtroCc} onChange={(e) => setFiltroCc(e.target.value)}><option value="todos">Todos</option>{centros.map((cc) => <option key={cc} value={cc}>{cc} {NOME_CC[cc]}</option>)}</select></label>
         <label className="ferr-campo"><span className="sr">Buscar conta</span><input type="search" placeholder="Buscar conta" value={busca} onChange={(e) => setBusca(e.target.value)} /></label>
         <i />
-        <button className="ferr-b" onClick={() => setRecolhidos(new Set())}><Icone n="expandir" />Expandir</button>
-        <button className="ferr-b" onClick={() => setRecolhidos(new Set(centros))}><Icone n="recolher" />Recolher</button>
-        <i />
+        <button className="ferr-b" onClick={() => setRecolhidos(recolhidos.size ? new Set() : new Set(centros))}><Icone n={recolhidos.size ? 'expandir' : 'recolher'} />{recolhidos.size ? 'Expandir tudo' : 'Recolher tudo'}</button>
         <button className="ferr-b" disabled={!lAtual || !!lAtual.regra} title={lAtual ? undefined : 'Escolha uma conta na tabela'} onClick={() => dAtual && setRat({ conta: dAtual.conta, cc: dAtual.cc, nome: dAtual.nome })}><Icone n="ratear" />Ratear</button>
         <button className="ferr-b" onClick={exportar}><Icone n="baixar" />Excel</button>
         <span className="esp" />
@@ -455,12 +454,12 @@ export function TelaOpex() {
       <div className={`area ${detalhe ? 'com-detalhe' : ''}`}>
         <Grade key={ano} rotulo={`Opex de ${anoTxt} por centro de custo e conta, em R$ mil`} linhas={linhas} recolhidos={recolhidos}
           aoRecolher={(id) => setRecolhidos((r) => { const n = new Set(r); if (!n.delete(id)) n.add(id); return n })}
-          cabecalhoNome="Centro de custo e conta" cabecalhoInfo={['Índice', 'Média']} cabecalhoTotal={`Total ${anoTxt}`} tipoTotal="orcado"
+          cabecalhoNome="Conta, em R$ mil" cabecalhoInfo={['Índice', 'Média']} cabecalhoTotal={`Total ${anoTxt}`} tipoTotal="orcado"
           colunas={Array.from({ length: 12 }, (_, i) => ({ rotulo: mesCurto(ini + i, a0), tipo: 'orcado' }))}
           rodape={{ ...grupo('total', '', 'Total', filtradas), grupo: false }}
-          selecionada={atual ?? undefined} aoSelecionar={setAtual}
+          selecionada={escolhida ?? undefined} aoSelecionar={setAtual}
           aoLancar={(conta, valores) => { const d = visiveis.find((x) => x.conta === conta)!; return tentar(d.conta, d.cc, d.nome, valores) === 'ok' }}
-          legenda={<><span><i className="l-editavel" />Editável</span><span><i className="l-regra" />Calculado por regra</span><span><i className="l-alterada" />Alterado</span><span>R$ mil</span></>} />
+          legenda={<><span><i className="l-editavel" />Editável</span><span><i className="l-regra" />Calculado por regra</span><span><i className="l-alterada" />Alterado</span></>} />
         {detalhe && (
           <aside className="detalhe" aria-label="Detalhes da conta">
             <header><h2>{dAtual ? dAtual.nome : 'Detalhes'}</h2><button className="ferr-b" aria-label="Fechar detalhes" onClick={() => setDetalhe(false)}><Icone n="fechar" /></button></header>

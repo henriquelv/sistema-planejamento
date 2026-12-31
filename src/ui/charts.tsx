@@ -12,6 +12,8 @@ interface Props {
   /** Linhas verticais de referência (por exemplo o corte do forecast ou marcos da concessão). */
   /** Posições em destaque; as outras barras ficam claras. */
   foco?: number[]
+  /** Escreve o nome de cada linha na ponta direita. */
+  nomesNoFim?: boolean
   marcas?: { indice: number; rotulo?: string; concessao?: boolean }[]
 }
 
@@ -30,7 +32,7 @@ function escala(min: number, max: number) {
 }
 
 /** O SVG é desenhado na largura real do contêiner: o texto fica sempre em 12 px, em qualquer tela. */
-export function Grafico({ rotulos, tipo = 'linha', altura = 240, formatar = (n) => fmt(n), titulo, area = false, zeroBase = true, marcas = [], foco, series: todas }: Props) {
+export function Grafico({ rotulos, tipo = 'linha', altura = 240, formatar = (n) => fmt(n), titulo, area = false, zeroBase = true, marcas = [], foco, nomesNoFim, series: todas }: Props) {
   const id = useId()
   const gid = id.replace(/[^a-zA-Z0-9]/g, '')
   const caixa = useRef<HTMLDivElement>(null)
@@ -51,7 +53,7 @@ export function Grafico({ rotulos, tipo = 'linha', altura = 240, formatar = (n) 
   const { ini, fim, ticks } = escala(base0 ? Math.min(0, ...todos) : Math.min(...todos), base0 ? Math.max(0, ...todos) : Math.max(...todos))
   const rotY = Math.max(...ticks.map((t) => (t === 0 ? 1 : formatar(t).length)))
   const temRotulo = marcas.some((m) => m.rotulo)
-  const ml = Math.max(44, rotY * 6.6 + 12), mr = 12, mt = temRotulo ? (marcas.filter((m) => m.rotulo).length > 1 ? 40 : 26) : 10, mb = 28
+  const ml = Math.max(44, rotY * 6.6 + 12), mr = nomesNoFim && L > 560 ? 128 : 12, mt = temRotulo ? (marcas.filter((m) => m.rotulo).length > 1 ? 40 : 26) : 10, mb = 28
   const n = rotulos.length
   const util = L - ml - mr
   const x = (i: number) => ml + (n === 1 ? util / 2 : (i * util) / (n - 1))
@@ -95,12 +97,12 @@ export function Grafico({ rotulos, tipo = 'linha', altura = 240, formatar = (n) 
             pos.forEach((p, k) => { if (!p.m.rotulo) return; const f = p.de > ate[0] + 10 ? 0 : p.de > ate[1] + 10 ? 1 : -1; if (f >= 0) { linhaDe[k] = f; ate[f] = p.ate } })
             return pos.map((p, k) => linhaDe[k] < 0 ? null : (
               <g key={`${p.m.indice}-${k}`}>
-                <line className="marca-v" x1={p.mx} x2={p.mx} y1={linhaDe[k] ? mt + 6 : mt} y2={altura - mb} />
+                <line className="marca-v" x1={p.mx} x2={p.mx} y1={linhaDe[k] ? mt + 6 : mt} y2={tipo === 'barras' ? Math.max(mt + 6, y(Math.max(0, ...series.map((s) => s.valores[p.m.indice] ?? 0))) - 4) : altura - mb} />
                 <text x={p.fim ? p.mx - 4 : p.mx + 4} y={14 + linhaDe[k] * 14} textAnchor={p.fim ? 'end' : 'start'} className="marca-txt">{p.m.rotulo}</text>
               </g>))
           })()}
           {tipo === 'linha'
-            ? series.map((s) => (
+            ? [...series].sort((a, b) => Number(!!a.tracejado) - Number(!!b.tracejado)).map((s) => (
               <g key={s.nome}>
                 {area && n > 1 && <polygon fill={`url(#${gid}g${series.indexOf(s)})`} points={`${s.valores.map((v, i) => `${x(i)},${y(v)}`).join(' ')} ${x(n - 1)},${y(Math.max(ini, Math.min(0, fim)))} ${x(0)},${y(Math.max(ini, Math.min(0, fim)))}`} />}
                 <polyline fill="none" stroke={s.cor} strokeWidth={s.fundo ? 6 : 2.5} opacity={s.fundo ? 0.35 : 1} strokeDasharray={s.tracejado ? '6 5' : undefined} strokeLinejoin="round" strokeLinecap="round" points={s.valores.map((v, i) => `${x(i)},${y(v)}`).join(' ')} />
@@ -109,6 +111,10 @@ export function Grafico({ rotulos, tipo = 'linha', altura = 240, formatar = (n) 
             : series.map((s, k) => s.valores.map((v, i) => v === 0 ? null : (
               <rect key={`${s.nome}${i}`} x={xb(i, k)} y={Math.min(y(v), y(0))} width={Math.max(1, largBarra - 1.5)} height={Math.max(1, Math.abs(y(v) - y(0)))} rx={Math.min(3, largBarra / 4)} fill={s.fundo ? 'transparent' : s.cor} stroke={s.fundo ? s.cor : undefined} strokeWidth={s.fundo ? 1.5 : undefined} opacity={ativo === null ? (!foco || foco.includes(i) ? 1 : 0.32) : ativo === i ? 1 : 0.45} />
             )))}
+          {nomesNoFim && mr > 12 && (() => {
+            let anterior = -99
+            return series.map((s) => ({ s, y: y(s.valores[n - 1]) })).sort((a, b) => a.y - b.y).map(({ s, y: alvo }) => { anterior = Math.max(alvo + 4, anterior + 16); return <text key={s.nome} x={L - mr + 10} y={anterior} fill={s.cor} style={{ fill: s.cor, fontWeight: 600 }}>{s.nome.length > 18 ? `${s.nome.slice(0, 17)}…` : s.nome}</text> })
+          })()}
           {ativo !== null && tipo === 'linha' && <line className="guia" x1={x(ativo)} x2={x(ativo)} y1={mt} y2={altura - mb} />}
         </svg>
       </div>

@@ -41,7 +41,7 @@ export function TelaAcompanhamento() {
         texto="O sistema compara orçado, realizado e horizonte sozinho e põe na frente o que tem maior efeito em reais." />
       <div className={macro ? 'grade acomp' : 'grade'}>
         <Cartao titulo="O que merece atenção" sub="Do maior efeito ao menor. Clique para abrir a tela que explica.">{achados.length ? <ListaAchados achados={achados} irPara={irPara} /> : <Vazio titulo="Tudo dentro do plano" texto="Nenhuma diferença relevante entre orçado e realizado." />}</Cartao>
-        {macro && <div className="acomp-d"><Cartao titulo="Limites em todos os anos" sub={`Cada quadrado é um ano, de ${a0} a ${a0 + Math.floor(plano.meses / 12) - 1}. Cheio: fora do limite.`}>
+        {macro && <div className="acomp-d"><Cartao titulo="Limites em todos os anos" sub={`Cada quadrado é um ano, de ${a0} a ${a0 + Math.floor(plano.meses / 12) - 1}. Cheio: fora do limite.${av.some((x) => x.serie.includes(null)) ? ' Só contorno: sem dívida no ano.' : ''}`}>
           {!estado.alertas && <Aviso>Os limites abaixo são exemplos. Troque pelos do contrato de dívida e da política da empresa.</Aviso>}
           {av.length === 0 ? <Vazio titulo="Nenhum limite cadastrado" texto="Crie o primeiro no formulário abaixo." /> : <ul className="limites">{av.map((a) => (
             <li key={a.regra.id}>
@@ -76,7 +76,7 @@ function Conversa({ pergunta, ctx, nova }: { pergunta: string; ctx: ContextoAssi
       <div className="fala-r">
         <p className="fala-t">{r.texto}</p>
         {g && <Grafico titulo={g.nome} tipo="barras" altura={190} rotulos={g.rotulos} foco={g.foco} formatar={(n) => mostrar(n, g.formato).replace('R$ ', '')} series={[{ nome: g.nome, cor: COR.dest, valores: g.valores }]} />}
-        {r.etapas && <Cascata titulo={pergunta} etapas={r.etapas} altura={230} aproximar />}
+        {r.etapas && <Cascata titulo={pergunta} etapas={r.etapas} altura={210} aproximar />}
         {r.tabela && <div className="fala-tab"><table><thead><tr>{r.tabela.cab.map((c) => <th key={c}>{c}</th>)}</tr></thead><tbody>{r.tabela.linhas.map((l, i) => <tr key={i}>{l.map((v, k) => (k === 0 ? <th key={k} scope="row">{v}</th> : <td key={k} data-r={r.tabela!.cab[k]}>{v}</td>))}</tr>)}</tbody></table></div>}
         {r.como && <p className="muted peq">{r.como}</p>}
         <div className="linha-h">{tela && <button className="btn" onClick={() => irPara(tela.id)}>Abrir {tela.rotulo}<Icone n="seta" tam={15} /></button>}{r.sugestoes.filter((s) => s !== pergunta).slice(0, r.naoEntendi ? 6 : 2).map((s) => <button key={s} className="chip-btn" onClick={() => nova(s)}>{s}</button>)}</div>
@@ -98,7 +98,8 @@ export function TelaAssistente() {
     <>
       <Cabecalho titulo="Assistente" texto={<>Respostas calculadas na hora com os números da versão <b>{versao.nome}</b>. Nada sai deste computador, e cada perfil só recebe o que pode ver.</>} />
       {perguntas.length === 0 && <section className="perg-inicio"><h2>O que você quer saber?</h2>{campo}<ul>{(macro ? sugestoesDoPlano(plano) : SUGESTOES_AREA).map((s) => <li key={s}><button onClick={() => enviar(s)}>{s}<Icone n="seta" tam={16} /></button></li>)}</ul></section>}
-      <div className="falas" ref={fim} aria-live="polite">{perguntas.map((x) => <Conversa key={x.id} pergunta={x.texto} ctx={ctx} nova={enviar} />)}</div>
+      <div className={perguntas.length ? 'conversa' : ''}><div className="falas" ref={fim} aria-live="polite">{perguntas.map((x) => <Conversa key={x.id} pergunta={x.texto} ctx={ctx} nova={enviar} />)}</div>
+      {perguntas.length > 0 && <aside className="outras"><h3>Outras perguntas</h3><ul>{(macro ? sugestoesDoPlano(plano) : SUGESTOES_AREA).filter((s) => !perguntas.some((x) => x.texto === s)).map((s) => <li key={s}><button onClick={() => enviar(s)}>{s}</button></li>)}</ul></aside>}</div>
       {perguntas.length > 0 && <div className="perg-pe">{campo}</div>}
     </>)
 }

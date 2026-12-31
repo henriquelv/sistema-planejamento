@@ -91,7 +91,7 @@ export function Reparte({ total, partes, titulo, altura = 340 }: { total: Parte;
     <div ref={caixa} className="reparte">
       <svg width={L} height={h} viewBox={`0 0 ${L} ${h}`} role="img" aria-label={`${titulo}. ${destinos.map((d) => `${d.rotulo}: R$ ${cem(d.valor)}`).join('; ')}`}>
         {origens.map((o, i) => <g key={o.rotulo}><rect x={xa - 8} y={inicioO[i]} width={8} height={Math.max(1, o.valor * k - 1)} fill="var(--texto)" />
-          {estreito && i === 0 && <text x={0} y={Math.max(12, inicioO[0] - 6)} fill="var(--texto)" fontSize="13" fontWeight="600">{o.rotulo}</text>}{!estreito && <text x={0} y={inicioO[i] + (o.valor * k) / 2 - 2} fill="var(--texto)" fontSize="14" fontWeight="600">{o.rotulo}<tspan x={0} dy="18" fontSize="13" fontWeight="400" fill="var(--texto2)">{reais(o.valor)}</tspan></text>}</g>)}
+          {estreito && i === 0 && <text x={0} y={Math.max(12, inicioO[0] - 14)} fill="var(--texto)" fontSize="13" fontWeight="600">{o.rotulo}</text>}{!estreito && <text x={0} y={inicioO[i] + (o.valor * k) / 2 - 2} fill="var(--texto)" fontSize="14" fontWeight="600">{o.rotulo}<tspan x={0} dy="18" fontSize="13" fontWeight="400" fill="var(--texto2)">{reais(o.valor)}</tspan></text>}</g>)}
         {destinos.map((d, i) => {
           const esp = d.valor * k, y0 = topo + usado, y1 = yDest + (alturas[i] - esp) / 2, meio = (xa + xb) / 2, ultimo = !!d.destaque, cor = ultimo ? 'var(--dest)' : TONS[(i % (TONS.length - 1)) + 1]
           const ymeio = yDest + alturas[i] / 2

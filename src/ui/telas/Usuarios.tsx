@@ -33,13 +33,13 @@ export function TelaUsuarios() {
     <>
       <Cabecalho titulo="Usuários e perfis" texto={admin ? 'Crie pessoas, escolha o perfil e os centros de custo. Toda mudança fica na auditoria.' : 'Quem participa do planejamento e o que cada perfil faz. Só o Administrador muda acessos.'}
         acoes={admin && <button className="btn prim" onClick={() => setEd({ id: `u${Date.now()}`, nome: '', perfil: 'areas', ccs: [] })}><Icone n="mais" tam={15} />Novo usuário</button>} />
-      <section className="card" aria-label="Caminho da aprovação"><header><div><h3>Por onde o orçamento passa</h3><p>Cada etapa entrega para a seguinte. Quem elabora não aprova.</p></div></header>
+      <section className="card" aria-label="Caminho da aprovação"><header><div><h3>Por onde o orçamento passa</h3><p>Cada etapa entrega para a seguinte. Quem elabora não aprova. O Administrador cuida só dos acessos e fica fora do caminho.</p></div></header>
         <ol className="caminho">{CAMINHO.map((p) => { const gente = usuarios.filter((u) => u.perfil === p && !u.inativo); return <li key={p}><span className="cam-g">{gente.slice(0, 3).map((u) => <Avatar key={u.id} nome={u.nome} tam={40} />)}</span><b>{NOME_PERFIL[p]}</b><span>{PAPEL[p]}</span></li> })}</ol></section>
       <section className="card" aria-label="Pessoas"><header><div><h3>Pessoas</h3><p>{usuarios.filter((u) => !u.inativo).length} com acesso.</p></div></header>
         <div className="rolagem livre"><table className="tab empilha pessoas">
           <thead><tr><th>Pessoa</th><th>Perfil</th><th>Centros de custo</th><th>Telas</th>{agiu && <th>Última ação</th>}{admin && <th><span className="sr">Editar</span></th>}</tr></thead>
           <tbody>{[...usuarios].sort((x, y) => PERFIS.indexOf(x.perfil) - PERFIS.indexOf(y.perfil)).map((u) => { const ult = ultima(u.id); return (
-            <tr key={u.id} className={u.inativo ? 'inativo' : ''}><td><span className="pes"><Avatar nome={u.nome} tam={34} /><b>{u.nome}</b></span></td><td data-r="Perfil">{NOME_PERFIL[u.perfil]}</td><td data-r="Centros de custo">{ccsDe(u)}</td><td data-r="Telas">{u.inativo ? 'Acesso encerrado' : `${NAV.filter((n) => n.acesso(u.perfil)).length} de ${NAV.length}`}</td>{agiu && <td data-r="Última ação">{ult ? dataHora(ult) : 'Nenhuma'}</td>}
+            <tr key={u.id} className={u.inativo ? 'inativo' : ''}><td><span className="pes"><Avatar nome={u.nome} tam={34} /><b>{u.nome}</b></span></td><td data-r="Perfil">{NOME_PERFIL[u.perfil]}</td><td data-r="Centros de custo">{ccsDe(u)}</td><td data-r="Telas">{u.inativo ? 'Acesso encerrado' : `${NAV.filter((n) => n.acesso(u.perfil)).length} de ${NAV.length}`}</td>{agiu && <td data-r="Última ação">{ult ? dataHora(ult) : <span className="muted">sem registro</span>}</td>}
               {admin && <td><button className="btn peq" onClick={() => setEd(u)} aria-label={`Editar ${u.nome}`}>Editar</button></td>}</tr>) })}</tbody>
         </table></div></section>
       <Gaveta aberta={!!ed} aoFechar={() => setEd(null)} titulo={novo ? 'Novo usuário' : 'Editar usuário'}>

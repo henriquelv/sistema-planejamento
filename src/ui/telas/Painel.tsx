@@ -71,6 +71,7 @@ export function Painel() {
   const { receita, tributos, liquida: recLiq, custos, ebitda, liquido, caixa, invest } = useMemo(() => resumoAnual(plano), [plano])
   const margem = ebitda.map((v, i) => (recLiq[i] ? v / recLiq[i] : 0))
   const marcos = useMemo(() => marcosDaConcessao(plano), [plano])
+  const proximo = marcos.find((m) => Math.floor(m.t) > a0 + ano)
   const nos = useMemo(() => nosDoPlano(plano, ano), [plano, ano])
 
   const checkOk = r.check.every((c) => Math.abs(c) < TOLERANCIA_CHECK)
@@ -101,11 +102,11 @@ export function Painel() {
   const blocos: Record<string, ReactNode> = {
     processo: (
       <section className="bloco processo" aria-label="Etapas da aprovação">
-        <ol>{etapas.map((e, i) => <li key={e} className={i < etapa ? 'feita' : i === etapa ? 'atual' : ''} aria-current={i === etapa ? 'step' : undefined}><span>{i < etapa ? <Icone n="ok" tam={13} /> : i + 1}</span><em>{e}</em></li>)}</ol>
+        <ol>{etapas.map((e, i) => <li key={e} className={i < etapa ? 'feita' : i === etapa ? 'atual' : ''} aria-current={i === etapa ? 'step' : undefined}><span>{i < etapa ? <Icone n="ok" tam={13} /> : i + 1}</span><em title={e}>{e.replace(/^Em (aprovação d[ao] )?/, '').replace(/^./, (c) => c.toUpperCase())}</em></li>)}</ol>
         <button className={`btn ${tarefas.length ? 'prim' : ''}`} onClick={() => irPara('versoes')}>{tarefas.length ? `Resolver ${tarefas.length} ${tarefas.length === 1 ? 'pendência' : 'pendências'}` : 'Abrir aprovações'}</button>
       </section>),
     arvore: (
-      <section className="bloco"><header><h2>Da premissa ao caixa, {a0 + ano}</h2><span className="muted">{ano > 0 && `Variação contra ${a0 + ano - 1}. `}Barras: {a0 + i6} a {a0 + Math.min(anos - 1, i6 + 5)}. Clique para abrir a tela.</span></header>
+      <section className="bloco"><header><h2>Da premissa ao caixa, {a0 + ano}</h2><span className="muted">{ano > 0 && `Variação contra ${a0 + ano - 1}. `}<span className="dica-barras">Barras: {a0 + i6} a {a0 + Math.min(anos - 1, i6 + 5)}. </span>Clique para abrir a tela.</span></header>
         <Arvore nos={nos} irPara={irPara} rotulosSerie={rotAnos.slice(i6, i6 + 6)} /></section>),
     resumo: (
       <section className="bloco"><header><h2>Resumo plurianual</h2><span className="muted">R$ mil</span></header>
@@ -120,7 +121,7 @@ export function Painel() {
       <section className="bloco"><header><h2>Situação do plano</h2></header>
         <dl className="pares situ">
           <div><dt><Icone n={checkOk ? 'ok' : 'alerta'} tam={16} />Balanço {checkOk ? 'fecha' : 'não fecha'}</dt><dd>{checkOk ? `Ativo e passivo iguais nos ${plano.meses} meses.` : 'Há meses com diferença.'}</dd></div>
-          {macro && <div className={i0 < 0 ? '' : 'atencao'}><dt><Icone n={i0 < 0 ? 'ok' : 'alerta'} tam={16} />Caixa mínimo</dt><dd>{i0 < 0 ? `Sempre acima de R$ ${fmt(p.caixaMinimo)} mil` : `Captação de ${reais(captAno[Math.floor(i0 / 12)])} em ${a0 + Math.floor(i0 / 12)}`}</dd></div>}
+          {macro && <div className={i0 < 0 ? '' : 'atencao'}><dt><Icone n={i0 < 0 ? 'ok' : 'alerta'} tam={16} />Caixa mínimo</dt><dd>{i0 < 0 ? `Sempre acima de R$ ${fmt(p.caixaMinimo)} mil` : `Captação de ${reais(captAno.reduce((t, v) => t + v, 0))} em ${captAno.filter((v) => v > 0.5).length} ${captAno.filter((v) => v > 0.5).length === 1 ? 'ano' : 'anos'}, ${reais(captAno[Math.floor(i0 / 12)])} já em ${a0 + Math.floor(i0 / 12)}`}</dd></div>}
           <div className={dias < 0 ? 'atencao' : ''}><dt><Icone n={dias < 0 ? 'alerta' : 'ok'} tam={16} />Calendário</dt><dd>{dias >= 0 ? `${dias} ${dias === 1 ? 'dia' : 'dias'}, até ${estado.calendario.fim.split('-').reverse().join('/')}` : 'Encerrado'}</dd></div>
           <div><dt><Icone n="usuario" tam={16} />Suas pendências</dt><dd>{tarefas.length || 'Nenhuma'}</dd></div>
           <div><dt><Icone n="versoes" tam={16} />Última alteração</dt><dd>{ultima ? `${usuarios.find((u) => u.id === ultima.usuario)?.nome ?? ultima.usuario}, ${dataHora(ultima.em)}` : 'Nenhuma'}</dd></div>
@@ -155,7 +156,7 @@ export function Painel() {
           { r: 'Resultado líquido', v: reais(liquido[ano]), d: contra(liquido) }, { r: 'Caixa em dezembro', v: reais(caixa[ano]), d: contra(caixa) },
         ] : [{ r: 'Custos dos seus centros de custo', v: reais(custosCC[ano]), d: contra(custosCC) }]).map((f) => <div key={f.r}><dt>{f.r}<Termo texto={f.r} soBotao /></dt><dd>{f.v}</dd><dd className="fato-d">{f.d}</dd></div>)}</dl>
         {macro && <><Estrada anoInicial={a0} receita={receita} ebitda={ebitda} marcos={marcos} ano={ano} aoMudar={setAno} />
-          <div className="heroi-leg"><span><i className="rec" />Receita bruta</span><span><i className="ebi" />EBITDA</span><span className="dica-e">Arraste o marcador na estrada para mudar o ano</span></div></>}
+          <div className="heroi-leg"><span><i className="rec" />Receita bruta</span><span><i className="ebi" />EBITDA</span>{proximo && <span className="dica-m">Próximo marco: <b>{Math.floor(proximo.t)}</b>, {proximo.rot}</span>}<span className="dica-e">Arraste o marcador na estrada para mudar o ano</span></div></>}
       </header>
       {erroPlano && <Aviso tom="neg"><b>As premissas atuais não fecham um cálculo:</b> {erroPlano}. Mostrando o último resultado válido.</Aviso>}
       <div className="painel-grade">

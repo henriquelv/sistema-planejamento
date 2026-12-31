@@ -124,3 +124,29 @@ test('acesso encerrado: a pessoa vê o aviso e não assume a identidade de outra
   await page.getByLabel('Entrar como').selectOption({ label: 'Carla Duarte' })
   await expect(page.locator('main h1')).toHaveText('DRE')
 })
+
+test('Opex: em 1440 px os 12 meses cabem inteiros, sem cortar dezembro', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 }); await abrir(page, 'opex')
+  const sobra = await page.locator('.grade-rolagem').first().evaluate((e) => e.scrollWidth - e.clientWidth)
+  expect(sobra).toBeLessThanOrEqual(0)
+})
+
+test('apresentação: se o navegador recusa a tela cheia, o quadro ocupa a janela e Esc volta', async ({ page }) => {
+  await page.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.reject(new TypeError('not granted')) })
+  await abrir(page, 'apresentacao')
+  await page.getByRole('button', { name: 'Tela cheia', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Sair da tela cheia' })).toBeVisible()
+  const caixa = await page.locator('.palco').boundingBox()
+  expect(caixa).toMatchObject({ x: 0, y: 0 })
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Sair da tela cheia' })).toHaveCount(0)
+})
+
+test('celular: o botão Voltar fecha o menu aberto', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); await abrir(page, 'painel')
+  await page.evaluate(() => { location.hash = '#/dre' }); await expect(page.locator('main h1')).toHaveText('DRE')
+  await page.getByRole('button', { name: 'Abrir menu' }).click()
+  await expect(page.getByRole('dialog', { name: 'Menu' })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('dialog', { name: 'Menu' })).toHaveCount(0)
+})

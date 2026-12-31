@@ -36,13 +36,14 @@ function Cenarios() {
   const mudar = (id: string, x: Partial<Guardado>) => gravar(lista.map((g) => (g.id === id ? { ...g, ...x } : g)))
   const meses = Math.min(p.meses, 120), anos = Math.floor(meses / 12), i = Math.min(ano, anos - 1), a0 = p.anoInicial
   const colunas = useMemo(() => [{ id: 'base', nome: 'Plano', c: NEUTRO }, ...lista].map((g) => { try { const pl = calcularPlano({ ...aplicarCenario(p, g.c), meses }); return { ...g, r: resumoAnual(pl), capt: pl.resultado.captacaoAutomatica.reduce((a, b) => a + b, 0) } } catch { return { ...g, r: null, capt: 0 } } }), [lista, p, meses])
+  const iguais = colunas.slice(1).filter((g) => g.r && colunas[0].r && g.r[m].every((v, k) => Math.abs(v - colunas[0].r![m][k]) < 0.5)).map((g) => g.nome || 'Sem nome')
   type Coluna = (typeof colunas)[number]
   const criar = (nome = `Cenário ${[...'ABC'].find((l) => !lista.some((g) => g.nome === `Cenário ${l}`))}`, c: Partial<Cenario> = {}) => { const id = `c${Date.now()}`; gravar([...lista, { id, nome, c: { ...NEUTRO, ...c } }]); setSel(id) }, base = colunas[0]
   return (
     <>
       <Cabecalho titulo="Cenários" texto="Monte até três cenários e veja todos lado a lado com o plano. São seus: ficam neste navegador e não alteram nenhuma versão."
         acoes={<><label className="campo-inline">Ano <select className="sel" value={i} onChange={(e) => setAno(Number(e.target.value))}>{Array.from({ length: anos }, (_, k) => <option key={k} value={k}>{a0 + k}</option>)}</select></label><button className="btn prim" onClick={() => criar()} disabled={lista.length >= MAX}><Icone n="mais" tam={15} />Novo cenário</button></>} />
-      {lista.length === 0 ? <Cartao><div className="partidas"><h2>Comece por uma pergunta</h2><ul>{PARTIDAS.map((x) => <li key={x.nome}><button onClick={() => criar(x.nome, x.c)}><b>{x.nome}</b><span>{x.texto}</span></button></li>)}</ul></div></Cartao> : <>
+      {lista.length === 0 ? <Cartao><div className="partidas"><h2>Comece por uma pergunta</h2><ul>{PARTIDAS.map((x) => <li key={x.nome}><button onClick={() => criar(x.nome, x.c)}><b>{x.nome}</b><span>{x.texto}</span><em>Criar este cenário<Icone n="seta" tam={15} /></em></button></li>)}</ul></div></Cartao> : <>
         <Cartao titulo="O que muda em cada cenário" sub="Mude um valor e o plano inteiro recalcula. Zero mantém a premissa do plano.">
           {lista.length > 1 && <div className="abas cen-abas" role="group" aria-label="Cenário em edição">{lista.map((g) => <button key={g.id} aria-pressed={g.id === aberto} onClick={() => setSel(g.id)}>{g.nome || 'Sem nome'}</button>)}</div>}
           <div className="cen">{lista.map((g, k) => (
@@ -59,8 +60,8 @@ function Cenarios() {
           </table></div>
           {colunas.some((g) => !g.r) && <Aviso tom="neg">Um dos cenários não fecha um cálculo. Reduza as mudanças.</Aviso>}
         </Cartao>
-        <Cartao titulo={`${METR.find((x) => x[0] === m)![1]} ano a ano`} sub="Plano e cenários no mesmo gráfico." acoes={<div className="abas" role="group" aria-label="Indicador">{METR.map(([id, rot]) => <button key={id} aria-pressed={m === id} onClick={() => setM(id)}>{rot}</button>)}</div>}>
-          <Grafico titulo="Comparação dos cenários" altura={280} rotulos={Array.from({ length: anos }, (_, k) => String(a0 + k))} formatar={curto} series={colunas.flatMap((g, k) => (g.r ? [{ nome: g.nome || `Cenário ${k}`, cor: CORES[k], valores: g.r[m], tracejado: k === 0 }] : [])).reverse()} />
+        <Cartao titulo={`${METR.find((x) => x[0] === m)![1]} ano a ano`} sub={iguais.length ? `${iguais.join(' e ')} ${iguais.length === 1 ? 'está igual' : 'estão iguais'} ao plano: ${iguais.length === 1 ? 'a linha fica' : 'as linhas ficam'} por baixo da tracejada.` : 'Plano e cenários no mesmo gráfico.'} acoes={<div className="abas" role="group" aria-label="Indicador">{METR.map(([id, rot]) => <button key={id} aria-pressed={m === id} onClick={() => setM(id)}>{rot}</button>)}</div>}>
+          <Grafico titulo="Comparação dos cenários" altura={280} rotulos={Array.from({ length: anos }, (_, k) => String(a0 + k))} formatar={curto} series={colunas.flatMap((g, k) => (g.r ? [{ nome: g.nome || `Cenário ${k}`, cor: CORES[k], valores: g.r[m], tracejado: k === 0 }] : []))} nomesNoFim />
         </Cartao></>}
     </>)
 }

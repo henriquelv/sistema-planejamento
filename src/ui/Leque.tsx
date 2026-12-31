@@ -27,6 +27,7 @@ export function Leque({ faixas, anoInicial, titulo }: { faixas: FaixaAno[]; anoI
         </svg>
       </div>
       {ativo !== null && <div className="dica num" style={{ left: Math.min(Math.max(x(ativo), 90), L - 90), top: 22 }}><b>{anoInicial + ativo}</b><div>Plano: {curto(faixas[ativo].base)}</div><div>Metade das vezes: {curto(faixas[ativo].p[1])} a {curto(faixas[ativo].p[3])}</div><div>9 em 10 vezes: {curto(faixas[ativo].p[0])} a {curto(faixas[ativo].p[4])}</div></div>}
-      <div className="legenda">{ini > 0 && <span>O eixo começa em R$ {curto(ini)}.</span>}<span><i className="lq-plano" />Plano</span><span><i className="lq-meio" />Resultado do meio</span><span><i className="lq-50" />Metade das vezes</span><span><i className="lq-90" />9 em cada 10 vezes</span></div>
+      {ini > 0 && <p className="muted peq">O eixo começa em R$ {curto(ini)}, não em zero.</p>}
+      <div className="legenda"><span><i className="lq-plano" />Plano</span><span><i className="lq-meio" />Resultado do meio</span><span><i className="lq-50" />Metade das vezes</span><span><i className="lq-90" />9 em cada 10 vezes</span></div>
     </figure>)
 }

@@ -1,3 +1,4 @@
+import { reais } from '../alertas'
 import { useDeferredValue, useMemo, useState } from 'react'
 import { Aviso, Cabecalho, Cartao, Icone } from '../comp'
 import { COR, Grafico } from '../charts'
@@ -36,7 +37,8 @@ export function TelaOrcadoReal() {
   const { plano, real, mesCorte, ccs, usuario, versao, estado, agir } = useApp()
   const [limite, setLimite] = useState(0.05)
   const [mes, setMes] = useState(mesCorte - 1)
-  const [soPendentes, setSoPendentes] = useState(() => matchMedia('(max-width: 600px)').matches) // no celular, primeiro o que pede ação
+  const [soPendentes, setSoPendentes] = useState(true) // primeiro o que pede ação
+  const [comMes, setComMes] = useState(false)
   const a0 = plano.premissas.anoInicial
   const macro = pode(usuario.perfil, 'consultarDemonstrativos')
   const linhas = ['DRE100', 'DRE130', 'DRE200', 'DRE910', 'DRE300', 'DRE400', 'DRE700', 'DRE900', 'saldoFinal', 'ativoTotal'].map(acha)
@@ -54,13 +56,13 @@ export function TelaOrcadoReal() {
   const realPorConta = new Map(real.detalheCustos.map((d) => [d.conta, d]))
   return (
     <>
-      <Cabecalho titulo="Orçado x real" destaque={Math.abs(dEb.absoluta) < 0.5 ? `Até ${mesCurto(mes, a0)}, o EBITDA acumulado está igual ao orçado.` : `Até ${mesCurto(mes, a0)}, o EBITDA acumulado ficou R$ ${fmtCompacto(Math.abs(dEb.absoluta)).v} ${fmtCompacto(Math.abs(dEb.absoluta)).u} ${dEb.absoluta < 0 ? 'abaixo' : 'acima'} do orçado (${fmtPct(dEb.percentual)}).`} texto={`Comparação do mês e do acumulado até o mês de corte (${nomeMes(mesCorte - 1)} de ${a0}). O realizado vem do sistema de origem.`}
+      <Cabecalho titulo="Orçado x real" destaque={Math.abs(dEb.absoluta) < 0.5 ? `Até ${mesCurto(mes, a0)}, o EBITDA acumulado está igual ao orçado.` : `Até ${mesCurto(mes, a0)}, o EBITDA acumulado ficou R$ ${fmtCompacto(Math.abs(dEb.absoluta)).v} ${fmtCompacto(Math.abs(dEb.absoluta)).u} ${dEb.absoluta < 0 ? 'abaixo' : 'acima'} do orçado (${fmtPct(dEb.percentual)}).`} texto={`Comparação do mês e do acumulado até o mês de corte (${nomeMes(mesCorte - 1)} de ${a0}). Realizado simulado nesta demonstração.`}
         acoes={<><CampoNum rotulo="Destacar variação acima de" valor={limite} escala={100} sufixo="%" dec={0} min={0} max={5} onChange={setLimite} /><label className="campo"><span className="rotulo" style={{ minHeight: 0 }}>Mês</span><select value={mes} onChange={(e) => setMes(Number(e.target.value))}>{Array.from({ length: mesCorte }, (_, i) => <option key={i} value={i}>{mesCurto(i, a0)}</option>)}</select></label></>} />
       {macro ? (
         <>
         <Cartao titulo={`Por que o EBITDA mudou, até ${mesCurto(mes, a0)}`} sub="Do orçado ao real no acumulado do ano. Cada degrau é o efeito de uma linha."><Cascata titulo={`EBITDA acumulado até ${mesCurto(mes, a0)}, do orçado ao real`} etapas={ponteEbitda(plano, real, 0, mes + 1, 'EBITDA orçado', 'EBITDA real')} altura={230} aproximar /></Cartao>
-        <Cartao titulo="DRE, Fluxo e Balanço" sub="Variação = real menos orçado. O percentual usa o valor absoluto do orçado; sem orçado, fica vazio. R$ mil.">
-          <div className="rolagem livre"><table className="tab empilha mes-acum">
+        <Cartao titulo="DRE, Fluxo e Balanço" sub="Variação = real menos orçado. O percentual usa o valor absoluto do orçado; sem orçado, fica vazio. R$ mil." acoes={<button className="btn peq so-celular" aria-pressed={comMes} onClick={() => setComMes(!comMes)}>{comMes ? 'Só o acumulado' : 'Mostrar o mês'}</button>}>
+          <div className="rolagem livre"><table className={`tab empilha mes-acum ${comMes ? '' : 'so-acum'}`}>
             <thead><tr><th>Linha</th><th data-tipo="orcado">Orçado do mês</th><th data-tipo="real">Real do mês</th><th>Variação</th><th data-tipo="orcado">Orçado acumulado</th><th data-tipo="real">Real acumulado</th><th>Variação acumulada</th></tr></thead>
             <tbody>{linhas.map((l) => {
               const o = calc(l, plano), r = calc(l, real)
@@ -267,7 +269,7 @@ export function TelaSimulador() {
             onClick={() => { if (agir((e, agora) => versaoDeSimulacao(e, versao.id, `v${Date.now() % 100000}`, `Simulação de ${versao.nome}`, usuario, { agora, premissas: { ...sim.premissas, meses: p.meses } }), 'Versão criada a partir da simulação, em preparação.')) irPara('versoes') }}>
             Transformar em versão</button></>} />
       <div className="grade g57 sim-grade">
-        <Cartao titulo="Cenário" sub={mudou ? 'Cenário alterado: o efeito aparece ao lado e a versão de origem não muda. O traço sob cada controle marca o valor de origem.' : 'Mexa em um controle para criar um cenário. O traço sob cada controle marca o valor da versão de origem.'} acoes={<label className="campo-inline">Ano <select className="sel" value={ano} onChange={(e) => setAno(Number(e.target.value))} aria-label="Ano em análise">{Array.from({ length: anosN }, (_, i) => <option key={i} value={i}>{a0 + i}</option>)}</select></label>}>
+        <Cartao titulo="Cenário" sub={mudou ? 'Cenário alterado: o efeito aparece logo abaixo e a versão de origem não muda. O traço sob cada controle marca o valor de origem.' : 'Mexa em um controle para criar um cenário. O traço sob cada controle marca o valor da versão de origem.'} acoes={<label className="campo-inline">Ano <select className="sel" value={ano} onChange={(e) => setAno(Number(e.target.value))} aria-label="Ano em análise">{Array.from({ length: anosN }, (_, i) => <option key={i} value={i}>{a0 + i}</option>)}</select></label>}>
           <div className="forma controles-sim">
             {slider('Tráfego', s.trafego, (n) => setS({ ...s, trafego: n }), -0.3, 0.3, 0.01, `${s.trafego > 0 ? '+' : s.trafego < 0 ? '−' : ''}${fmtPct(Math.abs(s.trafego), 0)}`, 0)}
             {slider('Reajuste anual da tarifa', s.tarifa, (n) => setS({ ...s, tarifa: n }), 0, 0.12, 0.0025, fmtPct(s.tarifa, 2), p.indiceTarifa)}
@@ -277,6 +279,7 @@ export function TelaSimulador() {
             {slider('Payout de dividendos', s.payout, (n) => setS({ ...s, payout: n }), 0, 1, 0.05, fmtPct(s.payout, 0), (p.payoutDividendos ?? 0))}
           </div>
         </Cartao>
+        {sim.plano && <div className="sim-faixa" aria-hidden="true">{[metr[1], metr[3]].map((m) => { const o = cm(plano, m.cod, m.t)[ano], n = cm(sim.plano!, m.cod, m.t)[ano]; return <div key={m.cod}><span>{m.rot} {a0 + ano}</span><b>{reais(n)}</b>{delta(n, o)}</div> })}</div>}
         <div className="col-sim">
           {sim.erro && <Aviso tom="neg">Este cenário não fecha um cálculo: {sim.erro}</Aviso>}
           {sim.plano && (
