@@ -41,3 +41,6 @@ Cada item traz o que foi adotado até a resposta chegar. Tudo é reversível. Re
 19. **Cenários guardados.** Hoje são de cada pessoa, neste navegador.
    - A. Manter pessoais. Adotado.
    - B. Permitir compartilhar com a equipe. **Recomendado quando houver servidor.**
+20. **Dois limites para justificar.** No planejamento do Opex, a conta que passa de 20% da média do realizado pede justificativa. No Orçado x real, o limite é 5% sobre o orçado, no acumulado.
+   - A. Manter os dois, cada um na sua tela. Adotado.
+   - B. Um limite só. Recomendação: manter os dois, porque planejar e executar toleram desvios diferentes; confirmar os percentuais.

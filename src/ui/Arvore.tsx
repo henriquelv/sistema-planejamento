@@ -1,6 +1,6 @@
 import type { Tela } from './store'
 
-export interface No { id: string; rotulo: string; valor: string; unidade: string; variacao: number | null; serie: number[]; tela?: Tela; col: number; lin: number; para?: string; saida?: boolean; resultado?: boolean }
+export interface No { id: string; rotulo: string; valor: string; unidade: string; variacao: number | null; serie: number[]; /** Posição do ano em análise na série. */ foco?: number; tela?: Tela; col: number; lin: number; para?: string; saida?: boolean; resultado?: boolean }
 
 /** Árvore de direcionadores: de onde vem cada número até o resultado. O nó com tela abre a tela que o explica. */
 export function Arvore({ nos, irPara, rotulosSerie, cols = 5, lins = 6 }: { nos: No[]; irPara: (t: Tela) => void; rotulosSerie: string[]; cols?: number; lins?: number }) {
@@ -17,9 +17,9 @@ export function Arvore({ nos, irPara, rotulosSerie, cols = 5, lins = 6 }: { nos:
       {nos.map((n) => {
         const max = Math.max(...n.serie.map(Math.abs), 1e-9)
         const miolo = <>
-          <span className="no-rot" title={n.rotulo}>{n.rotulo}</span>
-          <span className="no-val"><b>{n.valor}</b> {n.unidade}{n.variacao !== null && Math.abs(n.variacao) >= 0.0005 && <span className="no-var">{n.variacao >= 0 ? '+' : '−'}{Math.abs(n.variacao * 100).toFixed(1).replace('.', ',')}%</span>}</span>
-          <span className="no-serie" aria-hidden="true">{n.serie.map((v, i) => <i key={i} title={rotulosSerie[i]} className={i === 0 ? 'foco' : ''} style={{ height: `${Math.max(6, (Math.abs(v) / max) * 100)}%` }} />)}</span>
+          <span className="no-rot" title={n.rotulo}><span>{n.rotulo}</span>{n.variacao !== null && Math.abs(n.variacao) >= 0.0005 && <span className="no-var">{n.variacao >= 0 ? '+' : '−'}{Math.abs(n.variacao * 100).toFixed(1).replace('.', ',')}%</span>}</span>
+          <span className="no-val">{n.unidade.startsWith('R$') && 'R$ '}<b>{n.valor}</b> {n.unidade.replace(/^R\$ ?/, '')}</span>
+          <span className="no-serie" aria-hidden="true">{n.serie.map((v, i) => <i key={i} title={rotulosSerie[i]} className={i === (n.foco ?? 0) ? 'foco' : ''} style={{ height: `${Math.max(6, (Math.abs(v) / max) * 100)}%` }} />)}</span>
         </>
         const props = { className: `no ${n.saida ? 'no-saida' : ''} ${n.resultado ? 'no-resultado' : ''}`, style: { left: `${x(n.col)}%`, width: `${larg}%`, top: `${y(n.lin)}%` } }
         return n.tela ? <button key={n.id} type="button" {...props} onClick={() => irPara(n.tela!)}>{miolo}</button> : <div key={n.id} {...props}>{miolo}</div>

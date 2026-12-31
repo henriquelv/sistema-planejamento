@@ -8,7 +8,7 @@ const curto = (n: number) => { const c = fmtCompacto(n); return `${c.v} ${c.u}` 
 /** Leque de resultados: a faixa clara cobre 90% das rodadas, a escura 50%, e a linha cheia é o plano. */
 export function Leque({ faixas, anoInicial, titulo }: { faixas: FaixaAno[]; anoInicial: number; titulo: string }) {
   const { caixa, L } = useLargura(), [ativo, setAtivo] = useState<number | null>(null), altura = L > 640 ? 520 : 300
-  const n = faixas.length, todos = faixas.flatMap((f) => [...f.p, f.base]), min = Math.min(0, ...todos), max = Math.max(...todos, 1)
+  const n = faixas.length, todos = faixas.flatMap((f) => [...f.p, f.base]), menor = Math.min(...todos), min = menor > 0 && menor > Math.max(...todos) * 0.3 ? menor : Math.min(0, menor), max = Math.max(...todos, 1)
   const passo = [1, 2, 2.5, 5, 10].map((k) => k * 10 ** Math.floor(Math.log10((max - min) / 4))).find((k) => (max - min) / k <= 5)!, ini = Math.floor(min / passo) * passo, fim = Math.ceil(max / passo) * passo
   const ticks = Array.from({ length: Math.round((fim - ini) / passo) + 1 }, (_, i) => ini + i * passo)
   const ml = 64, mr = 16, mt = 12, mb = 28, x = (i: number) => ml + (n > 1 ? (i * (L - ml - mr)) / (n - 1) : 0), y = (v: number) => mt + ((fim - v) / (fim - ini)) * (altura - mt - mb)
@@ -27,6 +27,6 @@ export function Leque({ faixas, anoInicial, titulo }: { faixas: FaixaAno[]; anoI
         </svg>
       </div>
       {ativo !== null && <div className="dica num" style={{ left: Math.min(Math.max(x(ativo), 90), L - 90), top: 22 }}><b>{anoInicial + ativo}</b><div>Plano: {curto(faixas[ativo].base)}</div><div>Metade das vezes: {curto(faixas[ativo].p[1])} a {curto(faixas[ativo].p[3])}</div><div>9 em 10 vezes: {curto(faixas[ativo].p[0])} a {curto(faixas[ativo].p[4])}</div></div>}
-      <div className="legenda"><span><i className="lq-plano" />Plano</span><span><i className="lq-meio" />Resultado do meio</span><span><i className="lq-50" />Metade das vezes</span><span><i className="lq-90" />9 em cada 10 vezes</span></div>
+      <div className="legenda">{ini > 0 && <span>O eixo começa em R$ {curto(ini)}.</span>}<span><i className="lq-plano" />Plano</span><span><i className="lq-meio" />Resultado do meio</span><span><i className="lq-50" />Metade das vezes</span><span><i className="lq-90" />9 em cada 10 vezes</span></div>
     </figure>)
 }

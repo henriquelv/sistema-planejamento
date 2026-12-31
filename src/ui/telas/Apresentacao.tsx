@@ -1,4 +1,5 @@
 // Apresentação para reunião: os números da versão aberta em quadros, prontos para projetar ou imprimir.
+import { reais } from '../alertas'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { sensibilidade } from '../../dominio/cenario'
 import { Arvore } from '../Arvore'
@@ -10,11 +11,10 @@ import { Estrada } from '../Estrada'
 import { fmtCompacto, fmtPct } from '../format'
 import { Marca } from '../Marca'
 import { marcasAnuais, marcosDaConcessao } from '../marcos'
-import { dinheiro, nosDoPlano, reparteDaReceita, resumoAnual } from '../pontes'
+import { janela, nosDoPlano, reparteDaReceita, resumoAnual } from '../pontes'
 import { useApp } from '../store'
 import { passoTexto } from './Explorar'
 
-const reais = (n: number) => { const d = dinheiro(n); return `R$ ${d.v} ${d.u.replace('R$ ', '')}` }
 
 export function TelaApresentacao() {
   const { plano, versao, irPara } = useApp()
@@ -33,15 +33,15 @@ export function TelaApresentacao() {
 
   const quadros: { titulo: string; corpo: ReactNode; capa?: boolean }[] = [
     { titulo: versao.nome, capa: true, corpo: <><Marca altura={54} /><h2>{versao.nome}</h2><p>{p.nome}</p><p>{A}, {versao.situacao.toLowerCase()}{versao.oficial ? ', versão oficial' : ''}</p><Estrada anoInicial={a0} receita={receita} ebitda={ebitda} marcos={marcosDaConcessao(plano)} ano={ano} /></> },
-    { titulo: `${A}: receita de ${reais(receita[ano])} e margem EBITDA de ${fmtPct(margem(ebitda[ano], liquida[ano]))}`, corpo: <dl className="ap-numeros">{([['Receita bruta', receita], ['EBITDA', ebitda], ['Resultado líquido', liquido], ['Investimentos', invest], ['Caixa em dezembro', caixa]] as [string, number[]][]).map(([r, s]) => <div key={r}><dt>{r}</dt><dd>{reais(s[ano])}</dd><small>{cresc(s)}</small></div>)}</dl> },
-    { titulo: `Do tráfego ao caixa: o que forma o resultado de ${A}`, corpo: <Arvore nos={nosDoPlano(plano, ano)} irPara={irPara} rotulosSerie={Array.from({ length: 6 }, (_, k) => String(A + k))} /> },
+    { titulo: `${A}: receita de ${reais(receita[ano])} e margem EBITDA de ${fmtPct(margem(ebitda[ano], liquida[ano]))}`, corpo: <dl className="ap-numeros">{([['EBITDA', ebitda], ['Receita bruta', receita], ['Resultado líquido', liquido], ['Investimentos', invest], ['Caixa em dezembro', caixa]] as [string, number[]][]).map(([r, s]) => <div key={r}><dt>{r}</dt><dd>{reais(s[ano])}</dd><small>{cresc(s)}</small></div>)}</dl> },
+    { titulo: `Do tráfego ao caixa: o que forma o resultado de ${A}`, corpo: <Arvore nos={nosDoPlano(plano, ano)} irPara={irPara} rotulosSerie={rotAnos.slice(janela(ano, 6, anos), janela(ano, 6, anos) + 6)} /> },
     { titulo: `De cada R$ 100 arrecadados em ${A}, sobram R$ ${((liquido[ano] / receita[ano]) * 100).toFixed(1).replace('.', ',')}`, corpo: <Reparte titulo={`De cada R$ 100 arrecadados em ${A}`} altura={400} {...reparteDaReceita(plano, ano)} /> },
     { titulo: `O EBITDA de ${A} é ${reais(ebitda[ano])}; o resultado líquido, ${reais(liquido[ano])}`, corpo: <Cascata titulo={`Da receita ao resultado, ${A}`} altura={400} etapas={[{ rotulo: 'Receita', valor: receita[ano], total: true }, { rotulo: 'Tributos', valor: -tributos[ano] }, { rotulo: 'Custos', valor: -custos[ano] }, { rotulo: 'EBITDA', valor: ebitda[ano], total: true }, { rotulo: 'Depreciação', valor: -depr }, { rotulo: 'Resultado financeiro', valor: fin - op }, { rotulo: 'IR e CSLL', valor: liquido[ano] - fin }, { rotulo: 'Resultado líquido', valor: liquido[ano], total: true }]} /> },
     { titulo: anos > 1 ? `Em ${anos} anos, a receita vai de ${reais(receita[0])} a ${reais(receita[anos - 1])}` : `Receita e EBITDA de ${a0}`, corpo: <Grafico titulo="Receita e EBITDA por ano" tipo="barras" altura={400} rotulos={rotAnos} marcas={marcasAnuais(plano)} formatar={compacto} series={[{ nome: 'Receita', cor: COR.dest, valores: receita }, { nome: 'EBITDA', cor: COR.ocre, valores: ebitda }]} /> },
     { titulo: `O caixa mais apertado é o de ${a0 + minimo}: ${reais(caixa[minimo])} em dezembro`, corpo: <Grafico titulo="Caixa em dezembro" altura={400} rotulos={rotAnos} area formatar={compacto} series={[{ nome: 'Caixa em dezembro', cor: COR.dest, valores: caixa }, { nome: 'Caixa mínimo', cor: COR.ardosia, valores: caixa.map(() => p.caixaMinimo), tracejado: true }]} /> },
     ...(obras.length ? [{ titulo: `${obras.length} ${obras.length === 1 ? 'investimento' : 'investimentos'} somam ${reais(obras.reduce((t, o) => t + o.valor, 0))}; o maior ano é ${a0 + picoInv}`, corpo: <Grafico titulo="Investimentos por ano" tipo="barras" altura={400} rotulos={rotAnos} formatar={compacto} series={[{ nome: 'Investimentos', cor: COR.dest, valores: invest }]} /> }] : []),
     { titulo: `${sens[0].rotulo} é o que mais mexe com o EBITDA de ${a0 + Math.min(ano, 9)}`, corpo: <Tornado titulo="Efeito de cada premissa no EBITDA" itens={sens.filter((s) => Math.abs(s.mais) >= 0.5).map((s) => ({ rotulo: s.rotulo, passo: passoTexto(s), mais: s.mais, menos: s.menos }))} /> },
-    { titulo: 'Marcos da concessão', corpo: <ol className="ap-marcos">{marcosDaConcessao(plano).map((m) => <li key={m.rot}><b>{Math.floor(m.t)}</b><span>{m.rot}</span></li>)}</ol> },
+    ...(marcosDaConcessao(plano).length > 2 ? [{ titulo: 'Marcos da concessão', corpo: <ol className="ap-marcos">{marcosDaConcessao(plano).map((m) => <li key={m.rot}><b>{Math.floor(m.t)}</b><span>{m.rot}</span></li>)}</ol> }] : []),
   ]
   const n = quadros.length, ir = (d: number) => setI((x) => Math.min(n - 1, Math.max(0, x + d)))
   useEffect(() => {

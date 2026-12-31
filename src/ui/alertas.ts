@@ -8,7 +8,7 @@ import { fmt, fmtPct, mesCurto } from './format'
 import { dinheiro, resumoAnual } from './pontes'
 import type { Tela } from './store'
 
-export const reais = (n: number) => { const d = dinheiro(n); return `R$ ${d.v} ${d.u.replace('R$ ', '')}` }
+export const reais = (n: number) => { const d = dinheiro(n); return `R$ ${d.v} ${d.u.replace('R$ ', '')}`.trim() }
 const soma = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0)
 
 export const METRICAS: Record<MetricaAlerta, { rotulo: string; formato: 'pct' | 'moeda' | 'vezes'; tela: Tela; como: string }> = {

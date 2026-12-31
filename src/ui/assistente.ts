@@ -66,18 +66,22 @@ export function lerValor(t: string): number | null {
 }
 const lerPct = (t: string) => { const m = /(\d+(?:[.,]\d+)?)\s*(%|por ?cento|pontos?)/.exec(t); return m ? Number(m[1].replace(',', '.')) / 100 : null }
 
-export const SUGESTOES = ['O que merece atenção agora?', 'Quanto é o EBITDA de 2030?', 'E se o tráfego cair 10%?', 'Por que o EBITDA muda em 2028?', 'Quais são os maiores custos?', 'Quando vamos precisar captar?']
+/** Só sugere anos que a versão aberta tem. */
+export const sugestoesDoPlano = (p: Plano) => {
+  const a0 = p.premissas.anoInicial, n = Math.floor(p.meses / 12)
+  return ['O que merece atenção agora?', `Quanto é o EBITDA de ${a0 + Math.min(3, n - 1)}?`, 'E se o tráfego cair 10%?', ...(n > 1 ? [`Por que o EBITDA muda em ${a0 + 1}?`] : []), 'Quais são os maiores custos?', 'Quando vamos precisar captar?']
+}
 export const SUGESTOES_AREA = ['O que merece atenção agora?', 'Quais são os maiores custos?', 'Onde gastamos mais do que o orçado?', 'O que é Opex?']
 
 export function responder(pergunta: string, c: ContextoAssistente): Resposta {
   const t = ` ${semAcento(pergunta).replace(/[?!;]/g, ' ').replace(/\s+/g, ' ').trim()} `
   const p = c.plano, a0 = p.premissas.anoInicial, anos = Math.floor(p.meses / 12), aN = a0 + anos - 1, rot = Array.from({ length: anos }, (_, i) => String(a0 + i))
   const citados = [...t.matchAll(/\b(20\d\d)\b/g)].map((m) => Number(m[1])), dentro = citados.filter((y) => y >= a0 && y <= aN)
-  const sugestoes = c.macro ? SUGESTOES : SUGESTOES_AREA
+  const sugestoes = c.macro ? sugestoesDoPlano(c.plano) : SUGESTOES_AREA
   const medida = MEDIDAS.find((m) => m.padrao.test(t)), ate = mesCurto(c.mesCorte - 1, a0)
   const barrado = (): Resposta => ({ texto: 'Seu perfil não consulta os demonstrativos da empresa. Posso responder sobre os custos dos seus centros de custo.', sugestoes: SUGESTOES_AREA })
 
-  if (t.trim().length < 2) return { texto: 'Escreva uma pergunta, por exemplo: quanto é o EBITDA de 2030?', sugestoes, naoEntendi: true }
+  if (t.trim().length < 2) return { texto: 'Escreva uma pergunta, por exemplo: quais são os maiores custos?', sugestoes, naoEntendi: true }
 
   // O que é um termo
   if (/o que (e|significa|quer dizer)|significado|explique o termo/.test(t)) {
@@ -106,6 +110,7 @@ export function responder(pergunta: string, c: ContextoAssistente): Resposta {
     return {
       texto: `Com ${a.rotulo.toLowerCase()} ${quanto} ${v < 0 ? 'menor' : 'maior'}, o EBITDA de ${a0 + i} vai de ${reais(de)} para ${reais(para)}${de ? ` (${para >= de ? '+' : '−'}${fmtPct(Math.abs(para / de - 1))})` : ''}. ${Math.abs(cap[1] - cap[0]) < 0.5 ? 'A captação sugerida não muda.' : `A captação sugerida no horizonte vai de ${reais(cap[0])} para ${reais(cap[1])}.`}${limite}`,
       tabela: { cab: [String(a0 + i), 'Plano', 'Cenário', 'Diferença'], linhas: linhas.map(([n, x, y]) => [n, reais(x), reais(y), `${y >= x ? '+' : '−'}${reais(Math.abs(y - x))}`]) },
+      etapas: [{ rotulo: 'EBITDA do plano', valor: de, total: true }, { rotulo: a.rotulo, valor: para - de }, { rotulo: 'EBITDA do cenário', valor: para, total: true }],
       como: 'Recalculei o plano inteiro com essa única mudança. A versão de origem não foi alterada.', tela: 'simulador', sugestoes: ['E se a tarifa subir 2 pontos?', 'E se as obras custarem 20% a mais?', ...sugestoes.slice(0, 2)],
     }
   }

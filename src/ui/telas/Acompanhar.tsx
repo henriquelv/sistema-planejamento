@@ -6,7 +6,7 @@ import { Grade, type LinhaGrade } from '../Grade'
 import { Arvore } from '../Arvore'
 import { Cascata } from '../cascata'
 import { Blocos } from '../Desenhos'
-import { fechar, nosDoPlano, ponteEbitda } from '../pontes'
+import { fechar, janela, nosDoPlano, ponteEbitda } from '../pontes'
 import { fmt, fmtCompacto, fmtPct, mesCurto, nomeMes } from '../format'
 import { baixarXlsx } from '../../exportar/baixar'
 import { BALANCO, DRE, FLUXO, serieMensal, type LinhaRel } from '../relatorio'
@@ -36,6 +36,7 @@ export function TelaOrcadoReal() {
   const { plano, real, mesCorte, ccs, usuario, versao, estado, agir } = useApp()
   const [limite, setLimite] = useState(0.05)
   const [mes, setMes] = useState(mesCorte - 1)
+  const [soPendentes, setSoPendentes] = useState(() => matchMedia('(max-width: 600px)').matches) // no celular, primeiro o que pede ação
   const a0 = plano.premissas.anoInicial
   const macro = pode(usuario.perfil, 'consultarDemonstrativos')
   const linhas = ['DRE100', 'DRE130', 'DRE200', 'DRE910', 'DRE300', 'DRE400', 'DRE700', 'DRE900', 'saldoFinal', 'ativoTotal'].map(acha)
@@ -49,6 +50,7 @@ export function TelaOrcadoReal() {
   const justDe = (conta: string) => [...estado.auditoria].reverse().find((r) => r.registro === `variacao:${versao.id}:${conta}`)?.novo ?? ''
   const relevancia = (d: { conta: string; valores: number[] }) => { const r = real.detalheCustos.find((x) => x.conta === d.conta); const oa = soma(d.valores.slice(0, mes + 1)); const ra = soma((r?.valores ?? []).slice(0, mes + 1)); return Math.abs(variacao(ra, oa).percentual ?? 0) }
   const desp = plano.detalheCustos.filter((d) => d.rubrica !== 'DRE211' && !d.intercompany && ccs.includes(d.cc)).sort((a, b) => relevancia(b) - relevancia(a))
+  const exigem = desp.filter((d) => relevancia(d) >= limite), mostrar = soPendentes && exigem.length ? exigem : desp
   const realPorConta = new Map(real.detalheCustos.map((d) => [d.conta, d]))
   return (
     <>
@@ -67,11 +69,12 @@ export function TelaOrcadoReal() {
         </Cartao>
         </>
       ) : <Aviso>O perfil {usuario.perfil === 'areas' ? 'de área de negócio' : usuario.perfil} não consulta os demonstrativos. Abaixo estão as despesas dos seus centros de custo.</Aviso>}
-      <Cartao titulo="Despesas operacionais por centro de custo e conta" sub={(() => { const exige = desp.filter((d) => relevancia(d) >= limite), feitas = exige.filter((d) => justDe(d.conta)).length
-        return exige.length ? `Detalhe até a conta e o CC sob sua responsabilidade. ${feitas} de ${exige.length} ${exige.length === 1 ? 'variação justificada' : 'variações justificadas'}.` : 'Detalhe até a conta e o CC sob sua responsabilidade. Nenhuma variação exige justificativa neste mês.' })()}>
+      <Cartao titulo="Despesas operacionais por centro de custo e conta" sub={(() => { const exige = exigem, feitas = exige.filter((d) => justDe(d.conta)).length
+        return exige.length ? `Detalhe até a conta e o CC sob sua responsabilidade. ${feitas} de ${exige.length} ${exige.length === 1 ? 'variação justificada' : 'variações justificadas'}.` : 'Detalhe até a conta e o CC sob sua responsabilidade. Nenhuma variação exige justificativa neste mês.' })() + ` Pede justificativa a conta cuja variação acumulada chega a ${fmtPct(limite, 0)}.`}
+        acoes={exigem.length > 0 && <div className="abas" role="group" aria-label="Contas"><button aria-pressed={soPendentes} onClick={() => setSoPendentes(true)}>Pedem justificativa ({exigem.length})</button><button aria-pressed={!soPendentes} onClick={() => setSoPendentes(false)}>Todas ({desp.length})</button></div>}>
         <div className="rolagem livre"><table className="tab empilha">
           <thead><tr><th>CC · Conta</th><th data-tipo="orcado">Orçado do mês</th><th data-tipo="real">Real do mês</th><th>Variação</th><th>Variação acumulada</th><th className="just" style={{ textAlign: 'left' }}>Justificativa da variação</th></tr></thead>
-          <tbody>{desp.map((d) => {
+          <tbody>{mostrar.map((d) => {
             const r = realPorConta.get(d.conta)
             const o = d.valores[mes], rv = r?.valores[mes] ?? 0
             const oa = soma(d.valores.slice(0, mes + 1)), ra = soma((r?.valores ?? []).slice(0, mes + 1))
@@ -274,11 +277,10 @@ export function TelaSimulador() {
             {slider('Payout de dividendos', s.payout, (n) => setS({ ...s, payout: n }), 0, 1, 0.05, fmtPct(s.payout, 0), (p.payoutDividendos ?? 0))}
           </div>
         </Cartao>
-        {sim.plano && <Cartao titulo={`O caminho do cenário, ${a0 + ano}`} sub={mudou ? 'O percentual compara cada número com a versão de origem.' : 'Mexa em um controle acima: a variação aparece em cada etapa até o caixa.'}><Arvore nos={nosDoPlano(sim.plano, ano, plano)} irPara={irPara} rotulosSerie={Array.from({ length: 6 }, (_, k) => String(a0 + ano + k))} /></Cartao>}
         <div className="col-sim">
           {sim.erro && <Aviso tom="neg">Este cenário não fecha um cálculo: {sim.erro}</Aviso>}
           {sim.plano && (
-            <div className="grade g2 sim-resumo">
+            <div className="grade sim-resumo">
               {metr.map((m) => {
                 const o = cm(plano, m.cod, m.t)[ano], n = cm(sim.plano!, m.cod, m.t)[ano]
                 return <div key={m.cod} className="card kpi"><div className="rot">{m.rot}<span className="ano-rot"> em {a0 + ano}</span></div>
@@ -286,6 +288,7 @@ export function TelaSimulador() {
                   <div className="linha-kpi">{delta(n, o)}<span className="ctx">origem R$ {fmtCompacto(o).v} {fmtCompacto(o).u}</span></div></div>
               })}
             </div>)}
+          {sim.plano && <Cartao titulo={`O caminho do cenário, ${a0 + ano}`} sub={mudou ? 'O percentual compara cada número com a versão de origem.' : 'Mexa em um controle acima: a variação aparece em cada etapa até o caixa.'}><Arvore nos={nosDoPlano(sim.plano, ano, plano)} irPara={irPara} rotulosSerie={Array.from({ length: 6 }, (_, k) => String(a0 + janela(ano, 6, anosN) + k))} /></Cartao>}
           {sim.plano && (
             <Cartao titulo="EBITDA por ano" sub={mudou ? 'Origem em cinza e simulação em azul.' : 'Origem em cinza e simulação em azul; enquanto nada muda, as duas são iguais.'}>
               <Grafico titulo="EBITDA por ano, origem e simulação" tipo="barras" rotulos={Array.from({ length: anosN }, (_, i) => String(a0 + i))} altura={360} formatar={(n) => fmtCompacto(n).v + ' ' + fmtCompacto(n).u}

@@ -68,12 +68,14 @@ test('cenários: três no máximo, recalculam, ficam guardados e são de cada pe
   await criar.click(); await criar.click(); await criar.click()
   await expect(criar).toBeDisabled()
   await page.getByLabel('Tráfego').first().fill('-10'); await page.keyboard.press('Tab')
-  await expect(page.getByRole('region', { name: 'Cenário A' })).toContainText('R$ 56,3 mi')
-  await expect(page.getByRole('region', { name: 'Cenário B' })).toContainText('igual ao plano')
+  const ebitda = page.getByRole('table', { name: 'Resultado dos cenários' }).getByRole('row', { name: /^EBITDA/ }).getByRole('cell')
+  await expect(ebitda.nth(1)).toContainText('56,3 mi')
+  await expect(ebitda.nth(2)).toContainText('igual')
   await page.reload()
-  await expect(page.getByRole('region', { name: 'Cenário A' })).toContainText('R$ 56,3 mi')
+  await expect(ebitda.nth(1)).toContainText('56,3 mi')
   await comoUsuario(page, 'Davi Rocha'); await page.goto('/#/cenarios')
-  await expect(page.getByText('Nenhum cenário ainda')).toBeVisible()
+  await expect(page.getByText('Comece por uma pergunta')).toBeVisible()
+  await expect(page.getByRole('table')).toHaveCount(0)
 })
 
 test('faixas de risco: a simulação termina e mostra a faixa e a chance de captar', async ({ page }) => {

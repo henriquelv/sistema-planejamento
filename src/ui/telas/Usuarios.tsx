@@ -15,6 +15,7 @@ const FAZ: Record<Acao, string> = {
   abrirPlanejamento: 'Abre e encerra o planejamento', cadastrarPremissas: 'Cadastra premissas e limites', lancar: 'Lança valores', justificar: 'Justifica variações',
   elaborarDemonstrativos: 'Elabora demonstrativos', aprovar: 'Aprova ou reprova', consultarDemonstrativos: 'Consulta demonstrativos', gerirUsuarios: 'Gere usuários',
 }
+const CAMINHO: Perfil[] = ['areas', 'controladoria', 'gerencia', 'diretoria', 'conselho']
 const PERFIS = Object.keys(PAPEL) as Perfil[]
 const ccsDe = (u: Usuario) => (u.perfil === 'administrador' ? 'Nenhum centro de custo' : u.perfil === 'areas' || u.perfil === 'gerencia' ? u.ccs.map((c) => NOME_CC[c] ?? c).join(', ') : 'Todos os centros de custo')
 
@@ -26,20 +27,21 @@ export function TelaUsuarios() {
   const { usuarios, usuario, estado, agir } = useApp(), admin = pode(usuario.perfil, 'gerirUsuarios')
   const [ed, setEd] = useState<Usuario | null>(null)
   const novo = !!ed && !usuarios.some((u) => u.id === ed.id), usaCC = ed?.perfil === 'areas' || ed?.perfil === 'gerencia'
-  const ultima = (id: string) => [...estado.auditoria].reverse().find((r) => r.usuario === id)?.em
+  const ultima = (id: string) => [...estado.auditoria].reverse().find((r) => r.usuario === id)?.em, agiu = usuarios.some((u) => ultima(u.id))
   const salvar = (u: Usuario, msg: string) => { if (agir((e, agora) => salvarUsuario(e, usuarios, u, usuario, { agora, ccsExistentes: CENTROS_DE_CUSTO.map((c) => c.cc) }), msg)) setEd(null) }
   return (
     <>
       <Cabecalho titulo="Usuários e perfis" texto={admin ? 'Crie pessoas, escolha o perfil e os centros de custo. Toda mudança fica na auditoria.' : 'Quem participa do planejamento e o que cada perfil faz. Só o Administrador muda acessos.'}
         acoes={admin && <button className="btn prim" onClick={() => setEd({ id: `u${Date.now()}`, nome: '', perfil: 'areas', ccs: [] })}><Icone n="mais" tam={15} />Novo usuário</button>} />
-      {PERFIS.map((p) => { const gente = usuarios.filter((u) => u.perfil === p); return (
-        <section key={p} className="card perfil-g" aria-label={NOME_PERFIL[p]}>
-          <div className="perfil-d"><h3>{NOME_PERFIL[p]}</h3><p className="muted">{PAPEL[p]}</p><p className="muted peq">Abre {NAV.filter((n) => n.acesso(p)).length} de {NAV.length} telas</p></div>
-          <ul>{gente.map((u) => (
-            <li key={u.id} className={u.inativo ? 'inativo' : ''}><Avatar nome={u.nome} tam={42} /><div><b>{u.nome}</b><span className="muted">{ccsDe(u)}</span><span className="muted peq">{u.inativo ? 'Acesso encerrado' : ultima(u.id) ? `Última ação em ${dataHora(ultima(u.id)!)}` : 'Sem ações registradas'}</span></div>
-              {admin && <button className="btn peq" onClick={() => setEd(u)} aria-label={`Editar ${u.nome}`}>Editar</button>}</li>))}
-            {gente.length === 0 && <li className="muted">Ninguém com este perfil.</li>}</ul>
-        </section>) })}
+      <section className="card" aria-label="Caminho da aprovação"><header><div><h3>Por onde o orçamento passa</h3><p>Cada etapa entrega para a seguinte. Quem elabora não aprova.</p></div></header>
+        <ol className="caminho">{CAMINHO.map((p) => { const gente = usuarios.filter((u) => u.perfil === p && !u.inativo); return <li key={p}><span className="cam-g">{gente.slice(0, 3).map((u) => <Avatar key={u.id} nome={u.nome} tam={40} />)}</span><b>{NOME_PERFIL[p]}</b><span>{PAPEL[p]}</span></li> })}</ol></section>
+      <section className="card" aria-label="Pessoas"><header><div><h3>Pessoas</h3><p>{usuarios.filter((u) => !u.inativo).length} com acesso.</p></div></header>
+        <div className="rolagem livre"><table className="tab empilha pessoas">
+          <thead><tr><th>Pessoa</th><th>Perfil</th><th>Centros de custo</th><th>Telas</th>{agiu && <th>Última ação</th>}{admin && <th><span className="sr">Editar</span></th>}</tr></thead>
+          <tbody>{[...usuarios].sort((x, y) => PERFIS.indexOf(x.perfil) - PERFIS.indexOf(y.perfil)).map((u) => { const ult = ultima(u.id); return (
+            <tr key={u.id} className={u.inativo ? 'inativo' : ''}><td><span className="pes"><Avatar nome={u.nome} tam={34} /><b>{u.nome}</b></span></td><td data-r="Perfil">{NOME_PERFIL[u.perfil]}</td><td data-r="Centros de custo">{ccsDe(u)}</td><td data-r="Telas">{u.inativo ? 'Acesso encerrado' : `${NAV.filter((n) => n.acesso(u.perfil)).length} de ${NAV.length}`}</td>{agiu && <td data-r="Última ação">{ult ? dataHora(ult) : 'Nenhuma'}</td>}
+              {admin && <td><button className="btn peq" onClick={() => setEd(u)} aria-label={`Editar ${u.nome}`}>Editar</button></td>}</tr>) })}</tbody>
+        </table></div></section>
       <Gaveta aberta={!!ed} aoFechar={() => setEd(null)} titulo={novo ? 'Novo usuário' : 'Editar usuário'}>
         {ed && <form className="meu-form" onSubmit={(e) => { e.preventDefault(); salvar(ed, novo ? 'Usuário criado.' : 'Usuário atualizado.') }}>
           <label className="campo"><span className="rotulo">Nome</span><input value={ed.nome} onChange={(e) => setEd({ ...ed, nome: e.target.value })} /></label>

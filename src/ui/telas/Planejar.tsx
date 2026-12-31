@@ -409,6 +409,7 @@ export function TelaOpex() {
   const base = visiveis.reduce((t, d) => { const l = linhasPorConta.get(d.conta)!; return l.regra ? t : t + (l.realizadoNoPeriodo / l.mesesDoPeriodo) * 12 }, 0)
   const totalBase = visiveis.reduce((t, d) => (linhasPorConta.get(d.conta)!.regra ? t : t + soma12(d.valores)), 0)
   const total = visiveis.reduce((t, d) => t + soma12(d.valores), 0)
+  const contratual = visiveis.filter((d) => d.rubrica.startsWith('DRE22')).reduce((t, d) => t + soma12(d.valores), 0) // na Visão geral aparecem fora do Opex
   const alteradas = visiveis.reduce((t, d) => t + (linhasPorConta.get(d.conta)!.manual?.slice(ini, ini + 12).filter((v) => v !== undefined && v !== null).length ?? 0), 0)
   const dAtual = visiveis.find((d) => d.conta === atual), lAtual = dAtual && linhasPorConta.get(dAtual.conta)
   const variacao = base ? totalBase / base - 1 : 0
@@ -421,7 +422,7 @@ export function TelaOpex() {
   return (
     <>
       <Titulo titulo="Opex" fatos={[
-        { r: `Total ${anoTxt}, R$ mil`, v: fmt(total) }, { r: 'Média por mês', v: fmt(total / 12) },
+        { r: `Total ${anoTxt}, R$ mil`, v: fmt(total), ...(contratual > 0.5 && contratual < total ? { d: `${fmt(total - contratual)} de operação e ${fmt(contratual)} de custos contratuais` } : {}) }, { r: 'Média por mês', v: fmt(total / 12) },
         { r: 'Contra a base realizada', v: `${variacao >= 0 ? '+' : '−'}${fmtPct(Math.abs(variacao))}` },
         { r: 'Meses alterados', v: alteradas }, { r: 'Contas', v: visiveis.length },
       ]} acoes={podeEditar

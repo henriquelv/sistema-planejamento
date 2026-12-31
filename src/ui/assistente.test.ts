@@ -4,7 +4,7 @@ import { calcularPlano, gerarRealizado } from '../dominio/plano'
 import { anosDe } from '../engine/longoprazo'
 import { fmtPct } from './format'
 import { reais } from './alertas'
-import { lerValor, responder, SUGESTOES, SUGESTOES_AREA, type ContextoAssistente } from './assistente'
+import { lerValor, responder, sugestoesDoPlano, SUGESTOES_AREA, type ContextoAssistente } from './assistente'
 
 const p = premissasDemo(), plano = calcularPlano(p)
 const todos = ['1100', '2100', '3100', '4100', '5100']
@@ -68,7 +68,7 @@ describe('assistente do plano', () => {
     expect(responder('o que é EBITDA?', c).texto).toMatch(/^EBITDA: /); expect(responder('abrir DRE', c).tela).toBe('dre')
   })
   it('toda sugestão tem resposta', () => {
-    for (const q of SUGESTOES) expect(responder(q, c).naoEntendi, q).toBeFalsy()
+    for (const q of sugestoesDoPlano(c.plano)) expect(responder(q, c).naoEntendi, q).toBeFalsy()
     for (const q of SUGESTOES_AREA) expect(responder(q, area).naoEntendi, q).toBeFalsy()
   })
   it('lê valores com unidade', () => {

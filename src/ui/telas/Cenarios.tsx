@@ -6,18 +6,23 @@ import { INCERTEZA_INICIAL, type Incerteza, type ResultadoRisco } from '../../do
 import { reais } from '../alertas'
 import { CampoNum } from '../campos'
 import { Grafico } from '../charts'
-import { Aviso, Cabecalho, Cartao, Icone, Vazio } from '../comp'
+import { Aviso, Cabecalho, Cartao, Icone } from '../comp'
 import { fmtCompacto, fmtPct } from '../format'
 import { Leque } from '../Leque'
 import { resumoAnual } from '../pontes'
 import { useApp } from '../store'
 
 interface Guardado { id: string; nome: string; c: Cenario }
-const CORES = ['var(--ardosia)', 'var(--dest)', 'var(--ocre)', 'var(--c4)'], MAX = 3
+const CORES = ['var(--texto2)', 'var(--dest)', 'var(--ocre)', 'var(--c4)'], MAX = 3
 const curto = (n: number) => { const c = fmtCompacto(n); return `${c.v} ${c.u}` }
 const ler = (chave: string): Guardado[] => {
   try { const x = JSON.parse(localStorage.getItem(chave) ?? '[]') as Guardado[]; return Array.isArray(x) ? x.filter((g) => g && typeof g.nome === 'string' && g.c).slice(0, MAX).map((g) => ({ ...g, c: { ...NEUTRO, ...g.c } })) : [] } catch { return [] }
 }
+const PARTIDAS: { nome: string; texto: string; c: Partial<Cenario> }[] = [
+  { nome: 'Tráfego 10% menor', texto: 'E se passarem menos veículos?', c: { trafego: -0.1 } },
+  { nome: 'Tarifa 2 pontos maior', texto: 'E se o reajuste anual vier acima do previsto?', c: { tarifa: 0.02 } },
+  { nome: 'Obras 20% mais caras', texto: 'E se os investimentos custarem mais?', c: { capex: 0.2 } },
+]
 const METR = [['ebitda', 'EBITDA'], ['receita', 'Receita'], ['liquido', 'Resultado líquido'], ['caixa', 'Caixa em dezembro']] as const
 
 export function TelaCenarios() {
@@ -26,30 +31,36 @@ export function TelaCenarios() {
 }
 function Cenarios() {
   const { versao, usuario } = useApp(), p = versao.premissas, chave = `rotta.cenarios.v1.${usuario.id}`
-  const [lista, setLista] = useState<Guardado[]>(() => ler(chave)), [ano, setAno] = useState(0), [m, setM] = useState<(typeof METR)[number][0]>('ebitda')
+  const [lista, setLista] = useState<Guardado[]>(() => ler(chave)), [ano, setAno] = useState(0), [sel, setSel] = useState(''), aberto = lista.some((g) => g.id === sel) ? sel : lista[0]?.id, [m, setM] = useState<(typeof METR)[number][0]>('ebitda')
   const gravar = (l: Guardado[]) => { setLista(l); localStorage.setItem(chave, JSON.stringify(l)) }
   const mudar = (id: string, x: Partial<Guardado>) => gravar(lista.map((g) => (g.id === id ? { ...g, ...x } : g)))
   const meses = Math.min(p.meses, 120), anos = Math.floor(meses / 12), i = Math.min(ano, anos - 1), a0 = p.anoInicial
   const colunas = useMemo(() => [{ id: 'base', nome: 'Plano', c: NEUTRO }, ...lista].map((g) => { try { const pl = calcularPlano({ ...aplicarCenario(p, g.c), meses }); return { ...g, r: resumoAnual(pl), capt: pl.resultado.captacaoAutomatica.reduce((a, b) => a + b, 0) } } catch { return { ...g, r: null, capt: 0 } } }), [lista, p, meses])
-  const criar = () => gravar([...lista, { id: `c${Date.now()}`, nome: `Cenário ${'ABC'[lista.length]}`, c: { ...NEUTRO } }]), base = colunas[0]
+  type Coluna = (typeof colunas)[number]
+  const criar = (nome = `Cenário ${[...'ABC'].find((l) => !lista.some((g) => g.nome === `Cenário ${l}`))}`, c: Partial<Cenario> = {}) => { const id = `c${Date.now()}`; gravar([...lista, { id, nome, c: { ...NEUTRO, ...c } }]); setSel(id) }, base = colunas[0]
   return (
     <>
       <Cabecalho titulo="Cenários" texto="Monte até três cenários e veja todos lado a lado com o plano. São seus: ficam neste navegador e não alteram nenhuma versão."
-        acoes={<><label className="campo-inline">Ano <select className="sel" value={i} onChange={(e) => setAno(Number(e.target.value))}>{Array.from({ length: anos }, (_, k) => <option key={k} value={k}>{a0 + k}</option>)}</select></label><button className="btn prim" onClick={criar} disabled={lista.length >= MAX}><Icone n="mais" tam={15} />Novo cenário</button></>} />
-      {lista.length === 0 ? <Cartao><Vazio titulo="Nenhum cenário ainda" texto="Crie o primeiro e mude o tráfego, a tarifa ou o custo das obras." /></Cartao> : <>
-        <Cartao titulo={`Lado a lado, ${a0 + i}`} sub="Mude um valor e o plano inteiro recalcula. Zero mantém a premissa do plano.">
-          <div className="cen" style={{ '--n': colunas.length } as React.CSSProperties}>
-            {colunas.map((g, k) => (
-              <section key={g.id} aria-label={g.nome}>
-                <header><i style={{ background: CORES[k] }} />{k === 0 ? <h3>Plano</h3> : <input aria-label="Nome do cenário" value={g.nome} maxLength={30} onChange={(e) => mudar(g.id, { nome: e.target.value })} />}{k > 0 && <button className="btn peq fantasma" aria-label={`Excluir ${g.nome}`} onClick={() => gravar(lista.filter((x) => x.id !== g.id))}><Icone n="fechar" tam={15} /></button>}</header>
-                {g.r ? <dl>{METR.map(([id, rot]) => { const v = g.r![id][i], b = base.r?.[id][i] ?? 0, d = v - b; return <div key={id}><dt>{rot}</dt><dd>{reais(v)}</dd><span className="var">{k === 0 ? ' ' : Math.abs(d) < 0.5 ? 'igual ao plano' : `${d > 0 ? '+' : '−'}${reais(Math.abs(d))}${b ? ` (${d > 0 ? '+' : '−'}${fmtPct(Math.abs(d / b))})` : ''}`}</span></div> })}
-                  <div><dt>Captação em {anos} anos</dt><dd>{reais(g.capt)}</dd><span className="var">{k === 0 ? ' ' : Math.abs(g.capt - base.capt) < 0.5 ? 'igual ao plano' : `${g.capt > base.capt ? '+' : '−'}${reais(Math.abs(g.capt - base.capt))}`}</span></div></dl> : <Aviso tom="neg">Este cenário não fecha um cálculo. Reduza as mudanças.</Aviso>}
-                {k === 0 ? <p className="muted peq">Premissas da versão {versao.nome}.</p> : <div className="cen-campos">{ALAVANCAS.map((a) => <CampoNum key={a.id} rotulo={a.rotulo} valor={g.c[a.id]} escala={100} dec={a.dec || 1} sufixo={a.pontos ? 'pontos' : '%'} min={a.min} max={a.max} onChange={(v) => mudar(g.id, { c: { ...g.c, [a.id]: v } })} />)}</div>}
-              </section>))}
-          </div>
+        acoes={<><label className="campo-inline">Ano <select className="sel" value={i} onChange={(e) => setAno(Number(e.target.value))}>{Array.from({ length: anos }, (_, k) => <option key={k} value={k}>{a0 + k}</option>)}</select></label><button className="btn prim" onClick={() => criar()} disabled={lista.length >= MAX}><Icone n="mais" tam={15} />Novo cenário</button></>} />
+      {lista.length === 0 ? <Cartao><div className="partidas"><h2>Comece por uma pergunta</h2><ul>{PARTIDAS.map((x) => <li key={x.nome}><button onClick={() => criar(x.nome, x.c)}><b>{x.nome}</b><span>{x.texto}</span></button></li>)}</ul></div></Cartao> : <>
+        <Cartao titulo="O que muda em cada cenário" sub="Mude um valor e o plano inteiro recalcula. Zero mantém a premissa do plano.">
+          {lista.length > 1 && <div className="abas cen-abas" role="group" aria-label="Cenário em edição">{lista.map((g) => <button key={g.id} aria-pressed={g.id === aberto} onClick={() => setSel(g.id)}>{g.nome || 'Sem nome'}</button>)}</div>}
+          <div className="cen">{lista.map((g, k) => (
+            <section key={g.id} aria-label={g.nome} className={g.id === aberto ? 'aberto' : ''}>
+              <header><i style={{ background: CORES[k + 1] }} /><input aria-label="Nome do cenário" value={g.nome} maxLength={30} onChange={(e) => mudar(g.id, { nome: e.target.value })} /><button className="btn peq fantasma" aria-label={`Excluir ${g.nome}`} onClick={() => gravar(lista.filter((x) => x.id !== g.id))}><Icone n="fechar" tam={15} /></button></header>
+              <div className="cen-campos">{ALAVANCAS.map((a) => <CampoNum key={a.id} rotulo={a.rotulo} valor={g.c[a.id]} escala={100} dec={a.dec || 1} sufixo={a.pontos ? 'pontos' : '%'} min={a.min} max={a.max} onChange={(v) => mudar(g.id, { c: { ...g.c, [a.id]: v } })} />)}</div>
+            </section>))}</div>
+        </Cartao>
+        <Cartao titulo={`O que acontece em ${a0 + i}`} sub="Valores em R$. Abaixo de cada um, a diferença para o plano.">
+          <div className="rolagem livre"><table className="tab cen-res" aria-label="Resultado dos cenários">
+            <thead><tr><th>Resultado</th>{colunas.map((g, k) => <th key={g.id}><i style={{ background: CORES[k] }} />{g.nome || 'Sem nome'}</th>)}</tr></thead>
+            <tbody>{[...METR.map(([id, rot]) => ({ rot, v: (g: Coluna) => g.r?.[id][i] ?? null, custo: false })), { rot: `Captação em ${anos} ${anos === 1 ? 'ano' : 'anos'}`, v: (g: Coluna) => (g.r ? g.capt : null), custo: true }].map((l) => (
+              <tr key={l.rot}><th scope="row">{l.rot}</th>{colunas.map((g, k) => { const v = l.v(g), b0 = l.v(base) ?? 0, d = (v ?? 0) - b0; return <td key={g.id}>{v === null ? 'não fecha' : <><b>{curto(v)}</b>{k > 0 && <span className={`var ${Math.abs(d) < 0.5 ? '' : d > 0 !== l.custo ? 'pos' : 'neg'}`}>{Math.abs(d) < 0.5 ? 'igual' : `${d > 0 ? '+' : '−'}${b0 ? fmtPct(Math.abs(d / b0)) : curto(Math.abs(d))}`}</span>}</>}</td> })}</tr>))}</tbody>
+          </table></div>
+          {colunas.some((g) => !g.r) && <Aviso tom="neg">Um dos cenários não fecha um cálculo. Reduza as mudanças.</Aviso>}
         </Cartao>
         <Cartao titulo={`${METR.find((x) => x[0] === m)![1]} ano a ano`} sub="Plano e cenários no mesmo gráfico." acoes={<div className="abas" role="group" aria-label="Indicador">{METR.map(([id, rot]) => <button key={id} aria-pressed={m === id} onClick={() => setM(id)}>{rot}</button>)}</div>}>
-          <Grafico titulo="Comparação dos cenários" altura={280} rotulos={Array.from({ length: anos }, (_, k) => String(a0 + k))} formatar={curto} series={colunas.flatMap((g, k) => (g.r ? [{ nome: g.nome || `Cenário ${k}`, cor: CORES[k], valores: g.r[m], tracejado: k === 0 }] : []))} />
+          <Grafico titulo="Comparação dos cenários" altura={280} rotulos={Array.from({ length: anos }, (_, k) => String(a0 + k))} formatar={curto} series={colunas.flatMap((g, k) => (g.r ? [{ nome: g.nome || `Cenário ${k}`, cor: CORES[k], valores: g.r[m], tracejado: k === 0 }] : [])).reverse()} />
         </Cartao></>}
     </>)
 }

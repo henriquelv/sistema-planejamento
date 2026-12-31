@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { salvarAlertas, pode, type MetricaAlerta, type RegraAlerta } from '../../gestao/gestao'
 import { acompanhar, avaliarAlertas, formatarMetrica, METRICAS, type Achado, type Avaliacao } from '../alertas'
-import { mostrar, responder, SUGESTOES, SUGESTOES_AREA, type ContextoAssistente } from '../assistente'
+import { mostrar, responder, sugestoesDoPlano, SUGESTOES_AREA, type ContextoAssistente } from '../assistente'
 import { CampoNum } from '../campos'
 import { Cascata } from '../cascata'
 import { COR, Grafico } from '../charts'
@@ -11,12 +11,12 @@ import { mesCurto } from '../format'
 import { ALERTAS_EXEMPLO, NAV, useApp, type Tela } from '../store'
 
 export function ListaAchados({ achados, irPara }: { achados: Achado[]; irPara: (t: Tela) => void }) {
-  const { usuario } = useApp(), max = Math.max(...achados.map((a) => a.impacto), 1)
+  const { usuario, plano } = useApp(), grave = plano.resultado.dre.DRE100.slice(0, 12).reduce((t, v) => t + v, 0) * 0.01, max = Math.max(...achados.map((a) => a.impacto), 1)
   return (
     <ul className="achados">{achados.map((a) => {
-      const abre = NAV.find((n) => n.id === a.tela)?.acesso(usuario.perfil), miolo = <>
-        <span className={`ach-ic ${a.tom}`}><Icone n={a.tom === 'bom' ? 'tendencia' : 'alerta'} tam={17} /><span className="sr">{a.tom === 'bom' ? 'Favorável' : 'Atenção'}</span></span>
-        <span className="ach-t"><b>{a.titulo}</b><span>{a.texto}</span><i style={{ width: `${Math.max(2, (a.impacto / max) * 100)}%` }} className={a.tom} aria-hidden="true" /></span></>
+      const abre = NAV.find((n) => n.id === a.tela)?.acesso(usuario.perfil), alto = a.tom !== 'bom' && a.impacto >= grave, miolo = <>
+        <span className={`ach-ic ${a.tom} ${alto ? 'alto' : ''}`}><Icone n={a.tom === 'bom' ? 'ok' : alto ? 'alerta' : 'guia'} tam={17} /><span className="sr">{a.tom === 'bom' ? 'Favorável' : alto ? 'Efeito alto' : 'Efeito menor'}</span></span>
+        <span className="ach-t"><b>{a.titulo}</b><span>{a.texto}</span><i style={{ width: `${Math.max(2, (a.impacto / max) * 100)}%` }} className={alto ? 'alto' : a.tom} aria-hidden="true" /></span></>
       return <li key={a.titulo}>{abre ? <button type="button" onClick={() => irPara(a.tela)}>{miolo}<Icone n="chevR" tam={16} /></button> : <div>{miolo}</div>}</li>
     })}</ul>)
 }
@@ -41,7 +41,7 @@ export function TelaAcompanhamento() {
         texto="O sistema compara orçado, realizado e horizonte sozinho e põe na frente o que tem maior efeito em reais." />
       <div className={macro ? 'grade acomp' : 'grade'}>
         <Cartao titulo="O que merece atenção" sub="Do maior efeito ao menor. Clique para abrir a tela que explica.">{achados.length ? <ListaAchados achados={achados} irPara={irPara} /> : <Vazio titulo="Tudo dentro do plano" texto="Nenhuma diferença relevante entre orçado e realizado." />}</Cartao>
-        {macro && <Cartao titulo="Limites em todos os anos" sub={`Cada quadrado é um ano, de ${a0} a ${a0 + Math.floor(plano.meses / 12) - 1}. Cheio: fora do limite.`}>
+        {macro && <div className="acomp-d"><Cartao titulo="Limites em todos os anos" sub={`Cada quadrado é um ano, de ${a0} a ${a0 + Math.floor(plano.meses / 12) - 1}. Cheio: fora do limite.`}>
           {!estado.alertas && <Aviso>Os limites abaixo são exemplos. Troque pelos do contrato de dívida e da política da empresa.</Aviso>}
           {av.length === 0 ? <Vazio titulo="Nenhum limite cadastrado" texto="Crie o primeiro no formulário abaixo." /> : <ul className="limites">{av.map((a) => (
             <li key={a.regra.id}>
@@ -51,9 +51,8 @@ export function TelaAcompanhamento() {
               <FaixaAnos a={a} a0={a0} />
               {a.pior && <span className="muted peq">Pior ano: {a0 + a.pior.ano}, com {formatarMetrica(a.regra.metrica, a.pior.valor)}.{a.fora.length ? ` Primeiro fora: ${a0 + a.fora[0]}.` : ''}</span>}
             </li>))}</ul>}
-        </Cartao>}
-      </div>
-      {macro && edita && <Cartao titulo="Novo limite" sub="Vale para todas as versões. O sistema confere sempre que o plano muda.">
+        </Cartao>
+      {edita && <Cartao titulo="Novo limite" sub="Vale para todas as versões. O sistema confere sempre que o plano muda.">
         <form className="forma forma-limite" onSubmit={(e) => { e.preventDefault(); if (agir((s, agora) => salvarAlertas(s, [...regras, { ...novo, nome: novo.nome.trim(), id: `al${Date.now()}` }], usuario, { agora, descricao: `criou ${novo.nome.trim()}: ${METRICAS[novo.metrica].rotulo} ${novo.sinal} de ${formatarMetrica(novo.metrica, novo.limite)}` }), 'Limite criado.')) setNovo({ ...novo, nome: '' }) }}>
           <label className="campo"><span className="rotulo">Nome</span><input value={novo.nome} placeholder="Ex.: Cobertura mínima do contrato" onChange={(e) => setNovo({ ...novo, nome: e.target.value })} /></label>
           <label className="campo"><span className="rotulo">Indicador</span><select value={novo.metrica} onChange={(e) => trocarMetrica(e.target.value as MetricaAlerta)}>{(Object.keys(METRICAS) as MetricaAlerta[]).map((m) => <option key={m} value={m}>{METRICAS[m].rotulo}</option>)}</select></label>
@@ -63,6 +62,8 @@ export function TelaAcompanhamento() {
         </form>
         <p className="muted peq" style={{ marginTop: 10 }}>{METRICAS[novo.metrica].como}</p>
       </Cartao>}
+        </div>}
+      </div>
     </>)
 }
 
@@ -96,7 +97,7 @@ export function TelaAssistente() {
   return (
     <>
       <Cabecalho titulo="Assistente" texto={<>Respostas calculadas na hora com os números da versão <b>{versao.nome}</b>. Nada sai deste computador, e cada perfil só recebe o que pode ver.</>} />
-      {perguntas.length === 0 && <section className="perg-inicio"><h2>O que você quer saber?</h2>{campo}<ul>{(macro ? SUGESTOES : SUGESTOES_AREA).map((s) => <li key={s}><button onClick={() => enviar(s)}>{s}<Icone n="seta" tam={16} /></button></li>)}</ul></section>}
+      {perguntas.length === 0 && <section className="perg-inicio"><h2>O que você quer saber?</h2>{campo}<ul>{(macro ? sugestoesDoPlano(plano) : SUGESTOES_AREA).map((s) => <li key={s}><button onClick={() => enviar(s)}>{s}<Icone n="seta" tam={16} /></button></li>)}</ul></section>}
       <div className="falas" ref={fim} aria-live="polite">{perguntas.map((x) => <Conversa key={x.id} pergunta={x.texto} ctx={ctx} nova={enviar} />)}</div>
       {perguntas.length > 0 && <div className="perg-pe">{campo}</div>}
     </>)

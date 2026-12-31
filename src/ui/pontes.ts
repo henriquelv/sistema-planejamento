@@ -9,6 +9,9 @@ import type { Tela } from './store'
 export const dinheiro = (n: number) => { const c = fmtCompacto(n); return c.u === 'mi' ? { v: fmt(n / 1e3, 1), u: 'R$ mi' } : { v: c.v, u: `R$ ${c.u}` } }
 const trecho = (s: readonly number[], de: number, ate: number) => s.slice(de, ate).reduce((a, b) => a + b, 0)
 
+/** Início da janela de `n` anos que contém o ano escolhido: perto do fim, mostra os anos anteriores em vez de encolher. */
+export const janela = (ano: number, n: number, total: number) => Math.max(0, Math.min(ano, total - n))
+
 /** Fecha a cascata: o que as etapas não explicam vira "Outros", para o último total nunca ser forçado. */
 export function fechar(inicio: Etapa, etapas: Etapa[], fim: Etapa): Etapa[] {
   const resto = fim.valor - inicio.valor - etapas.reduce((t, e) => t + e.valor, 0)
@@ -39,20 +42,20 @@ export function resumoAnual(plano: Plano) {
 
 /** Nós da premissa ao caixa. Com `origem`, a variação compara com ela; sem, compara com o ano anterior. */
 export function nosDoPlano(plano: Plano, ano: number, origem?: Plano): No[] {
-  const s = resumoAnual(plano), o = origem && resumoAnual(origem)
+  const s = resumoAnual(plano), o = origem && resumoAnual(origem), ini = janela(ano, 6, s.receita.length)
   const no = (id: string, rotulo: string, k: keyof typeof s, tela: Tela, col: number, lin: number, para?: string, extra?: Partial<No>): No => {
     const v = s[k], d = dinheiro(v[ano]), ref = o ? o[k][ano] : ano > 0 ? v[ano - 1] : 0
-    return { id, rotulo, valor: d.v, unidade: d.u, variacao: ref ? v[ano] / ref - 1 : null, serie: v.slice(ano, ano + 6), tela, col, lin, para, ...extra }
+    return { id, rotulo, valor: d.v, unidade: d.u, variacao: ref ? v[ano] / ref - 1 : null, serie: v.slice(ini, ini + 6), foco: ano - ini, tela, col, lin, para, ...extra }
   }
   const saida = { saida: true }
   return [
     no('trafego', 'Tráfego', 'vdm', 'premissas', 0, 0, 'receita', { valor: fmt(s.vdm[ano]), unidade: 'veíc./dia' }),
     no('tarifa', 'Tarifa leve', 'tarifa', 'premissas', 0, 1, 'receita', { valor: fmt(s.tarifa[ano], 2), unidade: 'R$ em dez' }),
     no('pessoal', 'Folha', 'pessoal', 'folha', 0, 3, 'custos', saida), no('operacao', 'Opex', 'operacao', 'opex', 0, 4, 'custos', saida), no('contratuais', 'Custos contratuais', 'contratuais', 'opex', 0, 5, 'custos', saida),
-    no('receita', 'Receita bruta', 'receita', 'receita', 1, 0.5, 'ebitda'), no('tributos', 'Tributos sobre a receita', 'tributos', 'dre', 1, 2, 'ebitda', saida), no('custos', 'Custos', 'custos', 'mapa', 1, 4, 'ebitda', saida),
+    no('receita', 'Receita bruta', 'receita', 'receita', 1, 0.5, 'ebitda'), no('tributos', 'Tributos', 'tributos', 'dre', 1, 2, 'ebitda', saida), no('custos', 'Custos', 'custos', 'mapa', 1, 4, 'ebitda', saida),
     no('ebitda', 'EBITDA', 'ebitda', 'dre', 2, 2, 'caixa', { resultado: true }),
-    no('ir', 'IR e CSLL pagos', 'ir', 'fluxo', 3, 0.5, 'caixa', saida), no('invest', 'Investimentos', 'invest', 'capex', 3, 3, 'caixa', saida), no('servico', 'Juros e amortização', 'servico', 'divida', 3, 4, 'caixa', saida), no('divid', 'Dividendos', 'dividendos', 'fluxo', 3, 5, 'caixa', saida),
-    no('caixa', 'Caixa em dezembro', 'caixa', 'fluxo', 4, 2, undefined, { resultado: true }),
+    no('ir', 'IR e CSLL pagos', 'ir', 'fluxo', 3, 0.5, 'caixa', saida), no('invest', 'Investimentos', 'invest', 'capex', 3, 3, 'caixa', saida), no('servico', 'Juros e parcelas', 'servico', 'divida', 3, 4, 'caixa', saida), no('divid', 'Dividendos', 'dividendos', 'fluxo', 3, 5, 'caixa', saida),
+    no('caixa', 'Caixa em dez.', 'caixa', 'fluxo', 4, 2, undefined, { resultado: true }),
   ]
 }
 

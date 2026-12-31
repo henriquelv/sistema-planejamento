@@ -3,7 +3,7 @@ import { reais } from './alertas'
 import { useLargura } from './largura'
 import type { Marco } from './marcos'
 
-const PINO = 44 // largura do marcador: o centro dele cai exatamente sobre o ano
+const PINO = 60 // folga das pontas: 8 px da margem do controle mais 44 px do marcador, para o centro cair sobre o ano
 
 /** Curva que passa por todos os pontos sem inventar altos e baixos. */
 function curva(pts: [number, number][]) {
@@ -35,7 +35,7 @@ export function Estrada({ anoInicial, receita, ebitda, marcos, ano, aoMudar }: {
         <line x1="0" x2={x(ano)} y1={pista + alt / 2} y2={pista + alt / 2} className="es-faixa andada" />
         <line x1={x(ano)} x2={x(ano)} y1={y(receita[ano])} y2={pista} className="es-guia" />
         <circle cx={x(ano)} cy={y(receita[ano])} r="5" className="es-ponto" /><circle cx={x(ano)} cy={y(ebitda[ano])} r="5" className="es-ponto turq" />
-        {receita.map((_, i) => ((n - 1 - i) % passo === 0 || i === ano) && !(i !== ano && Math.abs(i - ano) < passo && Math.abs(x(i) - x(ano)) < 44) && <text key={i} x={x(i)} y={H - 6} textAnchor="middle" className={i === ano ? 'atual' : ''}>{anoInicial + i}</text>)}
+        {receita.map((_, i) => ((n - 1 - i) % passo === 0 || i === ano) && (i === ano || (Math.abs(x(i) - x(ano)) >= (ano === 0 || ano === n - 1 ? 58 : 46) && (i === n - 1 || x(n - 1) - x(i) >= 56))) && <text key={i} x={x(i)} y={H - 6} textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'} className={i === ano ? 'atual' : ''}>{anoInicial + i}</text>)}
       </svg>
       {placas.map((m) => m.fila >= 0 && <span key={m.rot} className={`es-placa ${m.fim ? 'fim' : ''}`} style={{ top: m.fila * 28, ...(m.fim ? { right: L - m.px } : { left: m.px }) }}><b>{Math.floor(m.t)}</b> {m.rot}</span>)}
       {aoMudar && <input type="range" min={0} max={n - 1} step={1} value={ano} disabled={n < 2} onChange={(e) => aoMudar(Number(e.target.value))} style={{ top: pista + alt / 2 - 22 }}

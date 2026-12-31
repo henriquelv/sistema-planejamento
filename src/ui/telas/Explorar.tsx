@@ -1,4 +1,5 @@
 // Telas para explorar os números: análise livre, sensibilidade e busca de meta.
+import { reais } from '../alertas'
 import { useDeferredValue, useMemo, useState } from 'react'
 import { DIMENSOES, fatosDe, pivotar, rotuloDe, type Dimensao, type Fato, type Medida } from '../../dominio/analise'
 import { ALAVANCAS, buscarMeta, sensibilidade, valorDaMetrica, type Metrica } from '../../dominio/cenario'
@@ -11,7 +12,6 @@ import { CampoNum } from '../campos'
 import { Aviso, Cabecalho, Cartao, Icone } from '../comp'
 import { BarrasDeitadas, Tornado } from '../Desenhos'
 import { fmt, fmtCompacto, fmtPct } from '../format'
-import { dinheiro } from '../pontes'
 import { DRE } from '../relatorio'
 import { useApp } from '../store'
 
@@ -107,7 +107,6 @@ export function TelaAnalise() {
 
 const METRICAS: { id: Metrica; rot: string; com: string }[] = [{ id: 'DRE910', rot: 'EBITDA', com: 'o EBITDA' }, { id: 'DRE900', rot: 'Resultado líquido', com: 'o resultado líquido' }, { id: 'saldoFinal', rot: 'Caixa em dezembro', com: 'o caixa em dezembro' }, { id: 'DRE100', rot: 'Receita', com: 'a receita' }]
 export const passoTexto = (a: { passo: number; dec: number; pontos: boolean }) => (a.pontos ? `${fmt(a.passo * 100, a.dec)} ponto` : fmtPct(a.passo, a.dec))
-const reais = (n: number) => { const d = dinheiro(n); return `R$ ${d.v} ${d.u.replace('R$ ', '')}` }
 
 export function TelaMetas() {
   const { plano, irPara, usuario } = useApp()

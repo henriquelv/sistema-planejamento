@@ -12,11 +12,12 @@ export function fmt(n: number | null | undefined, dec = 0): string {
 }
 export function fmtPct(n: number | null | undefined, dec = 1): string {
   if (n === null || n === undefined || Number.isNaN(n)) return '-'
-  return `${nf(dec).format(n * 100).replace('-', '−')}%`
+  return `${fmt(n * 100, dec)}%`
 }
 /** Valores grandes em R$ milhões ou bilhões, para os indicadores. */
 export function fmtCompacto(milhares: number): { v: string; u: string } {
   const a = Math.abs(milhares)
+  if (a < 0.5) return { v: '0', u: '' } // zero não tem unidade
   const limpo = (t: string) => t.replace(/,0+$/, '')
   if (a >= 1e6) return { v: limpo(fmt(milhares / 1e6, 2)), u: 'bi' }
   if (a >= 1e3) return { v: limpo(fmt(milhares / 1e3, 1)), u: 'mi' }
