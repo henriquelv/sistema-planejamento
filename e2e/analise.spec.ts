@@ -150,3 +150,10 @@ test('celular: o botão Voltar fecha o menu aberto', async ({ page }) => {
   await page.goBack()
   await expect(page.getByRole('dialog', { name: 'Menu' })).toHaveCount(0)
 })
+
+test('RNF-01: no Orçado x real a Área de negócio não vê o EBITDA da empresa', async ({ page }) => {
+  await abrir(page, 'painel'); await comoUsuario(page, 'Aldo Ferraz'); await page.goto('/#/orcadoreal')
+  await expect(page.locator('main h1')).toHaveText('Orçado x real')
+  await expect(page.locator('main')).toContainText('Manutenção de pavimento')
+  await expect(page.locator('main')).not.toContainText('EBITDA')
+})

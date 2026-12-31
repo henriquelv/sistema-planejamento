@@ -56,7 +56,7 @@ export function TelaOrcadoReal() {
   const realPorConta = new Map(real.detalheCustos.map((d) => [d.conta, d]))
   return (
     <>
-      <Cabecalho titulo="Orçado x real" destaque={Math.abs(dEb.absoluta) < 0.5 ? `Até ${mesCurto(mes, a0)}, o EBITDA acumulado está igual ao orçado.` : `Até ${mesCurto(mes, a0)}, o EBITDA acumulado ficou R$ ${fmtCompacto(Math.abs(dEb.absoluta)).v} ${fmtCompacto(Math.abs(dEb.absoluta)).u} ${dEb.absoluta < 0 ? 'abaixo' : 'acima'} do orçado (${fmtPct(dEb.percentual)}).`} texto={`Comparação do mês e do acumulado até o mês de corte (${nomeMes(mesCorte - 1)} de ${a0}). Realizado simulado nesta demonstração.`}
+      <Cabecalho titulo="Orçado x real" destaque={!macro ? `Até ${mesCurto(mes, a0)}, ${exigem.length} de ${desp.length} contas suas pedem justificativa.` : Math.abs(dEb.absoluta) < 0.5 ? `Até ${mesCurto(mes, a0)}, o EBITDA acumulado está igual ao orçado.` : `Até ${mesCurto(mes, a0)}, o EBITDA acumulado ficou R$ ${fmtCompacto(Math.abs(dEb.absoluta)).v} ${fmtCompacto(Math.abs(dEb.absoluta)).u} ${dEb.absoluta < 0 ? 'abaixo' : 'acima'} do orçado (${fmtPct(dEb.percentual)}).`} texto={`Comparação do mês e do acumulado até o mês de corte (${nomeMes(mesCorte - 1)} de ${a0}). Realizado simulado nesta demonstração.`}
         acoes={<><CampoNum rotulo="Destacar variação acima de" valor={limite} escala={100} sufixo="%" dec={0} min={0} max={5} onChange={setLimite} /><label className="campo"><span className="rotulo" style={{ minHeight: 0 }}>Mês</span><select value={mes} onChange={(e) => setMes(Number(e.target.value))}>{Array.from({ length: mesCorte }, (_, i) => <option key={i} value={i}>{mesCurto(i, a0)}</option>)}</select></label></>} />
       {macro ? (
         <>
