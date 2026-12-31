@@ -43,10 +43,10 @@ export const FLUXO: LinhaRel[] = [
 ]
 
 export const BALANCO: LinhaRel[] = [
-  { ...b('disponivel', 'Disponível'), grupo: 'Ativo' }, b('aplicacoes', 'Aplicações financeiras'), b('contasReceber', 'Contas a receber'), b('permanente', 'Permanente'),
+  { ...b('disponivel', 'Disponível'), grupo: 'Ativo' }, b('aplicacoes', 'Aplicações financeiras'), b('numerarioTransito', 'Numerário em trânsito'), b('contasReceber', 'Contas a receber'), b('permanente', 'Permanente'),
   b('ativoTotal', 'Total do ativo', 0, true),
   { ...b('fornecedores', 'Fornecedores'), grupo: 'Passivo e patrimônio líquido' }, b('tributos', 'Tributos'), b('impostoRendaAPagar', 'IR e CSLL a pagar'), b('dividendosAPagar', 'Dividendos a pagar'),
-  b('emprestimos', 'Empréstimos'), b('patrimonioLiquido', 'Patrimônio líquido'), b('passivoTotal', 'Total do passivo', 0, true),
+  b('emprestimos', 'Empréstimos'), b('emprestimosCurto', 'Empréstimos, curto prazo', 2), b('emprestimosLongo', 'Empréstimos, longo prazo', 2), b('patrimonioLiquido', 'Patrimônio líquido'), b('passivoTotal', 'Total do passivo', 0, true),
   { cod: 'check', rotulo: 'Conferência (ativo menos passivo)', nivel: 0, fonte: 'balanco', anual: 'ultimo' },
 ]
 
@@ -96,14 +96,17 @@ export const EXPLICACOES: Record<string, Explicacao> = {
   DRE920: { formula: 'EBITDA / receita líquida; no ano, recalculada sobre os totais do ano', premissas: [], origem: 'RN-DRE-07, RN-LP' },
   recebimentos: { formula: 'Receita rateada pelos dias conforme o prazo D+N do canal, mais o que sobrou do mês anterior', premissas: ['Prazo de recebimento por canal'], origem: 'RN-FC-01' },
   tributosPagos: { formula: 'Tributos apurados no mês anterior (inclui os da receita financeira)', premissas: [], origem: 'RN-FC-03' },
-  custosPagos: { formula: 'Custos do mês conforme a fração paga no mês e o restante no mês seguinte; férias e 13º nos meses parametrizados', premissas: ['Pagamento no mês por rubrica', 'Meses de pagamento de férias e 13º'], origem: 'RN-FC-04, RN-FOL-08' },
+  custosPagos: { formula: 'Custos conforme a parte paga no mês e nos três meses seguintes, por rubrica; férias e 13º nos meses parametrizados', premissas: ['Prazo de pagamento por rubrica', 'Meses de pagamento de férias e 13º'], origem: 'RN-FC-04 e 05, RN-FOL-08' },
   juros: { formula: 'Mesmo valor da despesa de juros na DRE', premissas: ['Contratos'], origem: 'RN-FC-06' },
   amortizacao: { formula: 'Parcela de principal do cronograma de cada contrato (SAC ou Price)', premissas: ['Contratos'], origem: 'RN-FIN-03 e 07' },
   captacao: { formula: 'Captação digitada mais a sugerida para manter o caixa mínimo', premissas: ['Caixa mínimo'], origem: 'RN-FIN-05 e 06' },
   dividendosPagos: { formula: 'Dividendos declarados no mês anterior (payout sobre o lucro líquido do mês anterior)', premissas: ['Payout'], origem: 'RN-FC-09' },
   geracaoDeCaixa: { formula: 'Soma de todos os recebimentos e pagamentos do mês', premissas: [], origem: 'RN-FC-10' },
   saldoFinal: { formula: 'Saldo inicial + geração de caixa; é o saldo inicial do mês seguinte', premissas: [], origem: 'RN-FC-07 e 10' },
-  ativoTotal: { formula: 'Disponível + aplicações + contas a receber + permanente', premissas: [], origem: 'RN-BAL-01' },
+  numerarioTransito: { formula: 'Receita da cobrança manual do mês que só é creditada no mês seguinte, conforme o prazo D+N do canal', premissas: ['Prazo de recebimento manual'], origem: 'RN-FC-02' },
+  emprestimosCurto: { formula: 'Principal dos contratos que vence nos 12 meses seguintes, mais a captação sugerida em aberto e os ajustes entre curto e longo prazo', premissas: ['Contratos', 'Ajustes de prazo'], origem: 'RN-BAL-03' },
+  emprestimosLongo: { formula: 'Empréstimos menos a parte de curto prazo', premissas: ['Contratos', 'Ajustes de prazo'], origem: 'RN-BAL-03' },
+  ativoTotal: { formula: 'Disponível + aplicações + numerário em trânsito + contas a receber + permanente', premissas: [], origem: 'RN-BAL-01' },
   passivoTotal: { formula: 'Fornecedores + tributos + IR a pagar + dividendos a pagar + empréstimos + patrimônio líquido', premissas: [], origem: 'RN-BAL-01' },
   check: { formula: 'Total do ativo menos total do passivo; esperado zero em todos os meses', premissas: [], origem: 'RN-BAL-05 e 06' },
 }

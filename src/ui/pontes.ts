@@ -33,7 +33,7 @@ export function resumoAnual(plano: Plano) {
     operacao: soma(r.dre.DRE210).map((v, i) => v - pessoal[i]), contratuais: soma(r.dre.DRE220), caixa: ult(r.fluxo.saldoFinal), tarifa: ult(plano.tarifaLeve),
     invest: abs(r.fluxo.investimentos), ir: abs(r.fluxo.impostoRendaPago), dividendos: abs(r.fluxo.dividendosPagos), servico: abs(r.fluxo.juros).map((v, i) => v + amort[i]),
     // Praças em operação em dezembro de cada ano, com o crescimento vegetativo (sem a sazonalidade, que só redistribui entre os meses).
-    vdm: receita.map((_, i) => p.pracas.filter((x) => (!x.inicio || x.inicio <= `${a0 + i}-12`) && (!x.fim || x.fim >= `${a0 + i}-12`)).reduce((t, x) => t + x.vdm, 0) * Math.pow(1 + p.crescimentoVegetativo, i)),
+    vdm: receita.map((_, i) => p.pracas.filter((x) => (!x.inicio || x.inicio <= `${a0 + i}-12`) && (!x.fim || x.fim >= `${a0 + i}-12`)).reduce((t, x) => t + x.vdm, 0) * plano.fatorTrafego[i]),
   }
 }
 

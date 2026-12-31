@@ -14,11 +14,12 @@ const ROTULOS: Record<string, string> = {
   aliquotaAdicional: 'Adicional de IR', manual: 'Prazo manual', avi: 'Prazo AVI', acessoria: 'Prazo acessório', fimConcessao: 'Fim da concessão',
   realizadoNoPeriodo: 'Realizado do período', indice: 'Índice', principal: 'Principal', taxaAnual: 'Taxa anual', prazoMeses: 'Prazo (meses)',
   carenciaMeses: 'Carência (meses)', valor: 'Valor', inicio: 'Início', fim: 'Fim', percentual: 'Dissídio', mesDataBase: 'Mês da data-base',
+  indiceAno2: 'Índice do 2º ano', pagamentoFracionado: 'Prazo de pagamento', porAno: 'Por ano', quantidadeMes: 'Quantitativo por mês', crescimentoQuadro: 'Crescimento do quadro',
   quantidade: 'Quantidade', salario: 'Salário', beneficios: 'Benefícios', aliquota: 'Alíquota',
 }
 const GRUPOS: Record<string, string> = {
   pracas: 'Praça', contratos: 'Contrato', opex: 'Opex', investimentos: 'Investimento', sindicatos: 'Sindicato', linhas: 'Folha',
-  indicadores: 'Indicador', ajustesVdm: 'Ajuste de VDM', vigencias: 'Vigência', sazonalidade: 'Sazonalidade',
+  ajustesPrazo: 'Ajuste de prazo', indicadores: 'Indicador', ajustesVdm: 'Ajuste de VDM', vigencias: 'Vigência', sazonalidade: 'Sazonalidade',
 }
 
 const humanizar = (k: string) => ROTULOS[k] ?? (k.includes(' ') ? k : k.replace(/([A-Z])/g, ' $1').toLowerCase().replace(/^./, (c) => c.toUpperCase()))

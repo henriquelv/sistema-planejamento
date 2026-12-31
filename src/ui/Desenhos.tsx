@@ -2,7 +2,7 @@
 import { fmt } from './format'
 import { dinheiro } from './pontes'
 
-const TONS = ['#0b409c', '#007a8f', '#4d74bd', '#6d7b92', '#7fb8c6', '#a3b0c4']
+const TONS = ['#0b409c', '#007a8f', '#4d74bd', '#6d7b92', '#7fb8c6', '#a3b0c4', '#1c2f5c']
 const reais = (n: number) => { const d = dinheiro(n); return `R$ ${d.v} ${d.u.replace('R$ ', '')}` }
 
 /** Duas composições do mesmo tamanho, uma sobre a outra: ativo e passivo precisam terminar juntos. */

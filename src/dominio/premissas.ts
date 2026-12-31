@@ -13,6 +13,8 @@ export interface Sindicato { id: string; nome: string; mesDataBase: number; perc
 export interface LinhaFolha {
   cc: string; funcao: string; nivel: string; sindicato: string
   quantidade: number; salario: number; beneficios: number
+  /** Quantitativo importado de cada mês do 1º ano (RN-FOL-03); dezembro é a base dos anos seguintes. */
+  quantidadeMes?: number[]
 }
 export interface LinhaOpex {
   id: string; cc: string; conta: string; nome: string; rubrica: CodigoCusto
@@ -20,8 +22,10 @@ export interface LinhaOpex {
   realizadoNoPeriodo: number; mesesDoPeriodo: number; indice: number
   /** Conta de exceção com regra própria (RN-OPX-04). */
   regra?: { tipo: 'percentualReceita'; pct: number }
-  /** OBZ ou digitação por mês do primeiro ano (RN-OPX-06). */
-  manual?: (number | undefined)[]
+  /** Índice só do 2º ano (RN-OPX-09); do 3º em diante volta a valer `indice`. */
+  indiceAno2?: number
+  /** OBZ ou digitação por mês, do 1º ao 24º mês (RN-OPX-06 e 09). */
+  manual?: (number | null | undefined)[]
   justificativa?: string
   intercompany?: boolean
 }
@@ -32,6 +36,12 @@ export interface Contrato {
   inicio?: number
 }
 export interface AjusteVdm { praca: string; mes: number; fator: number; motivo: string; autor: string }
+
+/** RN-BAL-03: passa dívida do longo para o curto prazo (negativo: o contrário) a partir do mês. O total da dívida não muda. */
+export interface AjustePrazo { id: string; mes: string; valor: number; motivo: string; autor: string }
+
+/** Premissas que podem ter valor próprio em um ano (RN-FOL-07, RN-LP-04). */
+export type ChaveAno = 'indiceTarifa' | 'crescimentoVegetativo' | 'cdiMensal' | 'crescimentoQuadro' | 'encargos' | `dissidio:${string}`
 
 export interface Indicador { id: string; nome: string; formula: string; formato: 'moeda' | 'pct' | 'numero' }
 
@@ -59,6 +69,11 @@ export interface Premissas {
   }
   opex: LinhaOpex[]
   pagamentoNoMes: Partial<Record<CodigoCusto, number>>
+  /** Parte paga no mês do custo e em cada um dos três seguintes; soma 100% (RN-FC-05). Substitui pagamentoNoMes na rubrica. */
+  pagamentoFracionado?: Partial<Record<CodigoCusto, number[]>>
+  ajustesPrazo?: AjustePrazo[]
+  /** Valor próprio de cada ano do plano, pela posição (0 = 1º ano). Vazio usa o valor padrão. */
+  porAno?: Partial<Record<ChaveAno, (number | null)[]>>
   // Capex, dívida e caixa
   depreciacaoExistente: number
   investimentos: Investimento[]
@@ -74,6 +89,12 @@ export interface Premissas {
   caixaMinimo: number
   /** Quita a captação sugerida com a sobra de caixa. Padrão: sim. Confirmar a política com a Tesouraria. */
   quitarCaptacaoComSobra?: boolean
+  /** Realizado importado do ano, por linha ou conta e mês (RF-02, RF-18). Mês vazio segue o realizado de demonstração. */
+  realizado?: Record<string, (number | null)[]>
+  /** Receita real do ano anterior por praça, para comparar com o plano (RF-02). `mes` vai de 0 a 11. */
+  receitaReal?: { praca: string; mes: number; valor: number }[]
+  /** Revisão da previsão, em R$ mil por mês: pedagio, acessoria, capex ou código da rubrica de custo (RN-FOR-05). */
+  revisaoPrevisao?: Record<string, (number | null)[]>
   /** Indicadores criados pela Controladoria, sem novo desenvolvimento (RF-34, RF-40). */
   indicadores?: Indicador[]
   /** Desvio sobre a média que exige justificativa no Opex (RN-OPX-08). Só a Controladoria altera. */

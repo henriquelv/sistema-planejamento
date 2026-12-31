@@ -10,6 +10,7 @@ import { COR, Grafico } from '../charts'
 import { CampoNum, useEditor } from '../campos'
 import { anoMesLegivel, dataHora, fmt, fmtCompacto, fmtPct, lerNumero, mesCurto, nomeMes } from '../format'
 import { useApp } from '../store'
+import { PrazosDePagamento, PremissasPorAno } from '../PorAno'
 import { marcasAnuais } from '../marcos'
 import { anosDe, ratear } from '../../engine/longoprazo'
 import { exigeJustificativa } from '../../engine/opex'
@@ -36,7 +37,7 @@ function Secao({ id, titulo, texto, children }: { id: string; titulo: string; te
   )
 }
 
-const SECOES = [['cfg-alavancas', 'O que mais move o resultado'], ['cfg-horizonte', 'Horizonte do plano'], ['cfg-receita', 'Receita e tarifa'], ['cfg-custos', 'Folha, caixa e dívida'], ['cfg-lalur', 'IR e CSLL (LALUR)'], ['cfg-tributos', 'Tributos com vigência']]
+const SECOES = [['cfg-alavancas', 'O que mais move o resultado'], ['cfg-horizonte', 'Horizonte do plano'], ['cfg-receita', 'Receita e tarifa'], ['cfg-anos', 'Valores próprios por ano'], ['cfg-custos', 'Folha, caixa e dívida'], ['cfg-pagamento', 'Prazo de pagamento'], ['cfg-lalur', 'IR e CSLL (LALUR)'], ['cfg-tributos', 'Tributos com vigência']]
 
 export function TelaPremissas() {
   const { podeEditar, alterar, p } = useEditor()
@@ -121,6 +122,9 @@ export function TelaPremissas() {
               ))}
             </div>
           </Secao>
+          <Secao id="cfg-anos" titulo="Valores próprios por ano" texto="Para quando um ano foge do padrão, como o 2º ano do orçamento. Cada ano compõe sobre o anterior.">
+            <PremissasPorAno />
+          </Secao>
           <Secao id="cfg-custos" titulo="Folha, caixa e dívida" texto="Encargos, provisões, rendimento do caixa e o piso de caixa.">
             <div className="forma">
               {pc('Encargos sociais e trabalhistas', p.folha.encargos, (x, v) => { x.folha.encargos = v })}
@@ -136,6 +140,9 @@ export function TelaPremissas() {
                 <small>Política a confirmar com a Tesouraria. Desligada, a captação fica em aberto até o fim.</small>
               </label>
             </div>
+          </Secao>
+          <Secao id="cfg-pagamento" titulo="Prazo de pagamento" texto="Quanto de cada custo é pago no próprio mês e nos três seguintes. Muda o caixa e os fornecedores do Balanço, não a DRE.">
+            <PrazosDePagamento />
           </Secao>
           <Secao id="cfg-lalur" titulo="IR e CSLL (LALUR)" texto="Base de cálculo do lucro real, com compensação de prejuízos limitada a 30% do lucro.">
             <div className="forma">
@@ -275,7 +282,7 @@ export function TelaFolha() {
   const pessoas = p.folha.linhas.filter((l) => verTudo || ccs.includes(l.cc)).reduce((a, l) => a + l.quantidade, 0)
   return (
     <>
-      <Cabecalho titulo="Folha" destaque={`${a0}: folha de R$ ${fmtCompacto(total[0]).v} ${fmtCompacto(total[0]).u} para ${fmt(pessoas)} pessoas, com encargos e provisões.`} texto="Custo médio por centro de custo, função e nível, multiplicado pelo quantitativo, com dissídio de cada sindicato a partir da sua data-base. Os dados aparecem agregados, sem identificar pessoas." />
+      <Cabecalho titulo="Folha" destaque={`${a0}: folha de R$ ${fmtCompacto(total[0]).v} ${fmtCompacto(total[0]).u} para ${fmt(pessoas)} pessoas, com encargos e provisões.`} texto="Custo médio por centro de custo, função e nível, multiplicado pelo quantitativo, com dissídio de cada sindicato a partir da sua data-base. Os dados aparecem agregados, sem identificar pessoas. Encargos, dissídio e quadro de um ano específico ficam em Premissas, Valores próprios por ano." />
       <div className="grade g3 tira">
         <Cartao className="kpi"><div className="rot">Quadro de pessoal</div><div className="val num">{fmt(pessoas)}<small>pessoas</small></div></Cartao>
         <Cartao className="kpi"><div className="rot">Custo de folha em {a0}</div><div className="val num">R$ {fmtCompacto(total[0]).v}<small>{fmtCompacto(total[0]).u}</small></div></Cartao>
@@ -320,11 +327,13 @@ export function TelaOpex() {
   const [detalhe, setDetalhe] = useState(() => window.innerWidth >= 1600)
   const [composicao, setComposicao] = useState(() => window.innerHeight >= 1000)
   const [recolhidos, setRecolhidos] = useState<Set<string>>(new Set())
+  const [anoOpex, setAnoOpex] = useState(0)
+  const nAnosOpex = Math.min(2, plano.meses / 12), ano = Math.min(anoOpex, nAnosOpex - 1), ini = ano * 12, anoTxt = a0 + ano
   const [filtroCc, setFiltroCc] = useState('todos'), [busca, setBusca] = useState('')
   const visiveis = plano.detalheCustos.filter((d) => d.rubrica !== 'DRE211' && (usuario.perfil === 'controladoria' || usuario.perfil === 'diretoria' || usuario.perfil === 'conselho' || ccs.includes(d.cc)))
     .sort((a, b) => a.cc.localeCompare(b.cc) || a.conta.localeCompare(b.conta))
   const linhasPorConta = new Map(p.opex.map((l) => [l.conta, l]))
-  const mediaDe = (l: Premissas['opex'][number]) => (l.realizadoNoPeriodo / l.mesesDoPeriodo) * (1 + l.indice)
+  const mediaDe = (l: Premissas['opex'][number]) => (l.realizadoNoPeriodo / l.mesesDoPeriodo) * (1 + l.indice) * (ano ? 1 + (l.indiceAno2 ?? l.indice) : 1)
 
   /** Valida o desvio de todos os meses antes de gravar. Sem justificativa, não grava e devolve 'justificar'. */
   const lancarLote = (conta: string, cc: string, nome: string, valores: Record<number, number | undefined>, justificativa?: string): 'ok' | 'recusado' | 'justificar' => {
@@ -338,9 +347,9 @@ export function TelaOpex() {
       const np = structuredClone(versao.premissas)
       const ln = np.opex.find((x) => x.conta === conta)!
       if (justificativa?.trim()) ln.justificativa = justificativa.trim()
-      ln.manual = ln.manual ?? Array(12).fill(undefined)
-      for (const [m, v] of Object.entries(valores)) ln.manual[Number(m)] = v
-      return lancar(e, versao.id, usuario, cc, { agora, premissas: np, registro: `lancamento:${versao.id}:${conta}`, anterior: '', novo: n === 1 ? `${mesCurto(Number(Object.keys(valores)[0]), a0)}: ${fmt(Object.values(valores)[0], 2)}` : `${n} meses` })
+      ln.manual = Array.from({ length: 24 }, (_, i) => ln.manual?.[i] ?? undefined)
+      for (const [m, v] of Object.entries(valores)) ln.manual[ini + Number(m)] = v
+      return lancar(e, versao.id, usuario, cc, { agora, premissas: np, registro: `lancamento:${versao.id}:${conta}`, anterior: '', novo: n === 1 ? `${mesCurto(ini + Number(Object.keys(valores)[0]), a0)}: ${fmt(Object.values(valores)[0], 2)}` : `${n} meses` })
     }, n > 1 ? `${n} meses lançados em ${nome}.` : undefined)
     return ok ? 'ok' : 'recusado'
   }
@@ -360,46 +369,48 @@ export function TelaOpex() {
       np.opex.find((x) => x.conta === conta)!.justificativa = t
       return justificar(e, versao.id, usuario, cc, { agora, premissas: np, registro: `justificativa:${versao.id}:${conta}`, anterior: '', novo: t })
     }, 'Justificativa registrada.')
-  const soma12 = (v: number[]) => v.slice(0, 12).reduce((x, y) => x + y, 0)
+  const doAno = (v: number[]) => v.slice(ini, ini + 12)
+  const soma12 = (v: number[]) => doAno(v).reduce((x, y) => x + y, 0)
   const filtradas = visiveis.filter((d) => (filtroCc === 'todos' || d.cc === filtroCc) && `${d.conta} ${d.nome}`.toLowerCase().includes(busca.toLowerCase()))
   const centros = [...new Set(visiveis.map((d) => d.cc))]
-  const somar = (ds: typeof visiveis) => Array.from({ length: 12 }, (_, m) => ds.reduce((t, d) => t + d.valores[m], 0))
-  const grupo = (id: string, codigo: string, nome: string, ds: typeof visiveis): LinhaGrade => { const v = somar(ds); return { id, codigo, nome, grupo: true, valores: v, total: soma12(v), info: ['', fmt(soma12(v) / 12)], dados: { 'data-cc': codigo } } }
+  const somar = (ds: typeof visiveis) => Array.from({ length: 12 }, (_, m) => ds.reduce((t, d) => t + d.valores[ini + m], 0)), somaMeses = (v: number[]) => v.reduce((x, y) => x + y, 0)
+  const grupo = (id: string, codigo: string, nome: string, ds: typeof visiveis): LinhaGrade => { const v = somar(ds); return { id, codigo, nome, grupo: true, valores: v, total: somaMeses(v), info: ['', fmt(somaMeses(v) / 12)], dados: { 'data-cc': codigo } } }
   const linhas: LinhaGrade[] = [...new Set(filtradas.map((d) => d.cc))].flatMap((cc) => {
     const ds = filtradas.filter((d) => d.cc === cc)
     return [grupo(cc, cc, NOME_CC[cc] ?? '', ds), ...ds.map((d): LinhaGrade => {
       const l = linhasPorConta.get(d.conta)!, emPend = pend?.conta === d.conta
       return {
         id: d.conta, codigo: d.conta, nome: d.nome, pai: cc, total: soma12(d.valores), dados: { 'data-cc': cc },
-        valores: d.valores.slice(0, 12).map((v, i) => (emPend && i in pend.valores ? pend.valores[i] ?? v : v)),
-        info: [l.regra ? 'regra' : fmtPct(l.indice), fmt(soma12(d.valores) / 12)],
+        valores: doAno(d.valores).map((v, i) => (emPend && i in pend.valores ? pend.valores[i] ?? v : v)),
+        info: [l.regra ? 'regra' : fmtPct(ano ? l.indiceAno2 ?? l.indice : l.indice), fmt(soma12(d.valores) / 12)],
         marca: l.justificativa ? <span className="g-marca" title={`Justificativa: ${l.justificativa}`}><Icone n="comentario" tam={13} /><span className="sr">com justificativa</span></span> : undefined,
-        estado: (i) => (l.regra ? 'regra' : emPend && i in pend.valores ? 'pendente' : l.manual?.[i] !== undefined ? 'alterada' : 'editavel'),
+        estado: (i) => (l.regra ? 'regra' : emPend && i in pend.valores ? 'pendente' : (l.manual?.[ini + i] ?? null) !== null ? 'alterada' : 'editavel'),
       }
     })]
   })
   const base = visiveis.reduce((t, d) => { const l = linhasPorConta.get(d.conta)!; return l.regra ? t : t + (l.realizadoNoPeriodo / l.mesesDoPeriodo) * 12 }, 0)
   const totalBase = visiveis.reduce((t, d) => (linhasPorConta.get(d.conta)!.regra ? t : t + soma12(d.valores)), 0)
   const total = visiveis.reduce((t, d) => t + soma12(d.valores), 0)
-  const alteradas = visiveis.reduce((t, d) => t + (linhasPorConta.get(d.conta)!.manual?.filter((v) => v !== undefined && v !== null).length ?? 0), 0)
+  const alteradas = visiveis.reduce((t, d) => t + (linhasPorConta.get(d.conta)!.manual?.slice(ini, ini + 12).filter((v) => v !== undefined && v !== null).length ?? 0), 0)
   const dAtual = visiveis.find((d) => d.conta === atual), lAtual = dAtual && linhasPorConta.get(dAtual.conta)
   const variacao = base ? totalBase / base - 1 : 0
   const semRegra = visiveis.map((d) => ({ d, l: linhasPorConta.get(d.conta)! })).filter((x) => !x.l.regra)
-  const indiceR = semRegra.reduce((t, { l }) => t + (l.realizadoNoPeriodo / l.mesesDoPeriodo) * 12 * l.indice, 0)
-  const etapasOpex = fechar({ rotulo: 'Base realizada em 12 meses', valor: base }, [{ rotulo: 'Correção pelos índices', valor: indiceR }, { rotulo: 'Valores alterados', valor: totalBase - base - indiceR }, { rotulo: 'Contas por regra', valor: total - totalBase }], { rotulo: `Orçado ${a0}`, valor: total })
-  const exportar = () => baixarXlsx('opex.xlsx', [{ nome: `Opex ${a0}`, linhas: [['CC', 'Conta', 'Descrição', `Total ${a0}`, ...Array.from({ length: 12 }, (_, i) => mesCurto(i, a0))], ...filtradas.map((d) => [d.cc, d.conta, d.nome, soma12(d.valores), ...d.valores.slice(0, 12)])] }])
+  const indiceR = semRegra.reduce((t, { l }) => t + (mediaDe(l) - l.realizadoNoPeriodo / l.mesesDoPeriodo) * 12, 0)
+  const etapasOpex = fechar({ rotulo: 'Base realizada em 12 meses', valor: base }, [{ rotulo: 'Correção pelos índices', valor: indiceR }, { rotulo: 'Valores alterados', valor: totalBase - base - indiceR }, { rotulo: 'Contas por regra', valor: total - totalBase }], { rotulo: `Orçado ${anoTxt}`, valor: total })
+  const exportar = () => baixarXlsx('opex.xlsx', [{ nome: `Opex ${anoTxt}`, linhas: [['CC', 'Conta', 'Descrição', `Total ${anoTxt}`, ...Array.from({ length: 12 }, (_, i) => mesCurto(ini + i, a0))], ...filtradas.map((d) => [d.cc, d.conta, d.nome, soma12(d.valores), ...doAno(d.valores)])] }])
 
   if (visiveis.length === 0) return <><Titulo titulo="Opex" /><Aviso>Você não tem centros de custo de Opex sob sua responsabilidade nesta versão.</Aviso></>
   return (
     <>
       <Titulo titulo="Opex" fatos={[
-        { r: `Total ${a0}, R$ mil`, v: fmt(total) }, { r: 'Média por mês', v: fmt(total / 12) },
+        { r: `Total ${anoTxt}, R$ mil`, v: fmt(total) }, { r: 'Média por mês', v: fmt(total / 12) },
         { r: 'Contra a base realizada', v: `${variacao >= 0 ? '+' : '−'}${fmtPct(Math.abs(variacao))}` },
         { r: 'Meses alterados', v: alteradas }, { r: 'Contas', v: visiveis.length },
       ]} acoes={podeEditar
         ? <CampoNum rotulo="Desvio que exige justificativa" valor={limite} escala={100} sufixo="%" min={0} max={5} dec={0} onChange={(v) => alterar('Limite de desvio do Opex', (x) => { x.limiteDesvioOpex = v }, fmtPct(limite, 0), fmtPct(v, 0))} />
         : <span className="muted peq">Desvio acima de <b>{fmtPct(limite, 0)}</b> exige justificativa. Valor definido pela Controladoria.</span>} />
       <div className="ferr nao-imprimir" role="toolbar" aria-label="Ferramentas do Opex">
+        {nAnosOpex > 1 && <label className="ferr-campo"><span>Ano</span><select className="sel" value={ano} onChange={(e) => { setAnoOpex(Number(e.target.value)); setPend(null) }}><option value={0}>{a0}</option><option value={1}>{a0 + 1}</option></select></label>}
         <label className="ferr-campo"><span>Centro de custo</span><select className="sel" value={filtroCc} onChange={(e) => setFiltroCc(e.target.value)}><option value="todos">Todos</option>{centros.map((cc) => <option key={cc} value={cc}>{cc} {NOME_CC[cc]}</option>)}</select></label>
         <label className="ferr-campo"><span className="sr">Buscar conta</span><input type="search" placeholder="Buscar conta" value={busca} onChange={(e) => setBusca(e.target.value)} /></label>
         <i />
@@ -421,12 +432,12 @@ export function TelaOpex() {
           <button className="btn" onClick={() => setPend(null)}>Cancelar</button>
         </div>
       )}
-      {composicao && <section className="bloco"><header><h2>Da base realizada ao orçado, {a0}</h2><span className="muted">R$</span></header><Cascata titulo={`Opex de ${a0}, da base realizada ao orçado`} etapas={etapasOpex} altura={190} aproximar /></section>}
+      {composicao && <section className="bloco"><header><h2>Da base realizada ao orçado, {anoTxt}</h2><span className="muted">R$</span></header><Cascata titulo={`Opex de ${anoTxt}, da base realizada ao orçado`} etapas={etapasOpex} altura={190} aproximar /></section>}
       <div className={`area ${detalhe ? 'com-detalhe' : ''}`}>
-        <Grade rotulo={`Opex de ${a0} por centro de custo e conta, em R$ mil`} linhas={linhas} recolhidos={recolhidos}
+        <Grade key={ano} rotulo={`Opex de ${anoTxt} por centro de custo e conta, em R$ mil`} linhas={linhas} recolhidos={recolhidos}
           aoRecolher={(id) => setRecolhidos((r) => { const n = new Set(r); if (!n.delete(id)) n.add(id); return n })}
-          cabecalhoNome="Centro de custo e conta" cabecalhoInfo={['Índice', 'Média']} cabecalhoTotal={`Total ${a0}`} tipoTotal="orcado"
-          colunas={Array.from({ length: 12 }, (_, i) => ({ rotulo: mesCurto(i, a0), tipo: 'orcado' }))}
+          cabecalhoNome="Centro de custo e conta" cabecalhoInfo={['Índice', 'Média']} cabecalhoTotal={`Total ${anoTxt}`} tipoTotal="orcado"
+          colunas={Array.from({ length: 12 }, (_, i) => ({ rotulo: mesCurto(ini + i, a0), tipo: 'orcado' }))}
           rodape={{ ...grupo('total', '', 'Total', filtradas), grupo: false }}
           selecionada={atual ?? undefined} aoSelecionar={setAtual}
           aoLancar={(conta, valores) => { const d = visiveis.find((x) => x.conta === conta)!; return tentar(d.conta, d.cc, d.nome, valores) === 'ok' }}
@@ -444,11 +455,14 @@ export function TelaOpex() {
                       <div><dt>Média do período</dt><dd>{fmt(lAtual.realizadoNoPeriodo / lAtual.mesesDoPeriodo, 1)}</dd></div>
                       <div><dt>Índice de correção</dt><dd>{fmtPct(lAtual.indice)}</dd></div>
                       <div><dt>Média corrigida</dt><dd>{fmt(mediaDe(lAtual), 1)}</dd></div></>}
-                    <div className="forte"><dt>Total {a0}</dt><dd>{fmt(soma12(dAtual.valores))}</dd></div>
+                    <div className="forte"><dt>Total {anoTxt}</dt><dd>{fmt(soma12(dAtual.valores))}</dd></div>
                   </dl>
                 </section>
+                {!lAtual.regra && podeEditar && <section className="indices-conta"><h3>Índices da conta</h3>
+                  <CampoNum rotulo="Todo ano" valor={lAtual.indice} escala={100} sufixo="%" min={-0.5} max={1} onChange={(v) => alterar(`Índice de ${dAtual.nome}`, (x) => { x.opex.find((l) => l.conta === dAtual.conta)!.indice = v }, fmtPct(lAtual.indice), fmtPct(v))} />
+                  {nAnosOpex > 1 && <CampoNum rotulo={`Só em ${a0 + 1}`} valor={lAtual.indiceAno2 ?? lAtual.indice} escala={100} sufixo="%" min={-0.5} max={1} onChange={(v) => alterar(`Índice de ${dAtual.nome} em ${a0 + 1}`, (x) => { x.opex.find((l) => l.conta === dAtual.conta)!.indiceAno2 = v }, fmtPct(lAtual.indiceAno2 ?? lAtual.indice), fmtPct(v))} />}</section>}
                 <section><h3>Mês a mês</h3>
-                  <Grafico titulo={`${dAtual.nome} por mês`} tipo="barras" altura={130} rotulos={Array.from({ length: 12 }, (_, i) => mesCurto(i, a0).slice(0, 3))} series={[{ nome: 'Orçado', cor: COR.dest, valores: dAtual.valores.slice(0, 12) }]} /></section>
+                  <Grafico titulo={`${dAtual.nome} por mês`} tipo="barras" altura={130} rotulos={Array.from({ length: 12 }, (_, i) => mesCurto(i, a0).slice(0, 3))} series={[{ nome: 'Orçado', cor: COR.dest, valores: doAno(dAtual.valores) }]} /></section>
                 <form key={dAtual.conta + (lAtual.justificativa ?? '')} onSubmit={(e) => { e.preventDefault(); justificarLinha(dAtual.conta, dAtual.cc, String(new FormData(e.currentTarget).get('just')).trim()) }}>
                   <label className="campo"><span className="rotulo">Justificativa da conta</span><textarea name="just" rows={3} defaultValue={lAtual.justificativa ?? ''} /></label>
                   <button className="btn" type="submit">Salvar justificativa</button>

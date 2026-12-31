@@ -6,6 +6,7 @@ import { COR, Grafico } from '../charts'
 import { anosDe } from '../../engine/longoprazo'
 import { BALANCO, DRE, EXPLICACOES, FLUXO, serieAnual, serieMensal, type LinhaRel } from '../relatorio'
 import { useApp } from '../store'
+import { CampoNum, useEditor } from '../campos'
 import { marcasAnuais } from '../marcos'
 import { Composicao } from '../Desenhos'
 import { Cascata, type Etapa } from '../cascata'
@@ -184,9 +185,39 @@ export function TelaBalanco() {
         ? <Aviso tom="ok"><div className="aviso-linha"><span><b>Ativo e passivo batem em todos os {plano.meses} meses.</b> A versão pode ser enviada para aprovação.</span><button className="btn peq" onClick={() => irPara('versoes')}>Versões e aprovações</button></div></Aviso>
         : <Aviso tom="neg"><b>Ativo e passivo não batem em {falhas} {falhas === 1 ? 'mês' : 'meses'}.</b> A versão não pode ser enviada para aprovação.</Aviso>}
       <Cartao titulo={`O que a empresa tem e deve, ${plano.premissas.anoInicial + anoB}`} sub="As duas barras têm o mesmo tamanho: ativo igual a passivo mais patrimônio." acoes={<label className="campo-inline">Ano <select className="sel" value={anoB} onChange={(e) => setAnoB(Number(e.target.value))}>{anosDe(plano.resultado.balanco.ativoTotal, 'ultimo').map((_, i) => <option key={i} value={i}>{plano.premissas.anoInicial + i}</option>)}</select></label>}>
-        <Composicao barras={[parteB('Ativo', ['permanente', 'contasReceber', 'disponivel', 'aplicacoes']), parteB('Passivo e patrimônio', ['patrimonioLiquido', 'emprestimos', 'dividendosAPagar', 'fornecedores', 'impostoRendaAPagar', 'tributos'])]} /></Cartao>
+        <Composicao barras={[parteB('Ativo', ['permanente', 'contasReceber', 'numerarioTransito', 'disponivel', 'aplicacoes']), parteB('Passivo e patrimônio', ['patrimonioLiquido', 'emprestimosLongo', 'emprestimosCurto', 'dividendosAPagar', 'fornecedores', 'impostoRendaAPagar', 'tributos'])]} /></Cartao>
+      <CurtoELongoPrazo />
       <Cartao titulo="Balanço" sub="Saldos anuais são os de dezembro."><Tabela {...props} nomeArquivo="Balanço" /></Cartao>
     </>
+  )
+}
+
+/** RN-BAL-03: mostra a dívida por vencimento e deixa ajustar a divisão, sem mudar o total. */
+function CurtoELongoPrazo() {
+  const { plano, usuario } = useApp()
+  const { podeEditar, alterar, p } = useEditor()
+  const [f, setF] = useState({ mes: `${p.anoInicial}-12`, sentido: 1, valor: 0, motivo: '' })
+  const b = plano.resultado.balanco, a0 = p.anoInicial, curto = anosDe(b.emprestimosCurto, 'ultimo'), longo = anosDe(b.emprestimosLongo, 'ultimo')
+  const ajustes = p.ajustesPrazo ?? [], ok = f.valor > 0 && f.motivo.trim() && /^\d{4}-\d{2}$/.test(f.mes)
+  return (
+    <Cartao titulo="Dívida de curto e longo prazo" sub="Em dezembro de cada ano. Curto prazo é o principal que vence nos 12 meses seguintes, mais a captação sugerida em aberto.">
+      <Grafico titulo="Dívida de curto e longo prazo por ano" tipo="barras" altura={200} rotulos={curto.map((_, i) => String(a0 + i))} formatar={(n) => fmtCompacto(n).v + ' ' + fmtCompacto(n).u}
+        series={[{ nome: 'Longo prazo', cor: COR.dest, valores: longo }, { nome: 'Curto prazo', cor: COR.ocre, valores: curto }]} />
+      {ajustes.length > 0 && <div className="rolagem livre com-borda" style={{ margin: '14px 0 0' }}><table className="tab"><thead><tr><th>Ajuste a partir de</th><th style={{ textAlign: 'left' }}>Movimento</th><th>R$ mil</th><th style={{ textAlign: 'left' }}>Motivo</th><th style={{ textAlign: 'left' }}>Autor</th><th><span className="sr">Ações</span></th></tr></thead>
+        <tbody>{ajustes.map((a) => <tr key={a.id}><td>{a.mes.split('-').reverse().join('/')}</td><td style={{ textAlign: 'left' }}>{a.valor > 0 ? 'Do longo para o curto prazo' : 'Do curto para o longo prazo'}</td><td>{fmt(Math.abs(a.valor))}</td><td style={{ textAlign: 'left' }}>{a.motivo}</td><td style={{ textAlign: 'left' }}>{a.autor}</td>
+          <td><button className="btn peq fantasma" disabled={!podeEditar} onClick={() => alterar('Excluir ajuste de prazo da dívida', (x) => { x.ajustesPrazo = x.ajustesPrazo!.filter((k) => k.id !== a.id) }, fmt(a.valor), '')}>Excluir</button></td></tr>)}</tbody></table></div>}
+      {podeEditar && <form className="forma" style={{ marginTop: 16 }} onSubmit={(e) => {
+        e.preventDefault()
+        alterar('Ajuste de prazo da dívida', (x) => { x.ajustesPrazo = [...(x.ajustesPrazo ?? []), { id: `A${Date.now() % 1e7}`, mes: f.mes, valor: f.valor * f.sentido, motivo: f.motivo.trim(), autor: usuario.nome }] }, '', fmt(f.valor * f.sentido))
+        setF({ ...f, valor: 0, motivo: '' })
+      }}>
+        <label className="campo"><span className="rotulo">Ajustar a partir de</span><input type="month" value={f.mes} min={`${a0}-01`} max={`${a0 + plano.meses / 12 - 1}-12`} onChange={(e) => setF({ ...f, mes: e.target.value })} /></label>
+        <label className="campo"><span className="rotulo">Movimento</span><select value={f.sentido} onChange={(e) => setF({ ...f, sentido: Number(e.target.value) })}><option value={1}>Do longo para o curto prazo</option><option value={-1}>Do curto para o longo prazo</option></select></label>
+        <CampoNum rotulo="Valor do ajuste" sufixo="R$ mil" valor={f.valor} dec={0} min={0} aoVivo onChange={(v) => setF({ ...f, valor: v })} />
+        <label className="campo"><span className="rotulo">Motivo do ajuste</span><input value={f.motivo} onChange={(e) => setF({ ...f, motivo: e.target.value })} /></label>
+        <div className="linha-h" style={{ gridColumn: '1 / -1' }}><button className="btn prim" type="submit" disabled={!ok}>Registrar ajuste</button><small className="muted">O total da dívida não muda. O ajuste para no saldo disponível.</small></div>
+      </form>}
+    </Cartao>
   )
 }
 

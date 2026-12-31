@@ -50,6 +50,8 @@ export interface EntradaMensal {
   receitaFinanceira: {
     cdiMensal: number[]; percentualCDI: number; percentualAplicado: number
     aliquotaPIS: number; aliquotaCOFINS: number
+    /** Rendimento já realizado (importado): substitui o cálculo naquele mês (RF-18). */
+    realizado?: (number | null)[]
   }
   lalur: {
     aliquotaIR: number; aliquotaAdicional: number; limiteAdicionalMensal: number; aliquotaCSLL: number
@@ -134,7 +136,7 @@ export function calcularMensal(e: EntradaMensal): ResultadoMensal {
     'amortizacao', 'captacao', 'dividendosPagos', 'geracaoDeCaixa', 'ajusteCambial', 'saldoFinal',
   ])
   const balanco = mapa([
-    'disponivel', 'aplicacoes', 'contasReceber', 'permanente', 'ativoTotal', 'fornecedores', 'tributos',
+    'disponivel', 'aplicacoes', 'numerarioTransito', 'contasReceber', 'permanente', 'ativoTotal', 'fornecedores', 'tributos',
     'impostoRendaAPagar', 'dividendosAPagar', 'emprestimos', 'patrimonioLiquido', 'passivoTotal',
   ])
   const check = z()
@@ -185,6 +187,7 @@ export function calcularMensal(e: EntradaMensal): ResultadoMensal {
       })
       recebidoNoMes += p.noMes
       novoCarryReceber += p.proximoMes
+      if (c === 'DRE111') balanco.numerarioTransito[i] = p.proximoMes // RN-FC-02: cobrança manual ainda não creditada
     }
     recebidoNoMes += carryReceber
     dre.DRE120[i] = e.receita.DRE120[i]
@@ -230,7 +233,7 @@ export function calcularMensal(e: EntradaMensal): ResultadoMensal {
     dre.DRE605[i] = e.outrasDespesasFinanceiras[i]
 
     // 6. Receita financeira sobre o saldo final do mês anterior (RN-RFI-03)
-    const recFin = Math.max(saldoCaixa, 0) * rf.percentualAplicado * rf.cdiMensal[i] * rf.percentualCDI
+    const recFin = rf.realizado?.[i] ?? Math.max(saldoCaixa, 0) * rf.percentualAplicado * rf.cdiMensal[i] * rf.percentualCDI
     dre.DRE501[i] = recFin
     dre.DRE500[i] = recFin
     dre.DRE610[i] = recFin * rf.aliquotaPIS
@@ -309,9 +312,9 @@ export function calcularMensal(e: EntradaMensal): ResultadoMensal {
     const b = balanco
     b.disponivel[i] = f.saldoFinal[i]
     b.aplicacoes[i] = 0
-    b.contasReceber[i] = novoCarryReceber
+    b.contasReceber[i] = novoCarryReceber - b.numerarioTransito[i]
     b.permanente[i] = permanente
-    b.ativoTotal[i] = b.disponivel[i] + b.aplicacoes[i] + b.contasReceber[i] + b.permanente[i]
+    b.ativoTotal[i] = b.disponivel[i] + b.aplicacoes[i] + b.numerarioTransito[i] + b.contasReceber[i] + b.permanente[i]
     b.fornecedores[i] = fornecedores
     b.tributos[i] = apurado
     b.impostoRendaAPagar[i] = irPagar

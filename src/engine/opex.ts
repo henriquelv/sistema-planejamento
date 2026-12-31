@@ -6,7 +6,7 @@ export interface EntradaConta {
   indice: number
   mesesProjetados: number
   /** OBZ ou digitação: prevalece sobre a média quando o mês tem valor (RN-OPX-06). */
-  manual?: readonly (number | undefined)[]
+  manual?: readonly (number | null | undefined)[]
   /** Conta de exceção: regra própria, recebe o índice do mês (RN-OPX-04). */
   excecao?: (mes: number) => number
 }
@@ -15,7 +15,7 @@ export function projetarConta(e: EntradaConta): number[] {
   const media = projetarOpex({ realizadoAcumulado: e.realizadoNoPeriodo, mesesDoPeriodo: e.mesesDoPeriodo, indice: e.indice })
   return Array.from({ length: e.mesesProjetados }, (_, m) => {
     const digitado = e.manual?.[m]
-    if (digitado !== undefined) return digitado
+    if (digitado !== undefined && digitado !== null) return digitado // o backup em JSON grava mês vazio como null
     return e.excecao ? e.excecao(m) : media
   })
 }
