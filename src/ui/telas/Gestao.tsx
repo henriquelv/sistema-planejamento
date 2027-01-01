@@ -27,9 +27,33 @@ export const FLUXO_FC: Situacao[] = ['Em preparação', 'Aberta', 'Em consolida�
 const TIPO: Record<Versao['tipo'], string> = { orcamento: 'Orçamento', forecast: 'Previsão', longoPrazo: 'Longo prazo' }
 const MODULOS = ['Premissas', 'Receita', 'Folha', 'Opex', 'Capex', 'Empréstimos']
 
+/** As etapas da aprovação, iguais na Visão geral e em Versões. */
+export function Etapas({ versao }: { versao: Versao }) {
+  const etapas = versao.tipo === 'orcamento' ? FLUXO_ORC : FLUXO_FC, etapa = etapas.indexOf(versao.situacao)
+  return <ol>{etapas.map((e, i) => <li key={e} className={i < etapa ? 'feita' : i === etapa ? 'atual' : ''} aria-current={i === etapa ? 'step' : undefined}><span>{i < etapa ? <Icone n="ok" tam={13} /> : i + 1}</span><em title={e}>{e.replace(/^Em (aprovação d[ao] )?/, '').replace(/^./, (c) => c.toUpperCase())}</em></li>)}</ol>
+}
+
+/** Com o que comparar uma versão: a oficial aprovada; sem ela, qualquer outra. */
+const referencia = (versoes: Versao[], v: Versao) => versoes.find((x) => x.oficial && x.id !== v.id) ?? versoes.find((x) => x.id === v.origemId) ?? versoes.find((x) => x.id !== v.id)
+
+/** Para quem decide: o que levou o EBITDA da última aprovada ao desta versão e quais premissas mudaram. */
+function DesdeAUltima({ base, aoComparar }: { base: Versao; aoComparar: () => void }) {
+  const { plano, versao } = useApp()
+  const antes = useMemo(() => { try { return calcularPlano(base.premissas) } catch { return null } }, [base]), d = useMemo(() => diferencasPremissas(base.premissas, versao.premissas), [base, versao])
+  if (!antes) return null
+  const nome = (v: Versao) => v.nome.split(',')[0]
+  return (
+    <div className="desde">
+      <Cartao titulo={`O que muda no EBITDA desde ${base.nome}`} sub={`Primeiro ano de cada plano. ${base.nome} é a última versão aprovada como oficial.`}>
+        <Cascata titulo={`EBITDA de ${base.nome} a ${versao.nome}`} altura={290} cheia={590} aproximar aoAbrir={aoComparar} etapas={ponteEbitda(antes, plano, 0, 12, nome(base), nome(versao))} /></Cartao>
+      <Cartao titulo="Premissas que mudaram" acoes={d.length > 0 && <button className="btn peq" onClick={aoComparar}>{d.length > 6 ? `Ver as ${d.length}` : 'Comparar'}</button>}>
+        {d.length === 0 ? <p className="muted">Nenhuma premissa mudou.</p> : <ul className="mudou">{d.slice(0, 6).map((x, i) => <li key={i}><span>{x.rotulo}</span><s>{x.antes}</s><b>{x.depois}</b></li>)}</ul>}</Cartao>
+    </div>)
+}
+
 export function TelaVersoes() {
   const { estado, versao, trocarVersao, usuario, usuarios, agir, plano } = useApp()
-  const [vis, abas] = useVisao('versoes', [['aprovar', 'Aprovação'], ...(pode(usuario.perfil, 'consultarDemonstrativos') ? [['comparar', 'Comparar'] as const] : []), ['calendario', 'Calendário']])
+  const [vis, abas, abrirVisao] = useVisao('versoes', [['aprovar', 'Aprovação'], ...(pode(usuario.perfil, 'consultarDemonstrativos') ? [['comparar', 'Comparar'] as const] : []), ['calendario', 'Prazo e histórico']]), ref = referencia(estado.versoes, versao)
   const [rep, setRep] = useState(false)
   const [motivo, setMotivo] = useState('')
   const [mods, setMods] = useState<string[]>([])
@@ -41,6 +65,12 @@ export function TelaVersoes() {
   const meuNivel = nivelPerfil[sit] === usuario.perfil
   const historico = estado.aprovacoes.filter((a) => a.versaoId === versao.id)
   const aprova = () => agir((e, agora) => aprovar(e, versao.id, usuario, { agora }), 'Aprovado.')
+  const quadroHistorico = (
+      <Cartao titulo="Histórico de aprovações" className={historico.length === 0 ? 'compacto' : ''}>
+        {historico.length === 0 ? <p className="muted peq">Nenhuma decisão registrada nesta versão.</p> : (
+          <ul className="lista">{[...historico].reverse().map((a, i) => (
+            <li key={i}><Icone n={a.decisao === 'aprovou' ? 'ok' : 'alerta'} /><div><b>{a.nivel}: {a.decisao}</b> <span className="muted peq">em {dataHora(a.em)}</span>{a.motivo && <p>{a.motivo}</p>}</div></li>))}</ul>)}
+      </Cartao>)
   const fecharRep = () => { setRep(false); setMotivo(''); setMods([]) }
   return (
     <>
@@ -57,14 +87,7 @@ export function TelaVersoes() {
 
       <Cartao titulo={versao.nome}>
         <div className="etapa-mobile"><b>Etapa {Math.max(1, etapas.indexOf(sit) + 1)} de {etapas.length}: {sit}</b><div className="barra-etapa"><i style={{ width: `${((etapas.indexOf(sit) + 1) / etapas.length) * 100}%` }} /></div></div>
-        <ol className="lista etapas-lista" style={{ gridAutoFlow: 'column', gridAutoColumns: '1fr', overflowX: 'auto', gap: 6 }}>
-          {etapas.map((e, i) => {
-            const atual = etapas.indexOf(sit), feito = i < atual
-            return <li key={e} style={{ flexDirection: 'column', minWidth: 112, gap: 6 }}>
-              <span style={{ height: 4, width: '100%', borderRadius: 2, background: feito || i === atual ? 'var(--dest)' : 'var(--linha)', opacity: i === atual ? 1 : feito ? .55 : 1 }} />
-              <span className="peq" style={{ fontWeight: i === atual ? 600 : 400, color: i === atual ? 'var(--texto)' : 'var(--texto3)' }}>{e}</span></li>
-          })}
-        </ol>
+        <div className="processo etapas-v"><Etapas versao={versao} /></div>
         {pode(usuario.perfil, 'consultarDemonstrativos') && <dl className="tit-fatos em-decisao">{([['DRE100', 'Receita bruta'], ['DRE910', 'EBITDA'], ['DRE900', 'Resultado líquido'], ['saldoFinal', 'Caixa em dezembro']] as const).map(([cod, r]) => <div key={cod}><dt>{r}, {plano.premissas.anoInicial}</dt><dd><Origem cod={cod} ano={0} nome={r}>{reais(cod === 'saldoFinal' ? plano.resultado.fluxo.saldoFinal[11] : plano.resultado.dre[cod].slice(0, 12).reduce((t, v) => t + v, 0))}</Origem></dd></div>)}</dl>}
         <div className="sep" style={{ margin: '16px 0' }} />
         <div className="linha-h">
@@ -85,13 +108,10 @@ export function TelaVersoes() {
         {versao.modulosReabertos?.length ? <p style={{ marginTop: 8 }}>Módulos reabertos: {versao.modulosReabertos.map((m) => <Chip key={m} tom="alerta">{m}</Chip>)}</p> : null}
       </Cartao>
 
-      <Cartao titulo="Histórico de aprovações" className={historico.length === 0 ? 'compacto' : ''}>
-        {historico.length === 0 ? <p className="muted peq">Nenhuma decisão registrada nesta versão.</p> : (
-          <ul className="lista">{[...historico].reverse().map((a, i) => (
-            <li key={i}><Icone n={a.decisao === 'aprovou' ? 'ok' : 'alerta'} /><div><b>{a.nivel}: {a.decisao}</b> <span className="muted peq">em {dataHora(a.em)}</span>{a.motivo && <p>{a.motivo}</p>}</div></li>))}</ul>)}
-      </Cartao>
+      {ref && pode(usuario.perfil, 'consultarDemonstrativos') && <DesdeAUltima base={ref} aoComparar={() => abrirVisao('comparar')} />}
+      {historico.length > 0 && quadroHistorico}
       </>}
-      {vis === 'calendario' && <>
+      {vis === 'calendario' && <div className="desde">
       <Cartao titulo="Calendário de planejamento" sub="Só aceita lançamentos entre as duas datas.">
         <div className="linha-h" style={{ alignItems: 'flex-end' }}>
           <label className="campo"><span className="rotulo" style={{ minHeight: 0 }}>Início</span><input type="date" value={cal.inicio} onChange={(e) => setCal({ ...cal, inicio: e.target.value })} /></label>
@@ -101,8 +121,8 @@ export function TelaVersoes() {
           {cal.inicio === estado.calendario.inicio && cal.fim === estado.calendario.fim && <span className="muted peq" style={{ alignSelf: 'flex-end', lineHeight: '40px' }}>Altere uma das datas para aplicar.</span>}
         </div>
       </Cartao>
-
-      </>}
+      {quadroHistorico}
+      </div>}
       {vis === 'comparar' && <>
       <CompararVersoes />
       </>}
@@ -132,9 +152,9 @@ function OQueMudou({ a, b }: { a: { nome: string; premissas: import('../../domin
 }
 
 function CompararVersoes() {
-  const { estado } = useApp()
-  const [a, setA] = useState(estado.versoes[0]?.id ?? '')
-  const [b, setB] = useState(estado.versoes[1]?.id ?? estado.versoes[0]?.id ?? '')
+  const { estado, versao } = useApp()
+  const [a, setA] = useState(versao.id)
+  const [b, setB] = useState(referencia(estado.versoes, versao)?.id ?? versao.id)
   const [ano, setAno] = useState(0)
   const va = estado.versoes.find((v) => v.id === a), vb = estado.versoes.find((v) => v.id === b)
   const r = useMemo(() => {

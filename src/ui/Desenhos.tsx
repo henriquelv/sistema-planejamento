@@ -24,7 +24,7 @@ export function Composicao({ barras }: { barras: { rotulo: string; partes: { rot
 
 /** Mapa de blocos: a largura é o peso do grupo, a altura é o peso do item dentro dele. */
 export function Blocos({ grupos, titulo }: { titulo: string; grupos: { rotulo: string; itens: { rotulo: string; valor: number }[] }[] }) {
-  const total = grupos.reduce((t, g) => t + g.itens.reduce((a, i) => a + i.valor, 0), 0) || 1
+  const total = grupos.reduce((t, g) => t + g.itens.reduce((a, i) => a + i.valor, 0), 0) || 1, maior = Math.max(...grupos.flatMap((g) => g.itens.map((i) => i.valor)), 1e-9)
   return (
     <div className="blocos" role="img" aria-label={`${titulo}. ${grupos.map((g) => `${g.rotulo}: ${reais(g.itens.reduce((a, i) => a + i.valor, 0))}`).join('; ')}`}>
       {grupos.map((g, k) => {
@@ -33,7 +33,7 @@ export function Blocos({ grupos, titulo }: { titulo: string; grupos: { rotulo: s
           <div key={g.rotulo} className="blocos-g" style={{ flexGrow: soma }}>
             <div className="blocos-t"><b>{g.rotulo}</b><span>{reais(soma)}, {fmt((soma / total) * 100)}%</span></div>
             <div className="blocos-c">{g.itens.filter((i) => i.valor > 0).map((i, n) => (
-              <span key={i.rotulo} title={`${i.rotulo}: ${reais(i.valor)}`} style={{ flexGrow: i.valor, background: `color-mix(in srgb, ${TONS[k % 4]} ${[80, 88, 60, 50, 42][n] ?? 34}%, ${n > 1 ? '#fff' : '#011a53'})`, color: n > 1 ? '#141d2f' : '#fff' }}>{i.valor / soma > 0.055 && <><em>{i.rotulo}</em><b>{fmt(i.valor)}</b></>}</span>))}</div>
+              <span key={i.rotulo} title={`${i.rotulo}: ${reais(i.valor)}`} style={{ flexGrow: i.valor, ['--p' as string]: `${(i.valor / maior) * 100}%`, background: `color-mix(in srgb, ${TONS[k % 4]} ${[80, 88, 60, 50, 42][n] ?? 34}%, ${n > 1 ? 'var(--bl-claro, #fff)' : '#011a53'})`, color: n > 1 ? 'var(--bl-txt, #141d2f)' : '#fff' }}><em>{i.rotulo}</em><b>{fmt(i.valor)}</b></span>))}</div>
           </div>)
       })}
     </div>)

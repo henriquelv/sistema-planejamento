@@ -243,7 +243,7 @@ function Casca() {
         <span className="esp" />
         {calculando && <span className="calculando-chip area-calc" role="status"><span className="girando" aria-hidden="true" />Calculando</span>}
         <Seletor className="topo-versao" value={versao.id} onChange={(e) => trocarVersao(e.target.value)} aria-label="Versão">{estado.versoes.map((v) => <option key={v.id} value={v.id}>{v.nome}</option>)}</Seletor>
-        <span className="topo-sit">{versao.situacao}</span>
+        <span className="topo-sit">{versao.situacao}</span><span className="topo-demo" title={DEMO}>Dados fictícios</span>
         <button className="topo-b btn-undo" onClick={desfazer} disabled={!podeDesfazer} aria-label={podeDesfazer ? 'Desfazer' : 'Nada para desfazer'} aria-describedby={podeDesfazer ? 'o-que-desfaz' : undefined} title={podeDesfazer ? `Desfazer: ${rotuloDesfazer} (Ctrl Z)` : 'Nada para desfazer'}><Icone n="desfazer" tam={20} /><span id="o-que-desfaz" hidden>{rotuloDesfazer}</span></button>
         <button className="topo-b btn-busca" onClick={() => setPaleta(true)} aria-label="Buscar (Ctrl K)" title="Buscar uma tela ou perguntar um número (Ctrl K)"><Icone n="busca" tam={20} /></button>
         <button className="topo-b btn-sino" onClick={() => setSino(true)} aria-label={`Avisos e pendências${pendentes ? `: ${pendentes}` : ''}`}><Icone n="sino" tam={20} />{pendentes > 0 && <span className="selo">{pendentes}</span>}</button>
@@ -254,7 +254,7 @@ function Casca() {
       </header>
         <main className="pagina" id="conteudo" tabIndex={-1}>
           {!acesso ? <Aviso tom="neg"><b>Sem acesso.</b> O perfil {NOME_PERFIL[usuario.perfil]} não acessa este módulo (RNF-01).</Aviso>
-            : Tela ? <Tela /> : <Pendente id={tela} />}
+            : Tela ? <Tela key={tela === 'versoes' ? '' : versao.id} /> /* outra versão pode ter menos anos: a tela recomeça no primeiro */ : <Pendente id={tela} />}
         </main>
       <PainelRastro />
       <Avisos aberta={sino} fechar={() => setSino(false)} />

@@ -86,7 +86,7 @@ export function TelaPremissas() {
       </div>}
       {vis === 'alavancas' && pode(usuario.perfil, 'consultarDemonstrativos') && <QuantoPesa p={p} />}
       <div className="card secoes">
-          {vis === 'alavancas' && <Secao id="cfg-alavancas" titulo="O que mais move o resultado" texto={`Mude um destes valores e veja o efeito em ${p.anoInicial} na faixa de resultados, enquanto digita.`}>
+          {vis === 'alavancas' && <Secao id="cfg-alavancas" titulo="Mude e veja o efeito" texto={`Mude um destes valores e veja o efeito em ${p.anoInicial} na faixa de resultados, enquanto digita.`}>
             <div style={{ display: 'grid', gap: 20 }}>
               <div className="forma forma-4">
                 <CampoNum rotulo="Tarifa leve (R$)" passo={0.1} valor={p.tarifaLeve} desabilitado={d} aoVivo ajuda="Valor da passagem do veículo leve" onChange={(v) => alterar('Tarifa leve (R$)', (x) => { x.tarifaLeve = v }, fmt(p.tarifaLeve, 2), fmt(v, 2))} />
@@ -365,6 +365,7 @@ export function TelaOpex() {
   const [rat, setRat] = useState<{ conta: string; cc: string; nome: string } | null>(null)
   const [atual, setAtual] = useState<string | null>(null)
   const [detalhe, setDetalhe] = useState(() => window.innerWidth >= 1600)
+  const [maisAcoes, setMaisAcoes] = useState(false)
   const [composicao, setComposicao] = useState(() => window.innerHeight >= 1000)
   const [recolhidos, setRecolhidos] = useState<Set<string>>(new Set())
   const [anoOpex, setAnoOpex] = useState(0)
@@ -451,10 +452,11 @@ export function TelaOpex() {
       ]} acoes={podeEditar
         ? <div className="lim-opex"><CampoNum rotulo="Desvio que exige justificativa" valor={limite} escala={100} sufixo="%" min={0} max={5} dec={0} ajuda="Compara o mês orçado com a média do realizado, já corrigida." onChange={(v) => alterar('Limite de desvio do Opex', (x) => { x.limiteDesvioOpex = v }, fmtPct(limite, 0), fmtPct(v, 0))} /></div>
         : <span className="muted peq">Desvio acima de <b>{fmtPct(limite, 0)}</b> exige justificativa. Valor definido pela Controladoria.</span>} />
-      <div className="ferr nao-imprimir" role="toolbar" aria-label="Ferramentas do Opex">
+      <div className={`ferr ferr-opex nao-imprimir ${maisAcoes ? 'aberta' : ''}`} role="toolbar" aria-label="Ferramentas do Opex">
         {nAnosOpex > 1 && <label className="ferr-campo"><span>Ano</span><Seletor className="sel" value={ano} onChange={(e) => { setAnoOpex(Number(e.target.value)); setPend(null) }}><option value={0}>{a0}</option><option value={1}>{a0 + 1}</option></Seletor></label>}
         <label className="ferr-campo"><span>Centro de custo</span><Seletor className="sel" value={filtroCc} onChange={(e) => setFiltroCc(e.target.value)}><option value="todos">Todos</option>{centros.map((cc) => <option key={cc} value={cc}>{cc} {NOME_CC[cc]}</option>)}</Seletor></label>
         <label className="ferr-campo"><span className="sr">Buscar conta</span><input type="search" placeholder="Buscar conta" value={busca} onChange={(e) => setBusca(e.target.value)} /></label>
+        <button className="btn so-celular" aria-expanded={maisAcoes} onClick={() => setMaisAcoes(!maisAcoes)}><Icone n={maisAcoes ? 'cima' : 'baixo'} tam={14} />{maisAcoes ? 'Menos ações' : 'Mais ações'}</button>
         <i />
         <button className="ferr-b" onClick={() => setRecolhidos(recolhidos.size ? new Set() : new Set(centros))}><Icone n={recolhidos.size ? 'expandir' : 'recolher'} />{recolhidos.size ? 'Expandir tudo' : 'Recolher tudo'}</button>
         <button className="ferr-b" disabled={!lAtual || !!lAtual.regra} title={lAtual ? undefined : 'Escolha uma conta na tabela'} onClick={() => dAtual && setRat({ conta: dAtual.conta, cc: dAtual.cc, nome: dAtual.nome })}><Icone n="ratear" />Ratear</button>

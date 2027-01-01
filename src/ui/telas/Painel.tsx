@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { FLUXO_FC, FLUXO_ORC } from './Gestao'
+import { Etapas } from './Gestao'
 import { Arvore } from '../Arvore'
 import { janela, nosDoPlano, resumoAnual } from '../pontes'
 import { Aviso, Cabecalho, Gaveta, Icone, Termo, Seletor, useVisao } from '../comp'
@@ -19,17 +19,17 @@ import { CHAVE_MEUS, EditorGrafico, GraficoProprio, lerMeus, novoGrafico, type G
 import { marcasAnuais, marcosDaConcessao } from '../marcos'
 
 /** `macro`: mostra números dos demonstrativos, só para quem pode consultá-los (RNF-01). */
-type Visao = 'resumo' | 'caminho' | 'anos' | 'graficos'
+type Visao = 'resumo' | 'caminho' | 'anos' | 'situacao' | 'graficos'
 interface Widget { id: string; visao: Visao; rotulo: string; largura: 4 | 6 | 8 | 12; macro?: boolean; /** Fica disponível em Personalizar, mas não abre ligado. */ opcional?: boolean }
 const WIDGETS: Widget[] = [
   { id: 'processo', visao: 'resumo', rotulo: 'Etapas da aprovação', largura: 12 },
   { id: 'arvore', visao: 'caminho', rotulo: 'Da premissa ao caixa', largura: 12, macro: true },
   { id: 'resumo', visao: 'anos', rotulo: 'Resumo plurianual', largura: 12, macro: true },
-  { id: 'atencao', visao: 'graficos', rotulo: 'O que merece atenção', largura: 6 },
-  { id: 'situacao', visao: 'graficos', rotulo: 'Situação do plano', largura: 6 },
+  { id: 'atencao', visao: 'situacao', rotulo: 'O que merece atenção', largura: 6 },
+  { id: 'situacao', visao: 'situacao', rotulo: 'Situação do plano', largura: 6 },
   { id: 'mensal', visao: 'graficos', rotulo: 'Receita e EBITDA por mês', largura: 6, macro: true },
   { id: 'caixa', visao: 'graficos', rotulo: 'Caixa no fim de cada ano', largura: 6, macro: true },
-  { id: 'marcos', visao: 'graficos', rotulo: 'Marcos da concessão', largura: 4, opcional: true },
+  { id: 'marcos', visao: 'situacao', rotulo: 'Marcos da concessão', largura: 4, opcional: true },
   { id: 'horizonte', visao: 'anos', rotulo: 'Horizonte de longo prazo', largura: 12, macro: true },
 ]
 type Config = { id: string; visivel: boolean }[]
@@ -54,7 +54,7 @@ export function Painel() {
   const liberado = (id: string) => macro || WIDGETS.some((w) => w.id === id && !w.macro) // gráfico próprio usa os demonstrativos
   const anos = Math.floor(plano.meses / 12), a0 = plano.premissas.anoInicial
   const [ano, setAno] = useState(0), [pag, setPag] = useState<{ ano: number; ini: number } | null>(null) // página da tabela de anos; volta ao ano escolhido quando ele muda
-  const [vis, abas, abrirVisao] = useVisao<Visao>('painel', [['resumo', 'Resumo'], ...(macro ? [['caminho', 'Da premissa ao caixa'], ['anos', 'Ano a ano']] as const : []), ['graficos', 'Situação e gráficos']])
+  const [vis, abas, abrirVisao] = useVisao<Visao>('painel', [['resumo', 'Resumo'], ...(macro ? [['caminho', 'Da premissa ao caixa'], ['anos', 'Ano a ano']] as const : []), ['situacao', 'Situação'], ...(macro ? [['graficos', 'Gráficos']] as const : [])])
   const [cfg, setCfg] = useState<Config>(() => lerConfig(lerMeus()))
   const [meus, setMeus] = useState<GraficoMeu[]>(lerMeus)
   const [criando, setCriando] = useState<GraficoMeu | null>(null)
@@ -94,7 +94,6 @@ export function Painel() {
   const nAnos = Math.min(10, anos), ini = janela(ano, nAnos, anos), iniT = pag?.ano === ano ? pag.ini : ini, i6 = janela(ano, 6, anos)
   const varsAnos = useMemo(() => Array.from({ length: anos }, (_, i) => (i >= iniT && i < iniT + nAnos ? variaveisDoAno(plano, i) : null)), [plano, anos, iniT, nAnos])
   const ultima = [...estado.auditoria].reverse().find((x) => !x.registro.startsWith('comentario'))
-  const etapas = versao.tipo === 'forecast' ? FLUXO_FC : FLUXO_ORC, etapa = etapas.indexOf(versao.situacao)
 
   const linhasResumo: { r: string; /** Linha do relatório que explica o número. */ cod?: string; s: number[]; pct?: boolean; forte?: boolean; tela: Tela }[] = [
     { r: 'Receita bruta', cod: 'DRE100', s: receita, tela: 'receita' }, { r: 'Tributos sobre a receita', cod: 'DRE130', s: tributos, tela: 'dre' }, { r: 'Receita líquida', s: recLiq, forte: true, tela: 'dre' },
@@ -113,7 +112,7 @@ export function Painel() {
   const blocos: Record<string, ReactNode> = {
     processo: (
       <section className="bloco processo" aria-label="Etapas da aprovação">
-        <ol>{etapas.map((e, i) => <li key={e} className={i < etapa ? 'feita' : i === etapa ? 'atual' : ''} aria-current={i === etapa ? 'step' : undefined}><span>{i < etapa ? <Icone n="ok" tam={13} /> : i + 1}</span><em title={e}>{e.replace(/^Em (aprovação d[ao] )?/, '').replace(/^./, (c) => c.toUpperCase())}</em></li>)}</ol>
+        <Etapas versao={versao} />
         <button className={`btn ${tarefas.length ? 'prim' : ''}`} onClick={() => irPara('versoes')}>{tarefas.length ? `Resolver ${tarefas.length} ${tarefas.length === 1 ? 'pendência' : 'pendências'}` : 'Abrir aprovações'}</button>
       </section>),
     arvore: (
@@ -141,13 +140,13 @@ export function Painel() {
         </dl></section>),
     horizonte: (
       <section className="bloco"><header><h2>Horizonte de {anos} {anos === 1 ? 'ano' : 'anos'}</h2><span className="muted">Receita e EBITDA por ano, R$</span></header>
-        <Grafico titulo="Receita e EBITDA por ano" tipo="barras" rotulos={rotAnos} altura={130} cheia={740} marcas={marcasAnuais(plano)} formatar={(n) => `${fmtCompacto(n).v} ${fmtCompacto(n).u}`} series={[{ nome: 'Receita', cor: COR.dest, valores: receita }, { nome: 'EBITDA', cor: COR.ocre, valores: ebitda }]} /></section>),
+        <Grafico titulo="Receita e EBITDA por ano" tipo="barras" rotulos={rotAnos} altura={180} cheia={740} marcas={marcasAnuais(plano)} formatar={(n) => `${fmtCompacto(n).v} ${fmtCompacto(n).u}`} series={[{ nome: 'Receita', cor: COR.dest, valores: receita }, { nome: 'EBITDA', cor: COR.ocre, valores: ebitda }]} /></section>),
     mensal: (
       <section className="bloco"><header><h2>Receita e EBITDA, {a0 + ano}</h2><span className="muted">R$ mil</span></header>
-        <Grafico titulo="Receita e EBITDA por mês" tipo="barras" rotulos={mesesAno} altura={200} series={[{ nome: 'Receita', cor: COR.dest, valores: r.dre.DRE100.slice(ano * 12, ano * 12 + 12) }, { nome: 'EBITDA', cor: COR.ocre, valores: r.dre.DRE910.slice(ano * 12, ano * 12 + 12) }]} /></section>),
+        <Grafico titulo="Receita e EBITDA por mês" tipo="barras" rotulos={mesesAno} altura={200} cheia={300} series={[{ nome: 'Receita', cor: COR.dest, valores: r.dre.DRE100.slice(ano * 12, ano * 12 + 12) }, { nome: 'EBITDA', cor: COR.ocre, valores: r.dre.DRE910.slice(ano * 12, ano * 12 + 12) }]} /></section>),
     caixa: (
       <section className="bloco"><header><h2>Caixa em dezembro</h2><span className="muted">R$</span></header>
-        <Grafico titulo="Saldo final de caixa por ano" rotulos={rotAnos.slice(ini, ini + 10)} marcas={anos > 1 ? [{ indice: ano - ini, rotulo: `${a0 + ano}: ${reais(caixa[ano])}` }] : []} altura={200} formatar={(n) => `${fmtCompacto(n).v} ${fmtCompacto(n).u}`}
+        <Grafico titulo="Saldo final de caixa por ano" rotulos={rotAnos.slice(ini, ini + 10)} marcas={anos > 1 ? [{ indice: ano - ini, rotulo: `${a0 + ano}: ${reais(caixa[ano])}` }] : []} altura={200} cheia={300} formatar={(n) => `${fmtCompacto(n).v} ${fmtCompacto(n).u}`}
           series={[{ nome: 'Caixa', cor: COR.dest, valores: caixa.slice(ini, ini + 10) }, { nome: 'Mínimo', cor: COR.ardosia, valores: caixa.slice(ini, ini + 10).map(() => p.caixaMinimo), tracejado: true }]} /></section>),
     marcos: (
       <section className="bloco"><header><h2>Marcos da concessão</h2></header>
@@ -158,7 +157,7 @@ export function Painel() {
   return (
     <>
       <Cabecalho titulo="Visão geral" abas={abas} acoes={<><label className="ferr-campo"><span>Ano</span><Seletor value={ano} onChange={(e) => setAno(Number(e.target.value))}>{rotAnos.map((y, i) => <option key={y} value={i}>{y}</option>)}</Seletor></label>
-            {macro && <button className="btn" onClick={() => setCriando(novoGrafico())}><Icone n="mais" tam={15} />Criar gráfico</button>}<button className="btn" onClick={() => setEditando(true)}>Personalizar</button></>} />
+            {macro && <button className={`btn ${vis === 'graficos' ? '' : 'so-largo'}`} onClick={() => setCriando(novoGrafico())}><Icone n="mais" tam={15} />Criar gráfico</button>}<button className={`btn ${vis === 'graficos' ? '' : 'so-largo'}`} onClick={() => setEditando(true)}>Personalizar</button></>} />
       {vis === 'resumo' && <header className={`heroi ${macro ? '' : 'simples'}`}>
         <p className="manchete">{!macro ? `Seus centros de custo em ${a0 + ano}.` : ebitda[ano] >= 0 ? <>Em {a0 + ano}, de cada R$ 100 de receita líquida, <b>R$ {fmt(margem[ano] * 100)}</b> sobram depois dos custos da operação.</> : <>Em {a0 + ano}, os custos da operação passam a receita líquida em <b>{reais(-ebitda[ano])}</b>.</>}</p>
         <dl className="tit-fatos">{(macro ? [

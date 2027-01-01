@@ -54,14 +54,14 @@ export function TelaOrcadoReal() {
   const desp = plano.detalheCustos.filter((d) => d.rubrica !== 'DRE211' && !d.intercompany && ccs.includes(d.cc)).sort((a, b) => relevancia(b) - relevancia(a))
   const exigem = desp.filter((d) => relevancia(d) >= limite), mostrar = soPendentes && exigem.length ? exigem : desp
   const realPorConta = new Map(real.detalheCustos.map((d) => [d.conta, d]))
-  const [vis, abas] = useVisao('orcadoreal', [['porque', 'Por que mudou'], ['linhas', 'Demonstrativos'], ['contas', 'Contas']])
+  const [vis, abas, abrirVisao] = useVisao('orcadoreal', [['porque', 'Por que mudou'], ['linhas', 'Demonstrativos'], ['contas', 'Contas']])
   return (
     <>
       <Cabecalho abas={macro && abas} titulo="Orçado x real" destaque={!macro ? `Até ${mesCurto(mes, a0)}, ${exigem.length} de ${desp.length} contas suas pedem justificativa.` : Math.abs(dEb.absoluta) < 0.5 ? `Até ${mesCurto(mes, a0)}, o EBITDA acumulado está igual ao orçado.` : `Até ${mesCurto(mes, a0)}, o EBITDA acumulado ficou R$ ${fmtCompacto(Math.abs(dEb.absoluta)).v} ${fmtCompacto(Math.abs(dEb.absoluta)).u} ${dEb.absoluta < 0 ? 'abaixo' : 'acima'} do orçado (${fmtPct(dEb.percentual)}).`} texto={`Comparação do mês e do acumulado até o mês de corte (${nomeMes(mesCorte - 1)} de ${a0}). Realizado simulado nesta demonstração.`}
         acoes={<><CampoNum rotulo="Destacar variação acima de" valor={limite} escala={100} sufixo="%" dec={0} min={0} max={5} onChange={setLimite} /><label className="campo"><span className="rotulo" style={{ minHeight: 0 }}>Mês</span><Seletor value={mes} onChange={(e) => setMes(Number(e.target.value))}>{Array.from({ length: mesCorte }, (_, i) => <option key={i} value={i}>{mesCurto(i, a0)}</option>)}</Seletor></label></>} />
       {macro ? (
         <>
-        {vis === 'porque' && <Cartao titulo={`Por que o EBITDA mudou, até ${mesCurto(mes, a0)}`} sub="Do orçado ao real no acumulado do ano. Cada degrau é o efeito de uma linha."><Cascata titulo={`EBITDA acumulado até ${mesCurto(mes, a0)}, do orçado ao real`} etapas={ponteEbitda(plano, real, 0, mes + 1, 'EBITDA orçado', 'EBITDA real')} altura={230} cheia={310} aproximar /></Cartao>}
+        {vis === 'porque' && <Cartao titulo={`Por que o EBITDA mudou, até ${mesCurto(mes, a0)}`} sub="Do orçado ao real no acumulado do ano. Cada degrau é o efeito de uma linha."><Cascata titulo={`EBITDA acumulado até ${mesCurto(mes, a0)}, do orçado ao real`} etapas={ponteEbitda(plano, real, 0, mes + 1, 'EBITDA orçado', 'EBITDA real')} altura={300} cheia={250} aproximar julgar aoAbrir={() => abrirVisao('linhas')} /></Cartao>}
         {vis === 'linhas' && <Cartao titulo="DRE, Fluxo e Balanço" sub="Variação = real menos orçado. O percentual usa o valor absoluto do orçado; sem orçado, fica vazio. R$ mil." acoes={<button className="btn peq so-celular" aria-pressed={comMes} onClick={() => setComMes(!comMes)}>{comMes ? 'Só o acumulado' : 'Mostrar o mês'}</button>}>
           <div className="rolagem livre"><table className={`tab empilha mes-acum ${comMes ? '' : 'so-acum'}`}>
             <thead><tr><th>Linha</th><th data-tipo="orcado">Orçado do mês</th><th data-tipo="real">Real do mês</th><th>Variação</th><th data-tipo="orcado">Orçado acumulado</th><th data-tipo="real">Real acumulado</th><th>Variação acumulada</th></tr></thead>
@@ -283,12 +283,12 @@ export function TelaSimulador() {
             Transformar em versão</button></>} />
       <div className="grade g57 sim-grade">
         <Cartao titulo="Cenário" sub="Mexa em um controle para criar um cenário; a versão de origem não muda. O traço sob cada controle marca o valor de origem." acoes={<>{mudou && <span className="chip alerta">Cenário alterado</span>}<label className="campo-inline">Ano <Seletor className="sel" value={ano} onChange={(e) => setAno(Number(e.target.value))} aria-label="Ano em análise">{Array.from({ length: anosN }, (_, i) => <option key={i} value={i}>{a0 + i}</option>)}</Seletor></label></>}>
-          <div className="forma controles-sim">
+          <div className={`forma controles-sim ${vis === 'caminho' ? 'sim-c' : ''}`}>
             {slider('Tráfego', s.trafego, (n) => setS({ ...s, trafego: n }), -0.3, 0.3, 0.01, `${s.trafego > 0 ? '+' : s.trafego < 0 ? '−' : ''}${fmtPct(Math.abs(s.trafego), 0)}`, 0)}
             {slider('Reajuste anual da tarifa', s.tarifa, (n) => setS({ ...s, tarifa: n }), 0, 0.12, 0.0025, fmtPct(s.tarifa, 2), p.indiceTarifa)}
             {slider('CDI por mês', s.cdi, (n) => setS({ ...s, cdi: n }), 0.002, 0.02, 0.0005, fmtPct(s.cdi, 2), p.cdiMensal)}
-            {slider('Dissídio, pontos a mais', s.dissidio, (n) => setS({ ...s, dissidio: n }), -0.03, 0.08, 0.005, `${s.dissidio > 0 ? '+' : s.dissidio < 0 ? '−' : ''}${fmtPct(Math.abs(s.dissidio), 1)}`, 0)}
-            {slider('Inflação do Opex, pontos a mais', s.opex, (n) => setS({ ...s, opex: n }), -0.03, 0.08, 0.005, `${s.opex > 0 ? '+' : s.opex < 0 ? '−' : ''}${fmtPct(Math.abs(s.opex), 1)}`, 0)}
+            {slider('Dissídio extra', s.dissidio, (n) => setS({ ...s, dissidio: n }), -0.03, 0.08, 0.005, `${s.dissidio > 0 ? '+' : s.dissidio < 0 ? '−' : ''}${fmtPct(Math.abs(s.dissidio), 1)}`, 0)}
+            {slider('Inflação extra do Opex', s.opex, (n) => setS({ ...s, opex: n }), -0.03, 0.08, 0.005, `${s.opex > 0 ? '+' : s.opex < 0 ? '−' : ''}${fmtPct(Math.abs(s.opex), 1)}`, 0)}
             {slider('Payout de dividendos', s.payout, (n) => setS({ ...s, payout: n }), 0, 1, 0.05, fmtPct(s.payout, 0), (p.payoutDividendos ?? 0))}
           </div>
         </Cartao>
@@ -301,14 +301,14 @@ export function TelaSimulador() {
                 const o = cm(plano, m.cod, m.t)[ano], n = cm(sim.plano!, m.cod, m.t)[ano]
                 return <div key={m.cod} className="card kpi"><div className="rot">{m.rot}<span className="ano-rot"> em {a0 + ano}</span></div>
                   <div className="val num">R$ {fmtCompacto(n).v}<small>{fmtCompacto(n).u}</small></div>
-                  <div className="linha-kpi">{delta(n, o)}<span className="ctx">origem R$ {fmtCompacto(o).v} {fmtCompacto(o).u}</span></div></div>
+                  <div className="linha-kpi">{mudou ? <>{delta(n, o)}<span className="ctx">origem R$ {fmtCompacto(o).v} {fmtCompacto(o).u}</span></> : <span className="ctx">igual à origem</span>}</div></div>
               })}
             </div>)}
           {sim.plano && vis === 'caminho' && <Cartao titulo={`O caminho do cenário, ${a0 + ano}`} sub={mudou ? 'O percentual compara cada número com a versão de origem.' : 'Mexa em um controle acima: a variação aparece em cada etapa até o caixa.'}><Arvore nos={nosDoPlano(sim.plano, ano, plano)} irPara={irPara} rotulosSerie={Array.from({ length: 6 }, (_, k) => String(a0 + janela(ano, 6, anosN) + k))} /></Cartao>}
           {sim.plano && vis === 'anos' && (
-            <Cartao titulo="EBITDA por ano" sub={mudou ? 'Origem em cinza e simulação em azul.' : 'Origem em cinza e simulação em azul; enquanto nada muda, as duas são iguais.'}>
+            <Cartao titulo="EBITDA por ano" sub={mudou ? 'Origem em cinza e simulação em azul.' : 'Mexa em um controle acima: a simulação aparece ao lado da origem.'}>
               <Grafico titulo="EBITDA por ano, origem e simulação" tipo="barras" rotulos={Array.from({ length: anosN }, (_, i) => String(a0 + i))} altura={240} cheia={610} formatar={(n) => fmtCompacto(n).v + ' ' + fmtCompacto(n).u}
-                series={[{ nome: 'Origem', cor: COR.ardosia, valores: cm(plano, 'DRE910', 'soma').slice(0, anosN) }, { nome: 'Simulação', cor: COR.dest, valores: cm(sim.plano, 'DRE910', 'soma') }]} />
+                series={[{ nome: 'Origem', cor: COR.ardosia, valores: cm(plano, 'DRE910', 'soma').slice(0, anosN) }, ...(mudou ? [{ nome: 'Simulação', cor: COR.dest, valores: cm(sim.plano, 'DRE910', 'soma') }] : [])]} />
             </Cartao>)}
         </div>
       </div>

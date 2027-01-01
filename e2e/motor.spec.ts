@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { abrir, area, irPara, nav, verComo, visao } from './ajuda'
+import { abrir, area, escolher, irPara, nav, verComo, visao } from './ajuda'
 
 const valor = (page: Page) => page.locator('.motor-frase b')
 
@@ -9,7 +9,7 @@ test('motor de dados: trocar a premissa ou tocar numa coluna 3D muda o efeito mo
   await page.getByRole('group', { name: 'Premissas' }).getByRole('button').nth(2).click()
   await expect(valor(page)).not.toHaveText(antes!)
   const titulo = page.locator('.motor-frase span').first(), t0 = await titulo.textContent()
-  await page.locator('[data-celula="0-0"]').click(); await expect(titulo).not.toHaveText(t0!)
+  await page.locator('[data-celula="7-7"]').click(); await expect(titulo).not.toHaveText(t0!)
   await page.getByRole('button', { name: 'Quadro', exact: true }).click()
   await expect(page.getByRole('table', { name: 'Efeito de cada premissa em cada resultado' })).toBeVisible()
 })
@@ -67,4 +67,22 @@ test('versões: quem não decide vê de quem é a vez e os números em decisão'
   await abrir(page); await irPara(page, 'Versões e aprovações')
   await page.locator('.versao-card', { hasText: 'Em aprovação da Gerência' }).click()
   await expect(page.getByText('Aguardando Gil Amaral, Gerência.')).toBeVisible(); await expect(page.locator('.em-decisao dd')).toHaveCount(4)
+})
+
+test('visão geral: trocar para uma versão mais curta com um ano distante escolhido volta ao primeiro ano', async ({ page }) => {
+  await abrir(page); await escolher(page.locator('.ferr-campo [role="combobox"]'), '8'); await expect(page.locator('.manchete')).toContainText('Em 2035')
+  await page.getByRole('combobox', { name: 'Versão' }).click(); await page.getByRole('option', { name: /Previsão 2027/ }).click()
+  await expect(page.locator('.manchete')).toContainText('Em 2027, de cada R$ 100'); await expect(page.locator('.heroi')).not.toContainText('R$ - mil')
+})
+
+test('DRE: a barra da cascata abre a origem do número, também pelo teclado', async ({ page }) => {
+  await abrir(page); await irPara(page, 'DRE')
+  await page.getByRole('button', { name: /^Custos: −89,9 mi/ }).press('Enter')
+  await expect(page.getByRole('dialog', { name: 'Origem do número' }).locator('.partes-t')).toContainText('89,9 mi')
+})
+
+test('versões: quem decide vê o que mudou desde a última aprovada', async ({ page }) => {
+  await abrir(page); await irPara(page, 'Versões e aprovações')
+  await expect(page.getByRole('heading', { name: 'O que muda no EBITDA desde Orçamento 2026' })).toBeVisible()
+  await expect(page.locator('.mudou li', { hasText: 'Tarifa leve' })).toContainText('9,50')
 })

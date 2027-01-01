@@ -31,7 +31,9 @@ export function useVisao<T extends string>(tela: string, visoes: readonly (reado
   const guardada = ultimaVisao.get(tela) as T | undefined
   const [sel, setSel] = useState<T>(guardada ?? visoes[0][0]), atual = visoes.some(([id]) => id === sel) ? sel : visoes[0][0]
   const abrir = (v: T) => { ultimaVisao.set(tela, v); setSel(v) }
-  return [atual, <div key="visoes" className="abas visoes nao-imprimir" role="group" aria-label="Partes desta tela">{visoes.map(([id, nome]) => <button key={id} type="button" aria-pressed={id === atual} onClick={() => abrir(id)}>{nome}</button>)}</div>, abrir]
+  // No celular as abas rolam: a escolhida fica sempre no meio, inteira.
+  const centro = (el: HTMLDivElement | null) => { const b = el?.querySelector<HTMLElement>('[aria-pressed="true"]'); if (el && b) el.scrollLeft = b.offsetLeft - el.offsetLeft - (el.clientWidth - b.offsetWidth) / 2 }
+  return [atual, <div key="visoes" ref={centro} className="abas visoes nao-imprimir" role="group" aria-label="Partes desta tela">{visoes.map(([id, nome]) => <button key={id} type="button" aria-pressed={id === atual} onClick={() => abrir(id)}>{nome}</button>)}</div>, abrir]
 }
 
 export function Chip({ tom, children }: { tom?: 'ok' | 'alerta' | 'neg'; children: ReactNode }) {

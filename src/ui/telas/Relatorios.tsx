@@ -127,10 +127,10 @@ export function TelaDRE() {
   const trib = -Math.abs(v('DRE130')), rec = v('DRE100'), ebitda = v('DRE910')
   // Cada degrau é a diferença entre dois totais da própria DRE, então a cascata sempre fecha no resultado líquido.
   const etapasDre: Etapa[] = [
-    { rotulo: 'Receita', valor: rec, total: true }, { rotulo: 'Tributos', valor: trib }, { rotulo: 'Custos', valor: ebitda - rec - trib },
-    { rotulo: 'EBITDA', valor: ebitda, total: true }, { rotulo: 'Depreciação', valor: v('DRE400') - ebitda },
-    { rotulo: 'Resultado financeiro', valor: v('DRE810') - v('DRE400') }, { rotulo: 'IR e CSLL', valor: v('DRE900') - v('DRE810') },
-    { rotulo: 'Resultado líquido', valor: v('DRE900'), total: true },
+    { rotulo: 'Receita', valor: rec, total: true, cod: 'DRE100' }, { rotulo: 'Tributos', valor: trib, cod: 'DRE130' }, { rotulo: 'Custos', valor: ebitda - rec - trib, cod: 'DRE200' },
+    { rotulo: 'EBITDA', valor: ebitda, total: true, cod: 'DRE910' }, { rotulo: 'Depreciação', valor: v('DRE400') - ebitda, cod: 'DRE300' },
+    { rotulo: 'Resultado financeiro', valor: v('DRE810') - v('DRE400'), cod: 'DRE700' }, { rotulo: 'IR e CSLL', valor: v('DRE900') - v('DRE810'), cod: 'DRE820' },
+    { rotulo: 'Resultado líquido', valor: v('DRE900'), total: true, cod: 'DRE900' },
   ]
   return (
     <>
@@ -140,7 +140,7 @@ export function TelaDRE() {
         sub={vista === 'ano' ? 'Cada degrau mostra o que fica ou sai entre dois totais. O ano sempre vem da soma dos meses.' : 'Receita, EBITDA e resultado líquido. O ano sempre vem da soma dos meses.'}
         acoes={<><div className="abas" role="group" aria-label="Visão do gráfico"><button aria-pressed={vista === 'ano'} onClick={() => setVista('ano')}>Um ano</button><button aria-pressed={vista === '30'} onClick={() => setVista('30')}>Todos os anos</button></div>
           {vista === 'ano' && <label className="campo-inline">Ano <Seletor className="sel" value={anoSel} onChange={(e) => setAnoSel(Number(e.target.value))}>{anosDe(dre.DRE100, 'soma').map((_, i) => <option key={i} value={i}>{plano.premissas.anoInicial + i}</option>)}</Seletor></label>}</>}>
-        {vista === 'ano' ? <Cascata titulo={`Da receita ao resultado líquido em ${plano.premissas.anoInicial + anoSel}`} etapas={etapasDre} cheia={310} /> : <Grafico cheia={340} titulo="Receita, EBITDA e resultado líquido por ano" marcas={marcasAnuais(plano)} tipo="barras" altura={200} rotulos={anosDe(plano.resultado.dre.DRE100, 'soma').map((_, i) => String(plano.premissas.anoInicial + i))}
+        {vista === 'ano' ? <Cascata titulo={`Da receita ao resultado líquido em ${plano.premissas.anoInicial + anoSel}`} etapas={etapasDre} cheia={310} aoAbrir={(e) => props.onCelula(DRE.find((l) => l.cod === e.cod)!, { tipo: 'ano', i: anoSel } as Col)} /> : <Grafico cheia={340} titulo="Receita, EBITDA e resultado líquido por ano" marcas={marcasAnuais(plano)} tipo="barras" altura={200} rotulos={anosDe(plano.resultado.dre.DRE100, 'soma').map((_, i) => String(plano.premissas.anoInicial + i))}
           formatar={(n) => fmtCompacto(n).v + ' ' + fmtCompacto(n).u}
           series={[{ nome: 'Receita', cor: COR.dest, valores: anosDe(plano.resultado.dre.DRE100, 'soma') }, { nome: 'EBITDA', cor: COR.ocre, valores: anosDe(plano.resultado.dre.DRE910, 'soma') }, { nome: 'Resultado líquido', cor: COR.ardosia, valores: anosDe(plano.resultado.dre.DRE900, 'soma') }]} />}
       </Cartao>
@@ -158,7 +158,7 @@ export function TelaDRE() {
 }
 const rs = (n: number) => { const c = fmtCompacto(n); return `R$ ${c.u === 'mi' ? fmt(n / 1e3, 1) : c.v} ${c.u}` } // milhões sempre com uma casa, na mesma frase
 export function TelaFluxo() {
-  const [vis, abas] = useVisao('fluxo', [['resumo', 'Cascata'], ['meses', 'Mapa dos meses'], ['tabela', 'Tabela']])
+  const [vis, abas, abrirVisao] = useVisao('fluxo', [['resumo', 'Cascata'], ['meses', 'Mapa dos meses'], ['tabela', 'Tabela']])
   const { props, plano } = useTabela(FLUXO)
   const f = plano.resultado.fluxo, ano = plano.premissas.anoInicial
   const [calor, setCalor] = useState<'saldoFinal' | 'geracaoDeCaixa'>('saldoFinal')
@@ -172,15 +172,15 @@ export function TelaFluxo() {
   const acionistas = -s0('dividendosPagos')
   const outros = fim - ini - (entradas + operacao + investe + divida + acionistas)
   const etapasFluxo: Etapa[] = [
-    { rotulo: 'Saldo inicial', valor: ini, total: true }, { rotulo: 'Recebimentos', valor: entradas }, { rotulo: 'Custos e tributos', valor: operacao },
-    { rotulo: 'Investimentos', valor: investe }, { rotulo: 'Dívida', valor: divida }, { rotulo: 'Dividendos', valor: acionistas },
-    ...(Math.abs(outros) > 0.5 ? [{ rotulo: 'Outros', valor: outros }] : []), { rotulo: 'Saldo final', valor: fim, total: true },
+    { rotulo: 'Saldo inicial', valor: ini, total: true, cod: 'saldoInicial' }, { rotulo: 'Recebimentos', valor: entradas }, { rotulo: 'Custos e tributos', valor: operacao },
+    { rotulo: 'Investimentos', valor: investe }, { rotulo: 'Dívida', valor: divida }, { rotulo: 'Dividendos', valor: acionistas, cod: 'dividendosPagos' },
+    ...(Math.abs(outros) > 0.5 ? [{ rotulo: 'Outros', valor: outros }] : []), { rotulo: 'Saldo final', valor: fim, total: true, cod: 'saldoFinal' },
   ]
   return (
     <>
       <Cabecalho abas={abas} titulo="Fluxo de caixa" destaque={`${ano}: ${ger >= 0 ? 'o caixa gera' : 'o caixa consome'} ${rs(Math.abs(ger))} e termina em ${rs(fim)}.`} texto="Recebimentos com prazo por canal, tributos pagos no mês seguinte, dividendos antes de novas captações. Saídas aparecem com sinal negativo." />
       {vis === 'resumo' && <>
-      <Cartao titulo={`De onde vem e para onde vai o caixa, ${ano}`} sub="Do saldo inicial ao final do ano. A dívida soma captações e desconta juros e amortização."><Cascata titulo={`Caixa em ${ano}`} etapas={etapasFluxo} cheia={300} /></Cartao>
+      <Cartao titulo={`De onde vem e para onde vai o caixa, ${ano}`} sub="Do saldo inicial ao final do ano. A dívida soma captações e desconta juros e amortização."><Cascata titulo={`Caixa em ${ano}`} etapas={etapasFluxo} cheia={300} aoAbrir={(e) => { const l = FLUXO.find((x) => x.cod === e.cod); if (l) props.onCelula(l, { tipo: 'ano', i: 0 } as Col); else abrirVisao('tabela') /* a barra junta várias linhas: a tabela mostra cada uma */ }} /></Cartao>
       </>}
       {vis === 'meses' && <>
       <Cartao titulo="O caixa mês a mês, em todos os anos" sub="Quanto mais escuro, mais dinheiro. Ajuda a achar os meses apertados e a época do ano em que o caixa cai."

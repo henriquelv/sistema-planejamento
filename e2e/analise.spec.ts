@@ -120,7 +120,7 @@ test('meu perfil: a tela escolhida abre primeiro', async ({ page }) => {
 
 test('gráfico: a legenda esconde e mostra a série', async ({ page }) => {
   await abrir(page, 'painel')
-  await visao(page, 'Situação e gráficos')
+  await visao(page, 'Gráficos')
   const b = page.locator('[data-id="mensal"]').getByRole('button', { name: 'EBITDA' })
   await b.click(); await expect(b).toHaveAttribute('aria-pressed', 'false')
   await b.click(); await expect(b).toHaveAttribute('aria-pressed', 'true')

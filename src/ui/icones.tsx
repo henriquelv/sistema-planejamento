@@ -38,6 +38,10 @@ import { PresentationChartIcon } from '@phosphor-icons/react/dist/csr/Presentati
 import { PrinterIcon } from '@phosphor-icons/react/dist/csr/Printer'
 import { PulseIcon } from '@phosphor-icons/react/dist/csr/Pulse'
 import { ReceiptIcon } from '@phosphor-icons/react/dist/csr/Receipt'
+import { BinocularsIcon } from '@phosphor-icons/react/dist/csr/Binoculars'
+import { PercentIcon } from '@phosphor-icons/react/dist/csr/Percent'
+import { StackIcon } from '@phosphor-icons/react/dist/csr/Stack'
+import { TableIcon } from '@phosphor-icons/react/dist/csr/Table'
 import { RoadHorizonIcon } from '@phosphor-icons/react/dist/csr/RoadHorizon'
 import { ScalesIcon } from '@phosphor-icons/react/dist/csr/Scales'
 import { ShieldCheckIcon } from '@phosphor-icons/react/dist/csr/ShieldCheck'
@@ -61,10 +65,11 @@ const DESENHO: Record<string, Icon> = {
   motor: GraphIcon, apresentar: PresentationChartIcon, lua: MoonIcon, sol: SunIcon, busca: MagnifyingGlassIcon, menu: ListIcon, fechar: XIcon, ok: CheckCircleIcon, alerta: WarningIcon,
   chevD: CaretDownIcon, chevR: CaretRightIcon, cima: CaretUpIcon, baixo: CaretDownIcon, baixar: DownloadSimpleIcon, imprimir: PrinterIcon, comentario: ChatCircleTextIcon, cadeado: LockIcon,
   mais: PlusIcon, desfazer: ArrowUUpLeftIcon, sino: BellIcon, guia: CompassIcon, info: InfoIcon, seta: ArrowRightIcon, expandir: ArrowsOutIcon, recolher: ArrowsInIcon, ratear: GraphIcon,
+  binoculo: BinocularsIcon, porcento: PercentIcon, consolida: StackIcon, tabela: TableIcon,
   lateralD: SidebarSimpleIcon, usuario: UserIcon, letras: TextAaIcon, voltar: ArrowLeftIcon, girarE: ArrowCounterClockwiseIcon, girarD: ArrowClockwiseIcon,
 }
 /** Marcas de linha ficam em negrito: o desenho cheio delas é um quadro com a marca vazada. */
-const DE_LINHA = new Set(['voltar', 'letras', 'girarE', 'girarD', 'fechar', 'mais', 'menu', 'seta', 'desfazer', 'busca', 'fluxo', 'indicador', 'tendencia', 'forecast', 'importar', 'baixar', 'expandir', 'recolher', 'premissas'])
+const DE_LINHA = new Set(['porcento', 'voltar', 'letras', 'girarE', 'girarD', 'fechar', 'mais', 'menu', 'seta', 'desfazer', 'busca', 'fluxo', 'indicador', 'tendencia', 'forecast', 'importar', 'baixar', 'expandir', 'recolher', 'premissas'])
 
 export function Icone({ n, tam = 18 }: { n: string; tam?: number }) {
   const D = DESENHO[n] ?? DESENHO.painel

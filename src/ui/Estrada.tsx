@@ -10,7 +10,7 @@ const curva = (pts: [number, number][]) => pts.map(([x, y], i) => `${i ? 'L' : '
 
 export function Estrada({ anoInicial, receita, ebitda, marcos, ano, aoMudar }: { anoInicial: number; receita: number[]; ebitda: number[]; marcos: Marco[]; ano: number; /** Sem ela, a estrada é só desenho (capa da apresentação). */ aoMudar?: (a: number) => void }) {
   const { caixa, L } = useLargura()
-  const n = receita.length, estreita = L < 720, alto = useAlto(236, aoMudar ? 470 : undefined), H = estreita ? 150 : alto, pista = H - 62, alt = 36, teto = estreita ? 16 : 64
+  const n = receita.length, estreita = L < 720, alto = useAlto(236, aoMudar ? 470 : undefined), H = estreita ? 210 : alto, pista = H - 62, alt = 36, teto = estreita ? 16 : 64
   const x = (i: number) => PINO / 2 + (n > 1 ? (i * (L - PINO)) / (n - 1) : (L - PINO) / 2)
   const max = Math.max(...receita, 1), y = (v: number) => pista - 6 - (Math.max(0, v) / max) * (pista - 6 - teto)
   const topo = (s: number[]) => curva(s.map((v, i) => [x(i), y(v)] as [number, number])), morro = (s: number[]) => `${topo(s)}L${x(n - 1)} ${pista}L${x(0)} ${pista}Z`
@@ -27,6 +27,7 @@ export function Estrada({ anoInicial, receita, ebitda, marcos, ano, aoMudar }: {
       <svg width={L} height={H} viewBox={`0 0 ${L} ${H}`} aria-hidden="true">
         <path d={morro(receita)} className="es-receita" /><path d={topo(receita)} className="es-receita-l" />
         <path d={morro(ebitda)} className="es-ebitda" /><path d={topo(ebitda)} className="es-ebitda-l" />
+        {n > 1 && ([[receita, ''], [ebitda, 'turq']] as const).map(([s, c]) => <text key={c} x={x(n - 1) - 7} y={y(s[n - 1]) - 4} textAnchor="end" className={`es-fim ${c}`}>{reais(s[n - 1]).replace('R$ ', '')}</text>)}
         {placas.map((m) => m.fila >= 0 && <line key={m.rot} x1={m.px} x2={m.px} y1={m.fila * 28 + 20} y2={pista} className="es-poste"><title>{Math.floor(m.t)}: {m.rot}</title></line>)}
         <rect x="0" y={pista} width={L} height={alt} className="es-pista" />
         <line x1="0" x2={L} y1={pista + alt / 2} y2={pista + alt / 2} className="es-faixa" />

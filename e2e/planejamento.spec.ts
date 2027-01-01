@@ -3,7 +3,7 @@ import { abrir, area, escolher, irPara, nav, verComo, visao } from './ajuda'
 
 // Cada teste usa um navegador novo (sem dados guardados), então começa sempre pela demonstração.
 test('o plano de 30 anos abre com o Balanço fechado (Check zero)', async ({ page }) => {
-  await abrir(page); await visao(page, 'Situação e gráficos')
+  await abrir(page); await visao(page, 'Situação')
   await expect(page.getByText('Balanço fecha')).toBeVisible()
   await expect(page.getByText('Ativo e passivo iguais nos 360 meses.')).toBeVisible()
 })
@@ -335,9 +335,9 @@ test('endereço de tela inexistente cai no Painel, sem quebrar', async ({ page }
 test('a cascata da DRE termina no resultado líquido e a do Fluxo no saldo final', async ({ page }) => {
   await abrir(page)
   await irPara(page, 'DRE')
-  await expect(page.getByRole('img', { name: /Da receita ao resultado líquido em 2027.*Resultado líquido: 39,4 mi/ })).toBeVisible()
+  await expect(page.getByRole('group', { name: /Da receita ao resultado líquido em 2027.*Resultado líquido: 39,4 mi/ })).toBeVisible()
   await irPara(page, 'Fluxo de caixa')
-  await expect(page.getByRole('img', { name: /Caixa em 2027.*Saldo final: 8,8 mi/ })).toBeVisible()
+  await expect(page.getByRole('group', { name: /Caixa em 2027.*Saldo final: 8,8 mi/ })).toBeVisible()
 })
 
 test('Opex: lança os 12 meses só pelo teclado e a seleção mostra contagem, média e soma', async ({ page }) => {
@@ -420,7 +420,7 @@ test('gráfico próprio: cria, continua depois de recarregar e some para quem n�
   await page.getByRole('button', { name: 'Pôr na Visão geral' }).click()
   await expect(page.getByRole('heading', { name: 'Meu EBITDA' })).toBeInViewport() // a tela vai até o gráfico novo
   await page.reload()
-  await visao(page, 'Situação e gráficos'); await expect(page.getByRole('heading', { name: 'Meu EBITDA' })).toBeVisible()
+  await visao(page, 'Gráficos'); await expect(page.getByRole('heading', { name: 'Meu EBITDA' })).toBeVisible()
   await verComo(page, 'u2')
   await expect(page.getByRole('heading', { name: 'Meu EBITDA' })).toHaveCount(0)
   await verComo(page, 'u1')
