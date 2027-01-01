@@ -11,7 +11,7 @@ import { ic } from '../design-system/icones'
 import { campo, el, esc, folha, natureza, seletor } from '../design-system/pecas'
 import type { App } from './app'
 import { $, arvore, calcularAte, difTexto, faixaDeRisco, impacto, mi, num, oQueMexe, regulador } from './blocos'
-import { dif, valorDe } from './contas'
+import { dif, muda, valorDe } from './contas'
 import { frase, novoId } from './regras'
 
 /** Alcance e passo de cada regulador, na unidade que a pessoa lê. */
@@ -33,18 +33,22 @@ const emSegundoPlano = (premissas: unknown, anos: number, aoAvancar: (feitas: nu
 export function telaSimular(app: App, s: HTMLElement) {
   const { premissas: p, ano0, plano } = app.c, anos = Math.floor(plano.meses / 12)
   let ano = 0, base: Plano = calcularAte(p, 0)
-  s.append(app.cabeca('Simular'))
+  const topo = app.cabeca('Simular', ''), ctl = $('.ctl', topo), conclusao = $('.frase', topo); conclusao.setAttribute('aria-live', 'polite'); s.append(topo)
 
-  const q = el(`<div class="rm-painel simula"><div class="sub"><h2 class="t-destaque">E se a premissa mudar?</h2>${natureza('simulado')}<div id="s-ano"></div><button type="button" class="rm-bt neutro" id="s-volta" disabled>${ic('desfazer', 18)}Restaurar</button>${pode(app.u.perfil, 'abrirPlanejamento') ? `<button type="button" class="rm-bt" id="s-salva" disabled>${ic('salvar', 18)}Salvar como versão</button>` : ''}</div>
-    <div class="g g3 regs"></div><div class="g g3 efeito" aria-live="polite"></div><div class="arvore"></div></div>`)
-  s.append(q)
-  const volta = $<HTMLButtonElement>('#s-volta', q), salva = q.querySelector<HTMLButtonElement>('#s-salva'), desenho = arvore($('.arvore', q), base, base, 0)
+  if (pode(app.u.perfil, 'abrirPlanejamento')) ctl.insertAdjacentHTML('beforeend', `<button type="button" class="rm-bt" id="s-salva" disabled>${ic('salvar', 18)}Salvar como versão</button>`)
+  // O que a pessoa mexe e o que acontece ficam na mesma vista; o caminho entre os dois vem embaixo.
+  const q = el(`<div class="simula"><article class="rm-painel rm-cartao"><header><div><h3>E se a premissa mudar?</h3><p class="resposta">Mexa em uma ou mais.</p></div><button type="button" class="rm-bt neutro pequeno" id="s-volta" disabled>${ic('desfazer', 16)}Restaurar</button></header><div class="g g2 regs"></div></article><div class="rm-painel efeito" data-superficie="azul" aria-live="polite"></div></div>`), caminho = el(`<article class="rm-painel rm-cartao"><header><div><h3>Como a mudança chega ao caixa?</h3><p class="resposta"></p></div>${natureza('simulado')}</header><div class="arvore"></div></article>`)
+  s.append(q, caminho)
+  const volta = $<HTMLButtonElement>('#s-volta', q), salva = topo.querySelector<HTMLButtonElement>('#s-salva'), desenho = arvore($('.arvore', caminho), base, base, 0)
   const cenario = (): Cenario => ({ ...NEUTRO, ...Object.fromEntries(regs.map(([id, r]) => [id, r.valor() / 100])) })
   const simular = () => {
     const c = cenario(), mudou = Object.values(c).some(Boolean); volta.disabled = !mudou; if (salva) salva.disabled = !mudou
     const sim = mudou ? calcularAte(aplicarCenario(p, c), ano) : base, de = ano * 12
     app.simulado = sim; desenho.mudar(sim, base, ano)
-    $('.efeito', q).innerHTML = (['DRE910', 'DRE900', 'saldoFinal'] as const).map((cod, i) => { const v = valorDe(sim, cod, de, de + 12), o = valorDe(base, cod, de, de + 12); return `<div class="rm-grupo${mudou && Math.abs(v - o) >= 0.5 ? ' mexeu' : ''}"><h3 class="t-rotulo t-2">${['EBITDA', 'Resultado líquido', 'Caixa em dezembro'][i]}<span class="so-largo"> de ${ano0 + ano}</span></h3><button type="button" class="rm-numero t-titulo" data-origem="${cod}" data-tipo="${mudou ? 'simulado' : 'orcado'}" data-de="${de}" data-fim="${de + 12}" aria-haspopup="dialog">${num(v)}</button>${mudou ? (Math.abs(v - o) < 0.5 ? '<p class="linha t-rotulo t-2">não muda</p>' : `<p class="linha">${Math.abs(dif(v, o)) >= 0.0005 && o > 0 ? difTexto(dif(v, o), true) : ''}<span class="t-rotulo t-2">${v > o ? '+' : '−'}${semQuebra(reais(Math.abs(v - o)))}</span></p>`) : '<p class="linha t-rotulo t-2"><span>orçado<span class="so-largo">, sem mudança</span></span></p>'}</div>` }).join('')
+    const saidas = (['DRE910', 'DRE900', 'saldoFinal'] as const).map((cod, i) => ({ cod, nome: `${['EBITDA', 'Resultado líquido', 'Caixa em dezembro'][i]}`, v: valorDe(sim, cod, de, de + 12), o: valorDe(base, cod, de, de + 12) }))
+    conclusao.textContent = mudou ? muda(`EBITDA de ${ano0 + ano}`, saidas[0].v - saidas[0].o) || `EBITDA de ${ano0 + ano} não muda` : `EBITDA de ${semQuebra(reais(saidas[0].o))} em ${ano0 + ano}`
+    $('.rm-natureza', caminho).hidden = !mudou; $('.resposta', caminho).textContent = mudou ? 'O tracejado marca cada passo que mudou.' : 'Nada mudou ainda: este é o plano.'
+    $('.efeito', q).innerHTML = natureza(mudou ? 'simulado' : 'orcado') + saidas.map(({ cod, nome, v, o }, i) => `<div><h3 class="t-rotulo">${nome}<span class="so-largo"> de ${ano0 + ano}</span></h3><button type="button" class="rm-numero ${i ? 't-titulo' : 't-indicador'}" data-origem="${cod}" data-tipo="${mudou ? 'simulado' : 'orcado'}" data-de="${de}" data-fim="${de + 12}" aria-haspopup="dialog">${num(v)}</button><p class="linha t-rotulo">${!mudou ? '' : Math.abs(v - o) < 0.5 ? 'não muda' : `${Math.abs(dif(v, o)) >= 0.0005 && o > 0 ? difTexto(dif(v, o), true) : ''}<span>${v > o ? '+' : '−'}${semQuebra(reais(Math.abs(v - o)))}</span>`}</p></div>`).join('')
   }
   const regs = ALAVANCAS.map((a) => [a.id, regulador({ id: a.id, nome: a.rotulo, min: -ALCANCE[a.id][0], max: ALCANCE[a.id][0], passo: ALCANCE[a.id][1], sufixo: sufixo(a.id), aoMudar: simular })] as const)
   $('.regs', q).append(...regs.map(([, r]) => r.raiz))
@@ -59,7 +63,7 @@ export function telaSimular(app: App, s: HTMLElement) {
   simular()
 
   // Meta: o caminho inverso, do resultado para a premissa
-  const meta = el(`<div class="rm-painel meta" data-superficie="azul"><h2 class="t-destaque">Quanto precisa mudar para chegar lá?</h2><div class="g g3" id="m-campos"></div><div id="m-saida" aria-live="polite"></div><div id="m-graf"></div></div>`), lado = el('<div class="g g2"></div>'), mexe = el('<div class="casca"></div>')
+  const meta = el(`<div class="rm-painel meta"><h2 class="t-rotulo t-2">Quanto precisa mudar para chegar lá?</h2><div class="g g3" id="m-campos"></div><div id="m-saida" aria-live="polite"></div><div id="m-graf"></div></div>`), lado = el('<div class="g g2"></div>'), mexe = el('<div class="casca"></div>')
   let metrica: Metrica = 'DRE910', alavanca: Alavanca = 'trafego', grafMeta: ((n: Coluna[]) => void) | undefined
   const atual = () => { const r = base; return metrica === 'saldoFinal' ? r.resultado.fluxo.saldoFinal[ano * 12 + 11] : valorDe(r, metrica, ano * 12, ano * 12 + 12) }
   const redondo = () => fmt(Math.round((atual() + Math.abs(atual()) * 0.05) / 100) * 100)
@@ -78,7 +82,7 @@ export function telaSimular(app: App, s: HTMLElement) {
 
   const calor = el('<div class="casca"></div>')
   const doAno = () => { base = calcularAte(p, ano); simular(); alvo.por(redondo()); achar(); const t = oQueMexe(p, ano); mexe.replaceChildren(t.raiz); t.pintar(); calor.replaceChildren(impacto(p, ano)) }
-  if (anos > 1) $('#s-ano', q).append(seletor({ rotulo: 'Ano da simulação', icone: 'calendario', valor: '0', opcoes: Array.from({ length: anos }, (_, i) => ({ v: String(i), nome: String(ano0 + i) })), aoMudar: (v) => { ano = Number(v); doAno() } }))
+  if (anos > 1) ctl.firstElementChild!.after(seletor({ rotulo: 'Ano da simulação', icone: 'calendario', valor: '0', opcoes: Array.from({ length: anos }, (_, i) => ({ v: String(i), nome: String(ano0 + i) })), aoMudar: (v) => { ano = Number(v); doAno() } }))
   s.append(el('<div class="sub separa"><h2 class="t-destaque">Com o plano como está</h2><p class="t-2">A mudança feita acima não entra daqui para baixo.</p></div>'), lado)
   if (anos > 1) s.append(faixaDeRisco(ano0, 1000, (avanco) => { const r = riscos.get(p) ?? emSegundoPlano(p, Math.min(10, anos), avanco); riscos.set(p, r); r.catch(() => riscos.delete(p)); return r }))
   s.append(calor); doAno()

@@ -8,6 +8,17 @@ npm run dev     # abre em http://localhost:5173
 
 Sem servidor e sem login: os dados ficam no navegador de quem usa. O botão do usuário troca de perfil para mostrar o que cada um vê.
 
+## Como cada tela se lê
+
+A barra junta as telas na ordem do trabalho: **Acompanhar** (Painel, Resultado, Custos, Analisar), **Planejar** (Premissas, Simular, Versões) e **Conferir** (Dados, Acessos). Toda tela segue o mesmo roteiro, de cima para baixo:
+
+1. **Situação.** A faixa marinho abre com a conclusão em uma frase, os números que a sustentam e, sempre à direita, a versão, o período e a ação principal.
+2. **Explicação.** O primeiro cartão responde por que a situação é essa.
+3. **Ação.** Ao lado, onde mexer. Cada linha leva ao lugar certo.
+4. **Detalhe.** Tabelas, comparação e histórico.
+
+O título de cada cartão é uma pergunta, e a linha seguinte é a resposta. No Painel e em Premissas, a conta da receita ao resultado também comanda o gráfico: tocar numa linha mostra aquela linha ao longo do tempo.
+
 ## Quem vê o quê
 
 | Tela | Responde | Controladoria | Gerência, Diretoria e Conselho | Área |
@@ -54,6 +65,7 @@ A **busca** (Ctrl K) responde com número, tabela ou ida à tela. A pergunta "E 
 | TL-17 | O grupo soma a concessionária e a Rota Serviços no primeiro ano e tira o que uma cobra da outra | RF-23 |
 | TL-18 | Número com uma parte só abre direto nas partes dela. A origem mostra como se calcula e só cita a regra quando ela tem código | RNF-05 |
 | TL-19 | Aprovar pede dois toques separados, não tem desfazer, e a tela diz isso antes | decisão desta entrega |
+| TL-20 | A frase que abre a tela sai dos números e da situação da versão: diferença do orçado, de quem é a vez e se a pessoa pode mudar o plano. Nunca diz que o plano aceita mudança a quem não pode mudar | decisão desta entrega |
 
 ## Critérios de aceite
 

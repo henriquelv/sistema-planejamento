@@ -14,7 +14,8 @@ import type { Contas } from './contas'
 
 /* ---------- Abas ---------- */
 export type IdAba = 'painel' | 'resultado' | 'custos' | 'analisar' | 'simular' | 'premissas' | 'versoes' | 'dados' | 'acessos'
-export const ABAS: { v: IdAba; nome: string }[] = [{ v: 'painel', nome: 'Painel' }, { v: 'resultado', nome: 'Resultado' }, { v: 'custos', nome: 'Custos' }, { v: 'analisar', nome: 'Analisar' }, { v: 'simular', nome: 'Simular' }, { v: 'premissas', nome: 'Premissas' }, { v: 'versoes', nome: 'Versões' }, { v: 'dados', nome: 'Dados' }, { v: 'acessos', nome: 'Acessos' }]
+/** Na ordem do trabalho: ver como foi, decidir o que vem e conferir a base. */
+export const ABAS: { v: IdAba; nome: string; grupo: string }[] = ([['Acompanhar', { painel: 'Painel', resultado: 'Resultado', custos: 'Custos', analisar: 'Analisar' }], ['Planejar', { premissas: 'Premissas', simular: 'Simular', versoes: 'Versões' }], ['Conferir', { dados: 'Dados', acessos: 'Acessos' }]] as const).flatMap(([grupo, telas]) => Object.entries(telas).map(([v, nome]) => ({ v: v as IdAba, nome, grupo })))
 export const abasDe = (p: Perfil) => ABAS.filter((a) => (a.v === 'acessos' ? pode(p, 'gerirUsuarios') : pode(p, 'consultarDemonstrativos') || (p === 'areas' && ['custos', 'analisar', 'premissas', 'versoes'].includes(a.v))))
 
 /** Erro do núcleo em frase de tela: maiúscula, ponto final e data do Brasil. */
@@ -207,6 +208,10 @@ export function proximoPasso(v: Versao, perfil: Perfil): Passo {
   const p = PASSOS[v.situacao]
   return !p ? null : p.donos.includes(perfil) ? { acao: p.acao, nome: p.nome } : { espera: p.quem }
 }
+/** Em que pé a versão está, na conclusão que abre a tela (TL-20). */
+export const situacaoEmFrase = (v: Versao, perfil: Perfil) => { const p = proximoPasso(v, perfil); return `${v.nome}: ${!p ? 'versão aprovada' : 'espera' in p ? `agora é com ${p.espera}` : 'agora é com você'}` }
+/** A conclusão das Premissas: `livre` diz se há algo que esta pessoa pode mudar agora. */
+export const premissasEmFrase = (v: Versao, livre: boolean) => `${v.nome}: ${v.situacao === 'Aprovada' ? 'versão aprovada, só para consulta' : livre ? 'o plano ainda aceita mudanças' : 'só para consulta'}`
 export const ETAPAS_DE = (v: Versao): Versao['situacao'][] => ['Em preparação', 'Aberta', 'Em consolidação', 'Em aprovação da Gerência', ...(v.tipo === 'orcamento' ? ['Em demonstrativos'] as const : []), 'Em aprovação da Diretoria', ...(v.tipo === 'orcamento' ? ['Em aprovação do Conselho'] as const : []), 'Aprovada']
 export const novoId = (e: Estado) => `v${Math.max(0, ...e.versoes.map((v) => Number(v.id.replace(/\D/g, '')) || 0)) + 1}`
 

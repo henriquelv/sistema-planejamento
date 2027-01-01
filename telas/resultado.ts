@@ -1,4 +1,4 @@
-// Resultado: por que o EBITDA mudou, os três demonstrativos e para onde vai a receita.
+// Resultado: quanto sobrou, os três demonstrativos, para onde vai a receita e se o plano respeita o contrato.
 import type { Plano } from '../src/dominio/plano'
 import { fmt, fmtPct, lerNumero, mesCurto, nomeMes, semQuebra } from '../src/analise/format'
 import { formatarMetrica, METRICAS, reais, serieMetrica } from '../src/analise/alertas'
@@ -10,8 +10,8 @@ import { baixarXlsx } from '../src/exportar/baixar'
 import { ic } from '../design-system/icones'
 import { abas, campo, el, esc, etiqueta, folha, natureza, seletor, situacao } from '../design-system/pecas'
 import type { App } from './app'
-import { $, ligarAbre, limites, mi, paraOndeVai, ponteDoEbitda, tabelaRubricas, type Rubrica } from './blocos'
-import { desvios, folhasDe, linhaDe, nomeDe, valorDe, type Contas } from './contas'
+import { $, kpiDe, kpis, ligarAbre, limites, mi, paraOndeVai, tabelaRubricas, type Rubrica } from './blocos'
+import { desvioEmFrase, desvios, folhasDe, linhaDe, nomeDe, valorDe, type Contas } from './contas'
 import { chaveDesvio, frase, grupoDe, justificativaDe } from './regras'
 
 type Demo = 'dre' | 'fluxo' | 'balanco'
@@ -39,9 +39,10 @@ function exportar(app: App) {
 
 let demo: Demo = 'dre', periodo = 'ate'
 export function telaResultado(app: App, s: HTMLElement) {
-  const { c } = app, { ano0, corte } = c, ponte = ponteDoEbitda(c), vai = paraOndeVai(c), lim = limites(c)
-  s.append(app.cabeca(`Resultado de ${ano0}`, { corte: true }), ponte.raiz)
-  ponte.pintar()
+  const { c } = app, { ano0, corte } = c, vai = paraOndeVai(c), lim = limites(c), [r, o] = [c.real, c.plano].map((p) => valorDe(p, 'DRE900', 0, corte))
+  const topo = app.cabeca(`Resultado de ${ano0}`, desvioEmFrase('Resultado líquido', r, o), { corte: true })
+  topo.insertAdjacentHTML('beforeend', kpis([kpiDe(c, 'Receita', 'DRE100'), kpiDe(c, 'EBITDA', 'DRE910'), kpiDe(c, 'Margem EBITDA', 'DRE920'), kpiDe(c, 'Resultado líquido', 'DRE900'), kpiDe(c, `Caixa no fim de ${nomeMes(corte - 1)}`, 'saldoFinal')]))
+  s.append(topo)
 
   // Quantas contas de cada rubrica ainda esperam justificativa: o selo leva para Custos.
   const porRubrica = new Map<string, number>()

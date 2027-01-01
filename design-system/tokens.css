@@ -28,7 +28,7 @@
 }
 
 :root, [data-superficie="claro"] {
-  --fundo: #e9edf4; --sup: #ffffff; --sup-2: #eff2f7; --texto: #0b1a3e; --texto-2: #46526b; --linha: #d3dae6; --borda: #7b88a2;
+  --fundo: #f2f5f9; --sup: #ffffff; --sup-2: #eff2f7; --texto: #0b1a3e; --texto-2: #46526b; --linha: #d3dae6; --borda: #7b88a2;
   --acao: #0056ff; --acao-aperta: #0043c8; --acao-texto: #ffffff;
   --acao-2: #0056ff; --acao-2-aperta: #e0eafc;
   --sel: #021a54; --sel-texto: #ffffff; --foco: #0056ff;

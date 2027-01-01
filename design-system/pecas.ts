@@ -101,9 +101,9 @@ export function seletor({ rotulo, opcoes, valor, aoMudar, icone, travado }: { ro
 }
 
 /** Abas (role tab) ou escolha única (role radio): mesma peça, mesma marca que anda até a opção. */
-export function abas(itens: { v: string; nome: string }[], { rotulo, valor, aoMudar, escolha = false, classe = 'solida' }: { rotulo: string; valor: string; aoMudar?: (v: string) => void; escolha?: boolean; classe?: string }) {
+export function abas(itens: { v: string; nome: string; /** Abre um grupo quando muda em relação à anterior. */ grupo?: string }[], { rotulo, valor, aoMudar, escolha = false, classe = 'solida' }: { rotulo: string; valor: string; aoMudar?: (v: string) => void; escolha?: boolean; classe?: string }) {
   const attr = escolha ? 'aria-checked' : 'aria-selected'
-  const r = el(`<div class="rm-abas ${classe}" role="${escolha ? 'radiogroup' : 'tablist'}" aria-label="${esc(rotulo)}"><span class="marca"></span>${itens.map((i) => `<button type="button" role="${escolha ? 'radio' : 'tab'}" data-v="${esc(i.v)}">${esc(i.nome)}</button>`).join('')}</div>`)
+  const r = el(`<div class="rm-abas ${classe}" role="${escolha ? 'radiogroup' : 'tablist'}" aria-label="${esc(rotulo)}"><span class="marca"></span>${itens.map((i, k) => `<button type="button" role="${escolha ? 'radio' : 'tab'}" data-v="${esc(i.v)}"${i.grupo && i.grupo !== itens[k - 1]?.grupo ? ` data-grupo="${esc(i.grupo)}"` : ''}>${esc(i.nome)}</button>`).join('')}</div>`)
   const bs = [...r.querySelectorAll('button')], marca = r.querySelector<HTMLElement>('.marca')!
   let atual = valor
   const pintar = () => { for (const b of bs) { const s = b.dataset.v === atual; b.setAttribute(attr, String(s)); b.tabIndex = s ? 0 : -1; if (s && b.offsetWidth) { marca.style.width = `${b.offsetWidth}px`; marca.style.transform = `translateX(${b.offsetLeft}px)`; r.scrollLeft = b.offsetLeft - (r.clientWidth - b.offsetWidth) / 2 } } } // a escolhida fica sempre à vista, no meio da faixa

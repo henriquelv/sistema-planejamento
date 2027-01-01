@@ -28,7 +28,7 @@ main { gap: 112px; }
 
 @media (max-width: 1180px) { .tipos > div { grid-template-columns: minmax(0, 1fr) 190px 60px 50px; } .tipos > div > :nth-child(2) { display: none; } .sups.g3 { grid-template-columns: 1fr; } }
 @media (max-width: 960px) {
-  #topo nav { position: fixed; left: 12px; right: 12px; bottom: 12px; display: flex; justify-content: center; } main { padding-bottom: 120px; gap: 80px; }
+  main { padding-bottom: 120px; gap: 80px; }
   .cores { grid-template-columns: 1fr 1fr; } .cores > div { min-height: 190px; }
 }
 @media (max-width: 640px) {

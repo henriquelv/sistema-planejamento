@@ -11,14 +11,13 @@ import type { Cenario } from '../src/dominio/cenario'
 import type { Plano } from '../src/dominio/plano'
 import type { Premissas } from '../src/dominio/premissas'
 import { NOME_PERFIL, USUARIOS_DEMO } from '../src/dominio/usuarios'
-import { acompanhar, type Achado } from '../src/analise/alertas'
 import { nomeMes, semQuebra } from '../src/analise/format'
 import { ALERTAS_EXEMPLO, type Tela } from '../src/analise/tipos'
 import { ccsVisiveis, pode, tarefasDe, type Estado, type RegistroAuditoria, type Usuario, type Versao } from '../src/gestao/gestao'
 import { ic } from '../design-system/icones'
 import { abas, el, esc, etiqueta, folha, ligarDicas, recado, seletor } from '../design-system/pecas'
-import { $, botaoTema, buscar, ligarOrigem, logo, painel, ticks } from './blocos'
-import { contasDe, TODOS_CCS, type Contas } from './contas'
+import { $, atencoes, botaoTema, buscar, capa, ligarOrigem, listaAgir, logo, painel, praca, ticks, type Agir } from './blocos'
+import { contasDe, desvioEmFrase, TODOS_CCS, valorDe, type Contas } from './contas'
 import { ABAS, abasDe, frase, mudancaRegistrada, proximoPasso, situacaoCurta, type IdAba } from './regras'
 import { telaResultado } from './resultado'
 import { telaCustos } from './custos'
@@ -47,7 +46,8 @@ export interface App {
   simulado?: Plano
   /** Roda uma ação que pode ser recusada pelo núcleo e mostra o motivo. */
   tentar(f: () => void): void
-  cabeca(titulo: string, o?: { corte?: boolean; ticks?: boolean; /** A própria tela já escolhe a versão. */ semVersao?: boolean }): HTMLElement
+  /** Faixa de abertura da tela, com a conclusão e os controles no mesmo lugar de sempre. */
+  cabeca(titulo: string, frase: string, o?: { corte?: boolean }): HTMLElement
 }
 
 const raiz = document.body, topo = $('#topo'), conteudo = $('#conteudo'), CHAVE = 'rota-mogiana:tela'
@@ -90,10 +90,10 @@ const app: App = {
     avisos()
   },
   tentar(f) { try { f() } catch (x) { recado(frase(x), raiz, { erro: true }) } },
-  cabeca(titulo, o = {}) {
-    const r = el(`<div class="p-topo"><h1 class="t-titulo">${esc(titulo)}</h1>${o.ticks ? ticks(app.corte) : ''}<div class="linha"></div>${etiqueta('Concessão fictícia')}</div>`)
-    if (!o.semVersao) $('.linha:last-of-type', r).append(seletor({ rotulo: 'Versão', icone: 'planilha', valor: app.v.id, opcoes: estado.versoes.map((v) => ({ v: v.id, nome: v.nome, nota: situacaoCurta(v.situacao) })), aoMudar: (v) => { lembrar({ v }); fecharTudo(); desenhar() } }))
-    if (o.corte) $('.linha:last-of-type', r).append(seletor({ rotulo: 'Realizado até', icone: 'calendario', valor: String(app.corte), opcoes: Array.from({ length: MES_CORTE }, (_, i) => ({ v: String(i + 1), nome: `Até ${nomeMes(i)}` })), aoMudar: (v) => { lembrar({ corte: Number(v) }); desenhar() } }))
+  cabeca(titulo, frase, o = {}) {
+    const r = capa(titulo, frase, `${o.corte ? ticks(app.corte) : ''}${etiqueta('Concessão fictícia')}`), ctl = $('.ctl', r)
+    ctl.append(seletor({ rotulo: 'Versão', icone: 'planilha', valor: app.v.id, opcoes: estado.versoes.map((v) => ({ v: v.id, nome: v.nome, nota: situacaoCurta(v.situacao) })), aoMudar: (v) => { lembrar({ v }); fecharTudo(); desenhar() } }))
+    if (o.corte) ctl.append(seletor({ rotulo: 'Realizado até', icone: 'calendario', valor: String(app.corte), opcoes: Array.from({ length: MES_CORTE }, (_, i) => ({ v: String(i + 1), nome: `Até ${nomeMes(i)}` })), aoMudar: (v) => { lembrar({ corte: Number(v) }); desenhar() } }))
     return r
   },
 }
@@ -119,20 +119,19 @@ document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.
 /** O que espera esta pessoa, em qualquer versão: as tarefas do núcleo e as etapas que ela pode concluir. */
 const suaVez = () => { const t = tarefasDe(estado, app.u, agora()); return [...t, ...estado.versoes.flatMap((v) => { const p = proximoPasso(v, app.u.perfil); return p && 'acao' in p && !t.some((x) => x.versaoId === v.id) ? [{ versaoId: v.id, tipo: 'pendencia' as const, titulo: p.nome }] : [] })] }
 /** Uma versão que não fecha o cálculo não pode derrubar o sino. */
-const notas = (): Achado[] => { try { const c = app.c; return acompanhar(c.plano, c.real, c.corte, { macro: c.macro, ccs: c.ccs }).filter((a) => a.tom !== 'bom') } catch { return [] } }
+const notas = () => { try { return atencoes(app.c) } catch { return [] } }
+/** O que fazer agora, com o caminho até onde se resolve: o sino e o Painel mostram a mesma lista. */
+const minhasTarefas = (): Agir[] => suaVez().map((t) => ({ nome: t.titulo, sub: estado.versoes.find((v) => v.id === t.versaoId)!.nome, icone: t.tipo === 'prazo' ? 'calendario' : 'pendente', minha: true, abrir: () => app.ir('versoes', t.versaoId) }))
+// Conta abre nos Custos, praça está no mapa do Painel e o resto é linha do Resultado.
+const pontos = (): Agir[] => notas().map((a) => ({ nome: semQuebra(a.titulo), sub: semQuebra(a.texto), icone: 'alerta', abrir: () => { app.conta = a.conta; app.ir(a.conta ? 'custos' : praca(a) ? 'painel' : 'resultado'); if (praca(a)) setTimeout(() => conteudo.querySelector('#mapa')?.scrollIntoView()) } }))
 const avisos = () => {
   const n = suaVez().length, m = notas().length, diz = [n ? `${n} ${n === 1 ? 'tarefa sua' : 'tarefas suas'}` : '', m ? `${m} ${m === 1 ? 'ponto de atenção' : 'pontos de atenção'}` : ''].filter(Boolean).join(' e ')
   bAvisos.innerHTML = ic('sino', 22) + (n + m ? `<span class="conta${n ? ' minha' : ''}">${n + m}</span>` : ''); bAvisos.setAttribute('aria-label', diz ? `Avisos: ${diz}` : 'Avisos')
 }
 bAvisos.onclick = () => app.tentar(() => {
-  const tarefas = suaVez(), nota = notas(), outras = estado.versoes.flatMap((v) => { const p = proximoPasso(v, app.u.perfil); return p && 'espera' in p ? [{ v, quem: p.espera }] : [] })
-  const linha = (dado: string, icone: string, nome: string, sub: string) => `<li><button type="button" class="rm-linha" ${dado}>${icone}<span class="nome">${esc(nome)}<small class="t-legenda t-2">${esc(sub)}</small></span>${ic('adiante', 16)}</button></li>`, lista = (titulo: string, itens: string[]) => (itens.length ? `<div><h3 class="t-rotulo t-2">${esc(titulo)}</h3><ul class="rm-lista solta">${itens.join('')}</ul></div>` : '')
-  const d = folha('Avisos', `${lista('Sua vez', tarefas.map((t) => linha(`data-v="${esc(t.versaoId)}"`, `<span class="rm-icone ambar">${ic(t.tipo === 'prazo' ? 'calendario' : 'pendente', 18)}</span>`, t.titulo, estado.versoes.find((v) => v.id === t.versaoId)!.nome))) || '<p>Nenhuma versão espera por você.</p>'}
-    ${lista(`Merece atenção em ${app.v.nome}`, nota.map((a, i) => linha(`data-n="${i}"`, `<span class="rm-icone">${ic('alerta', 18)}</span>`, semQuebra(a.titulo), semQuebra(a.texto))))}
-    ${lista('Com outras pessoas', outras.map(({ v, quem }) => linha(`data-v="${esc(v.id)}"`, `<span class="rm-icone">${ic('pendente', 18)}</span>`, v.nome, `Agora é com ${quem}`)))}`, raiz)
-  d.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => { b.onclick = () => { d.close(); app.ir('versoes', b.dataset.v) } })
-  // Conta abre nos Custos, praça está no mapa do Painel e o resto é linha do Resultado.
-  d.querySelectorAll<HTMLElement>('[data-n]').forEach((b) => { b.onclick = () => { const a = nota[Number(b.dataset.n)]; d.close(); app.conta = a.conta; app.ir(a.conta ? 'custos' : a.tela === 'receita' && a.titulo.includes('praça') ? 'painel' : 'resultado') } })
+  const outras = estado.versoes.flatMap((v): Agir[] => { const p = proximoPasso(v, app.u.perfil); return p && 'espera' in p ? [{ nome: v.nome, sub: `Agora é com ${p.espera}`, icone: 'pendente', abrir: () => app.ir('versoes', v.id) }] : [] })
+  const d = folha('Avisos', '', raiz), corpo = d.lastElementChild!, grupo = (titulo: string, itens: Agir[], nada = '') => { const q = el(`<div><h3 class="t-rotulo t-2">${esc(titulo)}</h3>${nada && !itens.length ? `<p>${nada}</p>` : ''}</div>`); if (itens.length) q.append(listaAgir(itens.map((x) => ({ ...x, abrir: () => { d.close(); x.abrir!() } })))); if (itens.length || nada) corpo.append(q) }
+  grupo('Sua vez', minhasTarefas(), 'Nenhuma versão espera por você.'); grupo(`Merece atenção em ${app.v.nome}`, pontos()); grupo('Com outras pessoas', outras)
 })
 
 bQuem.onclick = () => {
@@ -143,15 +142,15 @@ bQuem.onclick = () => {
 /* ---------- Telas ---------- */
 const TELAS: Record<IdAba, (app: App, s: HTMLElement) => void> = {
   painel: (a, s) => {
-    const t = a.cabeca(`Desempenho de ${a.c.ano0}`, { corte: true, ticks: true }), b = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro so-icone">${ic('apresentar', 20)}<span>Apresentar</span></button>`)
-    b.onclick = () => a.tentar(() => apresentar(a)); $('.linha:last-of-type', t).append(b); s.append(t); painel(s, a.c)
+    const [r, o] = [a.c.real, a.c.plano].map((p) => valorDe(p, 'DRE910', 0, a.corte)), t = a.cabeca(`Desempenho de ${a.c.ano0}`, desvioEmFrase('EBITDA', r, o), { corte: true }), b = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro so-icone">${ic('apresentar', 20)}<span>Apresentar</span></button>`)
+    b.onclick = () => a.tentar(() => apresentar(a)); $('.ctl', t).append(b); s.append(t); painel(t, s, a.c, [...minhasTarefas(), ...pontos()])
   },
   resultado: telaResultado, custos: telaCustos, analisar: telaAnalisar, simular: telaSimular, premissas: telaPremissas, versoes: telaVersoes, dados: telaDados, acessos: telaAcessos,
 }
 const abaAtual = (): IdAba => { const minhas = abasDe(app.u.perfil), h = location.hash.slice(1); return minhas.find((a) => a.v === h)?.v ?? minhas[0].v }
 function montarAbas() {
   const minhas = abasDe(app.u.perfil); nav.hidden = minhas.length < 2 // uma aba só não é escolha
-  nav.replaceChildren(abas(minhas, { rotulo: 'Telas', valor: abaAtual(), classe: 'rm-vidro', aoMudar: (v) => { if (abaAtual() !== v) location.hash = v } }))
+  nav.replaceChildren(abas(minhas, { rotulo: 'Telas', valor: abaAtual(), classe: '', aoMudar: (v) => { if (abaAtual() !== v) location.hash = v } }))
   bBusca.hidden = bAvisos.hidden = app.u.perfil === 'administrador' // busca e avisos respondem com números
   bQuem.innerHTML = `<b>${esc(sigla(app.u.nome))}</b>`; bQuem.setAttribute('aria-label', `${app.u.nome}, ${NOME_PERFIL[app.u.perfil]}. Trocar de pessoa`)
 }
@@ -165,7 +164,7 @@ function desenhar() {
   conteudo.replaceChildren(s)
   try { TELAS[aba](app, s) } catch (x) {
     console.error(x)
-    s.replaceChildren(app.cabeca(nome), el(`<div class="rm-painel rm-vazio">${ic('divergente', 36)}<p class="t-destaque">${esc(app.v.nome)} não fecha um cálculo</p><p>${esc(frase(x))}</p><p class="t-rotulo t-2">Escolha outra versão acima ou restaure uma cópia em Dados.</p></div>`))
+    s.replaceChildren(app.cabeca(nome, `${app.v.nome} não fecha um cálculo`), el(`<div class="rm-painel rm-vazio">${ic('divergente', 36)}<p>${esc(frase(x))}</p><p class="t-rotulo t-2">Escolha outra versão acima ou restaure uma cópia em Dados.</p></div>`))
   }
   scrollTo({ top: aberta === aba ? y : 0, behavior: 'instant' }); aberta = aba; avisos()
 }

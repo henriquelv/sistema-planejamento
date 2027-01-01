@@ -10,8 +10,8 @@ import { premissasDemo } from '../../src/dominio/demo'
 import { acompanhar } from '../../src/analise/alertas'
 import { fmt, mesCurto, nomeMes, semQuebra } from '../../src/analise/format'
 import { reconciliar } from '../../src/motor/motor'
-import { contasDe, folhasDe, LIMITE_DESVIO, OPEX, valorDe } from '../../telas/contas'
-import { $, arvore, botaoTema, buscar, calcularAte, faixaDeRisco, impacto, ligarOrigem, limites, logo, mi, num, oQueMexe, painel, paraOndeVai, ponteDoEbitda, regulador, tabelaRubricas, ticks, type Rubrica } from '../../telas/blocos'
+import { contasDe, desvioEmFrase, folhasDe, LIMITE_DESVIO, OPEX, valorDe } from '../../telas/contas'
+import { $, arvore, botaoTema, buscar, calcularAte, capa, faixaDeRisco, impacto, ligarOrigem, limites, logo, mi, num, oQueMexe, painel, paraOndeVai, ponteDoEbitda, regulador, tabelaRubricas, ticks, type Rubrica } from '../../telas/blocos'
 import { tabelaHtml } from '../graficos'
 import { ic, type Nome } from '../icones'
 import { ATIVOS, ativo, type Ativo } from '../maquete'
@@ -29,7 +29,7 @@ const topo = $('#topo')
 topo.innerHTML = `<a class="topo-logo" href="#painel" aria-label="Rota Mogiana, início">${logo(24)}</a>`
 const nav = el('<nav aria-label="Seções"></nav>')
 let rolando = 0
-const navAbas = abas(SECOES.map(([v, nome]) => ({ v, nome })), { rotulo: 'Seções', valor: 'painel', classe: 'rm-vidro', aoMudar: (v) => { if (!rolando) $(`#${v}`).scrollIntoView() } })
+const navAbas = abas(SECOES.map(([v, nome]) => ({ v, nome })), { rotulo: 'Seções', valor: 'painel', classe: '', aoMudar: (v) => { if (!rolando) $(`#${v}`).scrollIntoView() } })
 nav.append(navAbas)
 const bBusca = el<HTMLButtonElement>(`<button type="button" class="rm-vidro rm-circulo" aria-label="Buscar (Ctrl K)" data-dica="Buscar  Ctrl K">${ic('busca', 22)}</button>`)
 const tema = botaoTema()
@@ -41,8 +41,8 @@ document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.
 
 /* ---------- Painel ---------- */
 {
-  const s = el(`<section id="painel" aria-labelledby="painel-t"><div class="p-topo"><h1 class="t-titulo" id="painel-t">Desempenho de ${ano0}</h1>${ticks(CORTE)}${etiqueta('Concessão fictícia')}</div></section>`)
-  conteudo.append(s); painel(s, contas)
+  const s = el('<section id="painel" aria-label="Painel"></section>'), topo = capa(`Desempenho de ${ano0}`, desvioEmFrase('EBITDA', ate(real, 'DRE910'), ate(plano, 'DRE910')), ticks(CORTE) + etiqueta('Concessão fictícia'))
+  s.append(topo); conteudo.append(s); painel(topo, s, contas)
 }
 
 /* ---------- 01 Cor ---------- */

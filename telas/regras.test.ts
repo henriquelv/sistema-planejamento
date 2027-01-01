@@ -5,8 +5,8 @@ import { premissasDemo } from '../src/dominio/demo'
 import { calcularPlano } from '../src/dominio/plano'
 import { USUARIOS_DEMO } from '../src/dominio/usuarios'
 import { alterarPremissas, aprovar, avancar, comentar, desfazerAlteracao, justificar, lancar, reprovar } from '../src/gestao/gestao'
-import { contasDe, abrirDegrau, desvios, dif, naFaixa, partesNoPeriodo, valorDe } from './contas'
-import { abasDe, adiarObra, mudancaRegistrada, analisar, auditoriaVisivel, grupoDe, lerMes, mudarAliquota, mudarAnos, tirarVigencia, camposDe, chaveDesvio, justificativaDe, lerData, mudarCampo, orcarConta, ponteVersoes, proximoPasso, trava } from './regras'
+import { contasDe, abrirDegrau, desvioEmFrase, desvios, dif, naFaixa, partesNoPeriodo, valorDe } from './contas'
+import { abasDe, premissasEmFrase, situacaoEmFrase, adiarObra, mudancaRegistrada, analisar, auditoriaVisivel, grupoDe, lerMes, mudarAliquota, mudarAnos, tirarVigencia, camposDe, chaveDesvio, justificativaDe, lerData, mudarCampo, orcarConta, ponteVersoes, proximoPasso, trava } from './regras'
 
 const agora = '2027-01-10T10:00:00', u = (id: string) => USUARIOS_DEMO.find((x) => x.id === id)!
 const e0 = estadoInicial(new Date(2027, 0, 10)), v1 = e0.versoes[0]
@@ -14,8 +14,31 @@ const soma = (s: number[]) => s.reduce((a, b) => a + b, 0)
 
 describe('abas por perfil (TL-01)', () => {
   it('a área não vê demonstrativos', () => expect(abasDe('areas').map((a) => a.v)).toEqual(['custos', 'analisar', 'premissas', 'versoes']))
-  it('a Controladoria vê tudo', () => expect(abasDe('controladoria').map((a) => a.v)).toEqual(['painel', 'resultado', 'custos', 'analisar', 'simular', 'premissas', 'versoes', 'dados']))
+  it('a Controladoria vê tudo', () => expect(abasDe('controladoria').map((a) => a.v)).toEqual(['painel', 'resultado', 'custos', 'analisar', 'premissas', 'simular', 'versoes', 'dados']))
+  it('as abas seguem o processo: acompanhar, planejar e conferir, sem voltar a um grupo', () => expect(abasDe('controladoria').map((a) => a.grupo).filter((g, i, t) => g !== t[i - 1])).toEqual(['Acompanhar', 'Planejar', 'Conferir']))
   it('o Administrador não vê número nenhum', () => expect(abasDe('administrador').map((a) => a.v)).toEqual(['acessos']))
+})
+
+describe('a conclusão que abre cada tela (TL-20)', () => {
+  it('diz quanto e para que lado, ou que está igual', () => {
+    expect(desvioEmFrase('EBITDA', 30_000, 32_100).replace(/\u00a0/g, ' ')).toBe('EBITDA R$ 2,1 mi abaixo do orçado')
+    expect(desvioEmFrase('Custos', 1_113, 1_000).replace(/\u00a0/g, ' ')).toBe('Custos R$ 113 mil acima do orçado')
+    expect(desvioEmFrase('Custos', 1_000.3, 1_000)).toBe('Custos iguais ao orçado')
+    expect(desvioEmFrase('EBITDA', 5, 5)).toBe('EBITDA igual ao orçado')
+  })
+  it('perda que aumenta fica abaixo do orçado', () => expect(desvioEmFrase('Resultado líquido', -300, -100)).toContain('abaixo'))
+  it('diz de quem é a vez na versão', () => {
+    const v = { ...v1, nome: 'Plano', situacao: 'Em aprovação da Gerência' as const }
+    expect(situacaoEmFrase(v, 'controladoria')).toBe('Plano: agora é com a Gerência')
+    expect(situacaoEmFrase(v, 'gerencia')).toBe('Plano: agora é com você')
+    expect(situacaoEmFrase({ ...v, situacao: 'Aprovada' }, 'gerencia')).toBe('Plano: versão aprovada')
+  })
+  it('só diz que o plano aceita mudanças a quem pode mudar', () => {
+    const v = { ...v1, nome: 'Plano' }
+    expect(premissasEmFrase(v, true)).toBe('Plano: o plano ainda aceita mudanças')
+    expect(premissasEmFrase(v, false)).toBe('Plano: só para consulta')
+    expect(premissasEmFrase({ ...v, situacao: 'Aprovada' }, false)).toBe('Plano: versão aprovada, só para consulta')
+  })
 })
 
 describe('volta pelo histórico (TL-04)', () => {

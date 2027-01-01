@@ -276,9 +276,9 @@ const PENDENCIAS: [Situacao, Perfil, string][] = [
   ['Aberta', 'areas', 'Elaborar e liberar à Controladoria'],
   ['Em consolidação', 'controladoria', 'Consolidar e enviar à Gerência'],
   ['Em demonstrativos', 'controladoria', 'Elaborar os demonstrativos'],
-  ['Em aprovação da Gerência', 'gerencia', 'Aprovar ou reprovar (Gerência)'],
-  ['Em aprovação da Diretoria', 'diretoria', 'Aprovar ou reprovar (Diretoria)'],
-  ['Em aprovação do Conselho', 'conselho', 'Aprovar ou reprovar (Conselho)'],
+  ['Em aprovação da Gerência', 'gerencia', 'Aprovar ou devolver'],
+  ['Em aprovação da Diretoria', 'diretoria', 'Aprovar ou devolver'],
+  ['Em aprovação do Conselho', 'conselho', 'Aprovar ou devolver'],
 ]
 
 export function tarefasDe(e: Estado, u: Usuario, agora: string): Tarefa[] {

@@ -137,11 +137,17 @@ Uma só no sistema inteiro: `seletor()`. Nunca o `<select>` do navegador.
 
 **Listas** agrupadas, com divisória que começa no texto. A linha inteira é o botão.
 
-**Número que abre a origem** tem pontilhado embaixo, sempre visível, na tela e no gráfico. É o único sinal para essa ação; não precisa de dica nem de ícone. Exceção: o número que a própria tela abre no lugar (grupo de contas, tabela do Analisar, praça no mapa) não repete a folha.
+**Número que abre a origem** tem uma linha fina embaixo, sempre visível, na tela e no gráfico. É o único sinal para essa ação; não precisa de dica nem de ícone. Exceção: o número que a própria tela abre no lugar (grupo de contas, tabela do Analisar, praça no mapa) não repete a folha.
 
 **Condição do dado** ("Concessão fictícia", "Limites de exemplo") é texto com ícone, sem fundo, para não parecer botão.
 
-**Abas** horizontais, em vidro no topo e sólidas dentro de painel. O marcador desliza.
+**Faixa de abertura** (`capa`) em marinho, de ponta a ponta: nome da tela, conclusão em uma frase, controles à direita e os números que a sustentam. É o único bloco escuro da tela, fora o painel de destaque.
+
+**Faixa de indicadores** (`kpis`): de três a cinco números lado a lado, separados por uma linha fina, sem caixa em volta. No celular, dois por linha.
+
+**Conta que comanda o gráfico** (`tabelaConta`): as linhas da receita ao resultado. A linha inteira é o botão; a escolhida ganha fundo e barra na esquerda.
+
+**Abas** horizontais, em marinho no topo e sólidas dentro de cartão. O marcador desliza. No topo podem vir em grupos, com o nome do grupo em cima e uma linha entre eles; até 1180 px descem para a base da tela.
 
 **Campo** com rótulo, unidade e erro embaixo. Número inválido não grava e diz por quê.
 
@@ -194,8 +200,9 @@ Vale no gráfico também: na ponte o Orçado é contorno e o Realizado é cheio;
 ## 05 Forma e matéria
 
 - **Espaço:** 4, 8, 12, 16, 24, 32, 48. Margem de painel: 24.
-- **Raio:** ícone 8, grupo 22, painel 34, controle em pílula. Quem está dentro tem raio menor. Marca de dado com até 20 px de altura (barra, amostra de legenda) usa 4.
-- **Sombra, três níveis:** painel; controle de vidro; lista, folha e busca. Sombra indica altura, não enfeite.
+- **Raio:** ícone 8, grupo e cartão 22, painel de destaque (marinho ou azul) 34, controle em pílula. Quem está dentro tem raio menor. Marca de dado com até 20 px de altura (barra, amostra de legenda) usa 4.
+- **Cartão** branco se separa do fundo por uma linha de 1 px e pela sombra mais leve. Painel de destaque não tem sombra.
+- **Sombra, três níveis:** cartão; controle que flutua; lista, folha e busca. Sombra indica altura, não enfeite.
 - **Vidro** só em busca, abas, voltar e controles que flutuam. Nunca vidro sobre vidro, nunca atrás de tabela ou texto longo. Com a opção de menos transparência ligada no aparelho, vira cor sólida.
 - **Topo fixo:** o conteúdo some antes de passar por trás dos controles.
 - **Movimento:** mola sem repique. Aperto em 100 ms, troca em 180, painel em 320. Com menos movimento ligado, some.

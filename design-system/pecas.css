@@ -62,6 +62,8 @@
 .rm-abas.solida { background: var(--sup-2); }
 .rm-abas > button { min-height: var(--toque); padding: 0 18px; border: 0; border-radius: var(--r-pilula); background: none; font: var(--t-rotulo); white-space: nowrap; cursor: pointer; transition: color var(--m-curta); flex: 0 0 auto; }
 .rm-abas > button[aria-selected="true"], .rm-abas > button[aria-checked="true"] { color: var(--sel-texto); }
+/* Abas em grupos: um traço separa cada etapa do trabalho e o nome dela fica em cima quando há espaço */
+.rm-abas > button[data-grupo] { position: relative; } .rm-abas > button[data-grupo]:not(:nth-child(2)) { margin-left: 25px; } .rm-abas > button[data-grupo]:not(:nth-child(2))::before { content: ""; position: absolute; left: -14px; top: 10px; bottom: 10px; width: 1px; background: var(--borda); }
 .rm-abas > .marca { position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 0; border-radius: var(--r-pilula); background: var(--sel); transition: transform var(--m-media), width var(--m-media); }
 
 /* Lista de escolha: a única do sistema */
@@ -140,15 +142,18 @@
 .rm-linha .nome { flex: 1; min-width: 0; font: var(--t-corpo); } .rm-linha .valor { font: 700 1.0625rem/1.4 var(--f-titulo); }
 .rm-linha > .rm-ic { color: var(--texto-2); }
 
-.rm-painel { border-radius: var(--r-painel); background: var(--sup); padding: var(--e5); box-shadow: var(--sombra-1); min-width: 0; }
-.rm-painel[data-superficie] { background: var(--fundo); }
+/* Cartão comum: traço fino, sem sombra. O raio grande fica só para o painel de destaque, um por tela. */
+.rm-painel { border: 1px solid var(--linha); border-radius: var(--r-grupo); background: var(--sup); box-shadow: var(--sombra-1); padding: var(--e5); min-width: 0; }
+.rm-painel[data-superficie] { border: 0; box-shadow: none; border-radius: var(--r-painel); background: var(--fundo); }
 .rm-grupo { border-radius: var(--r-grupo); background: var(--sup-2); padding: var(--e4); min-width: 0; }
 .rm-numero { border: 0; padding: 0; background: none; cursor: pointer; text-align: left; border-radius: var(--r-icone); }
-/* Pontilhado sempre visível: é o único sinal de que um número abre a própria origem */
+/* Traço fino sempre visível: é o único sinal de que um número abre a própria origem */
 /* Número dentro de um grupo: o bloco inteiro é o alvo do toque */
 .rm-grupo:has(> .rm-numero) { position: relative; } .rm-grupo > .rm-numero::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-grupo); } .rm-grupo > .rm-numero:focus-visible { outline: none; } .rm-grupo:has(> .rm-numero:focus-visible) { outline: 3px solid var(--foco); outline-offset: 2px; }
-.rm-abre, .rm-numero { text-decoration: underline dotted color-mix(in srgb, currentColor 55%, transparent) max(1.5px, .05em); text-underline-offset: .22em; transition: text-decoration-color var(--m-curta); }
+.rm-abre, .rm-numero { text-decoration: underline 1px color-mix(in srgb, currentColor 32%, transparent); text-underline-offset: .28em; transition: text-decoration-color var(--m-curta); }
 :is(.rm-abre, .rm-numero):hover { text-decoration-color: currentColor; }
+/* Com unidade do lado o traço passa por baixo do número inteiro, sem falhar nos espaços */
+:is(.rm-numero:has(> .t-unidade), .rm-kpis .rm-numero) { text-decoration: none; background: linear-gradient(color-mix(in srgb, currentColor 32%, transparent) 0 0) left bottom / 100% 1px no-repeat; border-radius: 2px; } :is(.rm-numero:has(> .t-unidade), .rm-kpis .rm-numero):hover { background-image: linear-gradient(currentColor 0 0); }
 
 /* Cartão de gráfico: pergunta, resposta, desenho e tabela equivalente */
 .rm-cartao { display: flex; flex-direction: column; gap: var(--e3); }
@@ -186,6 +191,8 @@
 .rm-tabela .abre .rm-ic { transition: transform var(--m-curta); } .rm-tabela .abre[aria-expanded="true"] .rm-ic { transform: rotate(90deg); }
 .rm-dif { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; } .rm-dif.bom { color: var(--dif-bom); } .rm-dif.ruim { color: var(--dif-ruim); }
 .rm-dif > .rm-ic { box-sizing: content-box; padding: 2px; border-radius: 50%; } .rm-dif.bom > .rm-ic { background: var(--chip); color: var(--favor); } .rm-dif.ruim > .rm-ic { background: var(--chip); color: var(--desfavor); }
+/* Indicadores lado a lado, separados por um traço: nome, número e quanto ficou do orçado */
+.rm-kpis { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); } .rm-kpis > div { display: grid; gap: 6px; align-content: start; justify-items: start; min-width: 0; padding: 2px var(--e5); border-left: 1px solid var(--linha); } .rm-kpis > div:first-child { padding-left: 0; border: 0; } .rm-kpis dt { font: var(--t-rotulo); color: var(--texto-2); } .rm-kpis dd { font: var(--t-rotulo); } .rm-kpis dd:not(.valor) { display: flex; flex-wrap: wrap; align-items: center; gap: 0 5px; } .rm-kpis .rm-dif { white-space: nowrap; } .rm-kpis .valor { font: var(--t-titulo); letter-spacing: -.02em; white-space: nowrap; }
 .rm-tabela .rm-dif { font: inherit; vertical-align: top; } .rm-tabela .filha .rm-dif { font-weight: 600; }
 
 /* Dica e folha de origem */

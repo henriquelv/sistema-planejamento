@@ -6,7 +6,7 @@ import { tabelaHtml } from '../design-system/graficos'
 import { ic } from '../design-system/icones'
 import { campo, el, esc, folha, seletor, situacao } from '../design-system/pecas'
 import type { App } from './app'
-import { $ } from './blocos'
+import { $, capa } from './blocos'
 import { frase } from './regras'
 
 const USA_CC = ['areas', 'gerencia']
@@ -37,10 +37,10 @@ export function telaAcessos(app: App, s: HTMLElement) {
     pe.append(b, ...(novo || a.inativo || a.id === app.u.id ? [] : [tira])); c.append(nome.raiz, qual, marcas, erro, pe); mudou(); if (novo) nome.entrada.focus()
   }
 
-  const topo = el(`<div class="p-topo"><h1 class="t-titulo">Acessos</h1><button type="button" class="rm-bt">${ic('mais', 18)}Nova pessoa</button></div>`); $('button', topo).onclick = () => abrir()
-  const lista = el(`<div class="rm-painel rm-cartao pessoas"><header><div><h3>Quem entra e o que faz?</h3><p class="resposta">${ativos} ${ativos === 1 ? 'pessoa com acesso' : 'pessoas com acesso'}</p></div></header><ul class="rm-lista solta">${todos.map((x) => `<li><button type="button" class="rm-linha" data-u="${esc(x.id)}"><span class="rm-icone grande sigla">${esc(sigla(x.nome))}</span><span class="nome">${esc(x.nome)}<small class="t-legenda t-2">${esc(NOME_PERFIL[x.perfil])}</small></span><span class="ve t-rotulo">${esc(FAZ[x.perfil])}<small class="t-legenda t-2">Vê ${esc(ve(x))}</small></span>${x.inativo ? situacao('bloqueado', 'Sem acesso') : ''}${ic('adiante', 16)}</button></li>`).join('')}</ul><p class="t-legenda t-2">Sem login nesta versão, a lista vale para a troca de pessoa no botão do topo.</p></div>`)
+  const topo = capa('Acessos', `${ativos} ${ativos === 1 ? 'pessoa' : 'pessoas'} com acesso`), mais = el<HTMLButtonElement>(`<button type="button" class="rm-bt">${ic('mais', 18)}Nova pessoa</button>`); mais.onclick = () => abrir(); $('.ctl', topo).append(mais)
+  const lista = el(`<div class="rm-painel rm-cartao pessoas"><header><div><h3>Quem entra e o que faz?</h3><p class="resposta">Cada perfil vê só o que usa.</p></div></header><ul class="rm-lista solta">${todos.map((x) => `<li><button type="button" class="rm-linha" data-u="${esc(x.id)}"><span class="rm-icone grande sigla">${esc(sigla(x.nome))}</span><span class="nome">${esc(x.nome)}<small class="t-legenda t-2">${esc(NOME_PERFIL[x.perfil])}</small></span><span class="ve t-rotulo">${esc(FAZ[x.perfil])}<small class="t-legenda t-2">Vê ${esc(ve(x))}</small></span>${x.inativo ? situacao('bloqueado', 'Sem acesso') : ''}${ic('adiante', 16)}</button></li>`).join('')}</ul><p class="t-legenda t-2">Sem login nesta versão, a lista vale para a troca de pessoa no botão do topo.</p></div>`)
   lista.querySelectorAll<HTMLElement>('[data-u]').forEach((b) => { b.onclick = () => abrir(todos.find((x) => x.id === b.dataset.u)) })
   const regs = app.e.auditoria.filter((r) => r.registro.startsWith('usuario:')).reverse().slice(0, 50), de = (id: string) => todos.find((x) => x.id === id)?.nome ?? id
-  const dois = el('<div class="g g32 acessos"></div>'); dois.append(lista, el(`<div class="rm-painel"><h2 class="t-destaque">Histórico</h2>${regs.length ? `<div class="rm-rola">${tabelaHtml({ cab: ['Quando', 'Quem mudou', 'Acesso de', 'Antes', 'Depois'], linhas: regs.map((r) => [dataHora(r.em), de(r.usuario), de(r.registro.split(':')[1]), r.anterior, r.novo]) }).replace('rm-tabela', 'rm-tabela textos empilha')}</div>` : '<p class="t-2" style="margin-top:8px">Nenhum acesso mudou até agora.</p>'}</div>`))
+  const dois = el('<div class="g"></div>'); dois.append(lista, el(`<div class="rm-painel"><h2 class="t-destaque">Histórico</h2>${regs.length ? `<div class="rm-rola">${tabelaHtml({ cab: ['Quando', 'Quem mudou', 'Acesso de', 'Antes', 'Depois'], linhas: regs.map((r) => [dataHora(r.em), de(r.usuario), de(r.registro.split(':')[1]), r.anterior, r.novo]) }).replace('rm-tabela', 'rm-tabela textos empilha')}</div>` : '<p class="t-2" style="margin-top:8px">Nenhum acesso mudou até agora.</p>'}</div>`))
   s.append(topo, dois)
 }

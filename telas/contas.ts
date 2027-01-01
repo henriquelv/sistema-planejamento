@@ -4,6 +4,8 @@ import type { Premissas } from '../src/dominio/premissas'
 import { preverIntegrado } from '../src/dominio/projecao'
 import { MES_CORTE } from '../src/dominio/importar'
 import { NOME_CC } from '../src/dominio/usuarios'
+import { reais } from '../src/analise/alertas'
+import { semQuebra } from '../src/analise/format'
 import { ALERTAS_EXEMPLO } from '../src/analise/tipos'
 import { BALANCO, DRE, FLUXO, PARTES, serieMensal } from '../src/analise/relatorio'
 import type { RegraAlerta } from '../src/gestao/gestao'
@@ -11,6 +13,10 @@ import type { Degrau } from '../design-system/graficos'
 
 /** Variação em relação à base; sobre o módulo, para uma despesa negativa que cresce não parecer melhora. */
 export const dif = (v: number, base: number) => (base ? (v - base) / Math.abs(base) : 0)
+/** A conclusão que abre uma tela: quanto a linha ficou longe do orçado, e para que lado (TL-20). */
+export const desvioEmFrase = (nome: string, real: number, orc: number) => { const d = real - orc; return Math.abs(d) < 0.5 ? `${nome} ${nome.endsWith('s') ? 'iguais' : 'igual'} ao orçado` : `${nome} ${semQuebra(reais(Math.abs(d)))} ${d < 0 ? 'abaixo' : 'acima'} do orçado` }
+/** O efeito de uma mudança; vazio quando ela não chega a meio mil reais. */
+export const muda = (nome: string, v: number) => (Math.abs(v) < 0.5 ? '' : `${nome} ${v > 0 ? 'sobe' : 'cai'} ${semQuebra(reais(Math.abs(v)))}`)
 /** Desvio que pede justificativa: 5% sobre o orçado (resposta 20 de docs/duvidas.md). */
 export const LIMITE_DESVIO = 0.05
 export const TODOS_CCS = Object.keys(NOME_CC)

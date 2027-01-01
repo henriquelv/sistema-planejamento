@@ -7,11 +7,11 @@ import { dataHora, fmt, semQuebra } from '../src/analise/format'
 import { aprovar, avancar, definirCalendario, definirOficial, novaVersaoDe, pode, reprovar, type Estado, type Versao } from '../src/gestao/gestao'
 import { tabelaHtml } from '../design-system/graficos'
 import { ic } from '../design-system/icones'
-import { campo, deslizar, el, esc, etapas, folha, natureza, seletor, situacao } from '../design-system/pecas'
+import { campo, deslizar, el, esc, etapas, folha, seletor, situacao } from '../design-system/pecas'
 import type { App } from './app'
-import { $, num, ponteQueAbre } from './blocos'
+import { $, kpis, num, ponteQueAbre } from './blocos'
 import { nomeDe, valorDe } from './contas'
-import { anosComuns, auditoriaVisivel, descreverRegistro, ETAPAS_DE, frase, GRUPOS, lerData, novoId, ponteVersoes, proximoPasso, situacaoCurta } from './regras'
+import { anosComuns, auditoriaVisivel, descreverRegistro, ETAPAS_DE, frase, GRUPOS, lerData, novoId, ponteVersoes, proximoPasso, situacaoCurta, situacaoEmFrase } from './regras'
 
 const CURTO: Record<Versao['situacao'], string> = { 'Em preparação': 'Preparação', Aberta: 'Aberta', 'Em consolidação': 'Consolidação', 'Em aprovação da Gerência': 'Gerência', 'Em demonstrativos': 'Demonstrativos', 'Em aprovação da Diretoria': 'Diretoria', 'Em aprovação do Conselho': 'Conselho', Aprovada: 'Aprovada' }
 const selo = (v: Versao) => (v.situacao === 'Aprovada' ? situacao('aprovado', 'Aprovada') : v.situacao.startsWith('Em aprovação') ? situacao('pendente', situacaoCurta(v.situacao)) : `<span class="rm-estado">${ic('editar', 16)}${esc(v.situacao)}</span>`)
@@ -28,33 +28,30 @@ const POR_PAGINA = 20
 const maisLinhas = (faltam: number, aoTocar: () => void) => { const b = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro pequeno" style="margin-top:12px;align-self:flex-start">Mostrar mais ${Math.min(POR_PAGINA, faltam)} de ${fmt(faltam)}</button>`); b.onclick = aoTocar; return b }
 export function telaVersoes(app: App, s: HTMLElement) {
   const { v, u } = app, macro = pode(u.perfil, 'consultarDemonstrativos'), dona = pode(u.perfil, 'abrirPlanejamento'), nomeU = (id: string) => (app.e.usuarios ?? USUARIOS_DEMO).find((x) => x.id === id)?.nome ?? id
-  s.append(app.cabeca('Versões', { semVersao: true }))
-
-  const g = el(`<div class="g g410"><div class="g pilha"><ul class="rm-lista versoes">${app.e.versoes.map((x) => `<li><button type="button" class="rm-linha" data-v="${esc(x.id)}"${x.id === v.id ? ' aria-current="true"' : ''}><span class="nome">${esc(x.nome)}${x.oficial ? '<small class="t-legenda">Oficial</small>' : ''}</span>${selo(x)}</button></li>`).join('')}</ul>
-    <div class="rm-painel"><h2 class="t-rotulo t-2">Calendário de planejamento</h2><p class="t-destaque" style="margin:4px 0 0">${br(app.e.calendario.inicio)} a ${br(app.e.calendario.fim)}</p><div id="v-cal"></div></div></div>
-    <div class="rm-painel detalhe"><div class="sub"><h2 class="t-titulo">${esc(v.nome)}</h2>${selo(v)}</div>${etapas(ETAPAS_DE(v).map((x) => CURTO[x]), ETAPAS_DE(v).indexOf(v.situacao))}<div id="v-nums"></div><div class="acoes"><div id="v-passo"></div><div class="linha" id="v-mais"></div></div></div></div>`)
-  s.append(g)
+  // Em que pé está a versão escolhida, o que ela entrega e o próximo passo; as outras ficam embaixo.
+  const c = app.c, topo = app.cabeca('Versões', situacaoEmFrase(v, u.perfil)), minhas = app.e.versoes.filter((x) => { const q = proximoPasso(x, u.perfil); return q && 'acao' in q }).length, total = app.e.versoes.length
+  topo.append(el(etapas(ETAPAS_DE(v).map((x) => CURTO[x]), ETAPAS_DE(v).indexOf(v.situacao))), el(`<div id="v-passo"></div>`))
+  if (macro) topo.append(el(kpis(([['EBITDA', 'DRE910'], ['Resultado líquido', 'DRE900'], ['Caixa em dezembro', 'saldoFinal']] as const).map(([n, cod]) => ({ nome: `${n.replace(/^(EBITDA|Resultado líquido)/, '$1 orçado')} de ${c.ano0}`, valor: `<button type="button" class="rm-numero" data-origem="${cod}" data-tipo="orcado" data-de="0" data-fim="12" aria-haspopup="dialog">${num(valorDe(c.plano, cod, 0, 12))}</button>` })))))
+  const g = el(`<article class="rm-painel rm-cartao"><header><div><h3>Qual versão abrir?</h3><p class="resposta">${total} ${total === 1 ? 'versão' : 'versões'}, ${minhas ? `${minhas} com você agora` : 'nenhuma com você agora'}.</p></div></header><ul class="rm-lista solta versoes">${app.e.versoes.map((x) => { const q = proximoPasso(x, u.perfil); return `<li><button type="button" class="rm-linha" data-v="${esc(x.id)}"${x.id === v.id ? ' aria-current="true"' : ''}><span class="nome">${esc(x.nome)}<small class="t-legenda t-2">${[x.oficial ? 'Oficial' : '', !q ? 'Não muda mais' : 'espera' in q ? `Agora é com ${esc(q.espera)}` : 'Agora é com você'].filter(Boolean).join('. ')}</small></span>${selo(x)}</button></li>` }).join('')}</ul><div class="linha" id="v-cal">${ic('calendario', 18)}<p class="t-rotulo">Planejamento de ${br(app.e.calendario.inicio)} a ${br(app.e.calendario.fim)}. <span class="t-2">Fora destas datas ninguém lança nem altera premissas.</span></p></div></article>`)
+  s.append(topo, g)
   g.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => { b.onclick = () => app.ir('versoes', b.dataset.v) })
   if (dona) {
-    const b = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro pequeno" style="margin-top:12px">${ic('calendario', 16)}Alterar</button>`)
+    const b = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro pequeno">${ic('editar', 16)}Alterar</button>`)
     b.onclick = () => { const i = campo({ rotulo: 'Início', valor: br(app.e.calendario.inicio) }), f = campo({ rotulo: 'Fim', valor: br(app.e.calendario.fim) }); pedir(app, 'Calendário de planejamento', 'Fora destas datas ninguém lança nem altera premissas.', [i, f], `<button type="button" class="rm-bt" style="justify-self:start">${ic('salvar', 18)}Gravar</button>`, () => app.gravar(definirCalendario(app.e, u, { inicio: lerData(i.texto()), fim: lerData(f.texto()) }, { agora: app.agora() }), { recado: 'Calendário gravado.' })) }
     $('#v-cal', g).append(b)
   }
-  const c = app.c
-  if (macro) $('#v-nums', g).innerHTML = `${natureza('orcado')}<div class="g g3 tres">${([['EBITDA', 'DRE910'], ['Resultado líquido', 'DRE900'], ['Caixa em dezembro', 'saldoFinal']] as const).map(([n, cod]) => `<div class="rm-grupo"><h3 class="t-rotulo t-2">${n} de ${c.ano0}</h3><button type="button" class="rm-numero t-titulo" data-origem="${cod}" data-tipo="orcado" data-de="0" data-fim="12" aria-haspopup="dialog">${num(valorDe(c.plano, cod, 0, 12))}</button></div>`).join('')}</div>`
 
   // Próximo passo: uma ação principal, só para o dono da etapa
-  const passo = proximoPasso(v, u.perfil), lugar = $('#v-passo', g), ultima = app.e.aprovacoes.findLast((a) => a.versaoId === v.id), fecha = c.plano.resultado.check.every((x) => Math.abs(x) < 0.01)
+  const passo = proximoPasso(v, u.perfil), lugar = $('#v-passo', topo), ultima = app.e.aprovacoes.findLast((a) => a.versaoId === v.id), fecha = c.plano.resultado.check.every((x) => Math.abs(x) < 0.01)
   if (ultima?.decisao === 'reprovou' && v.situacao !== 'Aprovada') lugar.append(el(`<blockquote class="fala"><p>${situacao('recusado', `Devolvida pela ${ultima.nivel}`.replace('pela Conselho', 'pelo Conselho'))}</p><p>${esc(ultima.motivo)}</p><footer class="t-legenda t-2">${esc(nomeU(ultima.usuario))}, ${dataHora(ultima.em)}</footer></blockquote>`))
   const mudar = (e: Estado, texto: string) => app.gravar(e, { recado: texto })
   if (!passo) lugar.append(el(`<p class="linha">${situacao('bloqueado')}<span>Aprovada não muda. Para alterar, crie uma nova versão a partir dela.</span></p>`))
-  else if ('espera' in passo) lugar.append(el(`<p class="linha">${ic('pendente', 22)}<span>Agora é com ${esc(passo.espera)}.</span></p>`))
-  else if (passo.acao !== 'decidir') {
-    const acao = passo.acao, b = el<HTMLButtonElement>(`<button type="button" class="rm-bt">${ic('direita', 18)}${esc(passo.nome)}</button>`), l = el('<div class="linha"></div>')
+  else if ('acao' in passo && passo.acao !== 'decidir') {
+    const acao = passo.acao, b = el<HTMLButtonElement>(`<button type="button" class="rm-bt" id="v-avanca">${ic('direita', 18)}${esc(passo.nome)}</button>`), l = el('<div class="linha"></div>')
     b.onclick = () => app.tentar(() => { const e = avancar(app.e, v.id, u, acao, { agora: app.agora(), checkZero: fecha }); mudar(e, `${v.nome}: ${situacaoCurta(e.versoes.find((x) => x.id === v.id)!.situacao).toLowerCase()}.`) })
-    l.append(b); if (acao === 'enviarParaAprovacao') l.append(el(`<span>${situacao(fecha ? 'aprovado' : 'divergente', fecha ? 'Balanço confere' : 'Balanço não fecha')}</span>`))
-    lugar.append(l)
-  } else {
+    if (acao === 'enviarParaAprovacao') l.append(el(`<span>${situacao(fecha ? 'aprovado' : 'divergente', fecha ? 'Balanço confere' : 'Balanço não fecha')}</span>`))
+    l.append(b); $('.ctl', topo).append(l)
+  } else if ('acao' in passo) {
     // Quem elaborou não aprova: o ensaio diz isso antes de a pessoa deslizar.
     let motivo = '', acaba = false; try { acaba = aprovar(app.e, v.id, u, { agora: app.agora() }).versoes.find((x) => x.id === v.id)!.situacao === 'Aprovada' } catch (x) { motivo = frase(x) }
     const aprovarAgora = () => app.tentar(() => { const e = aprovar(app.e, v.id, u, { agora: app.agora() }), depois = proximoPasso(e.versoes.find((x) => x.id === v.id)!, u.perfil); mudar(e, acaba ? `${v.nome} aprovada.` : `Sua etapa de ${v.nome} está aprovada.${depois && 'espera' in depois ? ` Agora é com ${depois.espera}.` : ''}`) })
@@ -74,11 +71,13 @@ export function telaVersoes(app: App, s: HTMLElement) {
     lugar.append(l); if (!motivo) lugar.append(el(`<p class="t-legenda t-2">Aprovar não tem Desfazer: ${acaba ? 'a versão aprovada não muda mais' : 'depois, só a próxima etapa pode devolver'}.</p>`))
   }
   if (dona) {
-    const nova = el<HTMLButtonElement>(`<button type="button" class="rm-bt ${passo ? 'neutro' : ''}">${ic('mais', 18)}Nova versão a partir desta</button>`)
+    const nova = el<HTMLButtonElement>(`<button type="button" class="rm-bt ${passo ? 'neutro' : ''}">${ic('mais', 18)}Nova versão</button>`)
     nova.onclick = () => { const n = campo({ rotulo: 'Nome', valor: `${v.nome}, revisão` }), id = novoId(app.e); pedir(app, 'Nova versão', 'Começa em preparação, com as mesmas premissas.', [n], `<button type="button" class="rm-bt" style="justify-self:start">${ic('mais', 18)}Criar</button>`, () => { if (!n.texto()) throw new Error('dê um nome'); app.gravar(novaVersaoDe(app.e, v.id, id, n.texto(), u, { agora: app.agora() }), { quieto: true, recado: `${n.texto()} criada.` }); app.ir('versoes', id) }) }
-    $('#v-mais', g).append(nova)
-    if (v.tipo === 'orcamento' && v.situacao === 'Aprovada' && !v.oficial) { const o = el<HTMLButtonElement>(`<button type="button" class="rm-bt secundario">${ic('bandeira', 18)}Tornar oficial</button>`); o.onclick = () => app.tentar(() => mudar(definirOficial(app.e, v.id, u, { agora: app.agora() }), `${v.nome} é o orçamento oficial de ${v.ano}.`)); $('#v-mais', g).append(o) }
+    $('.ctl .rm-seletor', topo).after(nova)
+    if (v.tipo === 'orcamento' && v.situacao === 'Aprovada' && !v.oficial) { const o = el<HTMLButtonElement>(`<button type="button" class="rm-bt secundario">${ic('bandeira', 18)}Tornar oficial</button>`); o.onclick = () => app.tentar(() => mudar(definirOficial(app.e, v.id, u, { agora: app.agora() }), `${v.nome} é o orçamento oficial de ${v.ano}.`)); $('.ctl .rm-seletor', topo).after(o) }
   }
+
+  if (!lugar.childElementCount) lugar.remove() // de quem é a vez já está na conclusão
 
   // Comparação com outra versão, no mesmo ano do calendário
   const outras = app.e.versoes.filter((x) => x.id !== v.id && anosComuns(x.premissas, v.premissas).length)
