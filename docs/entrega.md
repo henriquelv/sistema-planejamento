@@ -1,5 +1,7 @@
 # Entrega: situação, cobertura e pendências
 
+> A interface foi retirada desta pasta e está na marca `interface-completa` do git. O que este documento diz sobre telas vale para aquela versão; os cálculos, regras e análises continuam aqui.
+
 Valores em R$ mil. Todas as regras citadas vêm do documento "Documentação do sistema de planejamento".
 
 ## O que roda hoje

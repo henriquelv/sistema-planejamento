@@ -4,7 +4,7 @@ import { estadoValido } from './armazem'
 import { calcularPlano } from './plano'
 import { acessosValidos, type Estado } from '../gestao/gestao'
 import { CENTROS_DE_CUSTO } from './usuarios'
-import { METRICAS } from '../ui/alertas'
+import { METRICAS } from '../analise/alertas'
 
 const FORMATO = 'rotta-planejamento'
 const VERSAO = 1

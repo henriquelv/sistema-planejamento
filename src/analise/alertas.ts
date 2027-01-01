@@ -6,7 +6,7 @@ import { anosDe } from '../engine/longoprazo'
 import type { MetricaAlerta, RegraAlerta } from '../gestao/gestao'
 import { fmt, fmtPct, mesCurto } from './format'
 import { dinheiro, resumoAnual } from './pontes'
-import type { Tela } from './store'
+import type { Tela } from './tipos'
 
 export const reais = (n: number) => { const d = dinheiro(n); return `R$ ${d.v} ${d.u.replace('R$ ', '')}`.trim() }
 const soma = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0)

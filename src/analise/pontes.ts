@@ -1,10 +1,10 @@
 // Contas por trás dos desenhos que explicam números: árvore de direcionadores e cascatas.
 import type { Plano } from '../dominio/plano'
 import { anosDe } from '../engine/longoprazo'
-import type { No } from './Arvore'
-import type { Etapa } from './cascata'
+import type { No } from './tipos'
+import type { Etapa } from './tipos'
 import { fmt, fmtCompacto } from './format'
-import type { Tela } from './store'
+import type { Tela } from './tipos'
 
 export const dinheiro = (n: number) => { const c = fmtCompacto(n); return c.u === 'mi' ? { v: fmt(n / 1e3, 1), u: 'R$ mi' } : { v: c.v, u: `R$ ${c.u}` } }
 const trecho = (s: readonly number[], de: number, ate: number) => s.slice(de, ate).reduce((a, b) => a + b, 0)

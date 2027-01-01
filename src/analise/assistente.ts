@@ -5,13 +5,13 @@ import { calcularPlano, chaveCusto, type Plano } from '../dominio/plano'
 import { NOME_CC } from '../dominio/usuarios'
 import { anosDe } from '../engine/longoprazo'
 import { acompanhar, avaliarAlertas, reais, serieMetrica } from './alertas'
-import type { Etapa } from './cascata'
+import type { Etapa } from './tipos'
 import { fmt, fmtPct, mesCurto } from './format'
 import { GLOSSARIO } from './glossario'
 import { marcosDaConcessao } from './marcos'
 import { ponteEbitda, resumoAnual } from './pontes'
 import type { RegraAlerta } from '../gestao/gestao'
-import type { Tela } from './store'
+import type { Tela } from './tipos'
 
 export interface ContextoAssistente { plano: Plano; real: Plano; mesCorte: number; macro: boolean; ccs: readonly string[]; alertas: readonly RegraAlerta[]; telas: { id: Tela; rotulo: string }[] }
 export interface Resposta {

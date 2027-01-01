@@ -1,6 +1,6 @@
 // Cargas por arquivo: valida linha a linha, explica cada recusa e devolve as premissas novas. Funções puras, sem tela.
 import { exigeJustificativa } from '../engine/opex'
-import { lerNumero } from '../ui/format'
+import { lerNumero } from '../analise/format'
 import type { Premissas } from './premissas'
 import { INDICADORES, type IdIndicador } from '../motor/hipoteses'
 import { CENTROS_DE_CUSTO } from './usuarios'
