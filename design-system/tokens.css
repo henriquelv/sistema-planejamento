@@ -1,0 +1,76 @@
+/* Tokens da Rota Mogiana. Três superfícies (claro, marinho, azul) redefinem os mesmos papéis:
+   a peça nunca sabe onde está, só usa o papel. O teste contraste.test.ts confere cada par. */
+:root {
+  /* Marca */
+  --marinho: #021a54; --azul: #0056ff; --ciano: #00d5fb; --branco: #ffffff;
+  /* Significado */
+  --verde: #087a3f; --vermelho: #c4231c; --ambar: #ffa30f;
+  /* O tom nunca muda com a superfície. No fundo escuro a marca ganha contorno branco, como placa de sinalização. */
+  --favor: #087a3f; --desfavor: #c4231c; --perigo: #c4231c; --perigo-aperta: #9d1a14; --perigo-texto: #ffffff;
+
+  /* Tipo */
+  --f-titulo: "Red Hat Display Variable", "Segoe UI", system-ui, sans-serif;
+  --f-texto: "Red Hat Text Variable", "Segoe UI", system-ui, sans-serif;
+  --t-indicador: 800 2.875rem/3rem var(--f-titulo);
+  --t-titulo: 800 2.125rem/2.3125rem var(--f-titulo);
+  --t-destaque: 700 1.25rem/1.5625rem var(--f-titulo);
+  --t-corpo: 500 1.0625rem/1.4375rem var(--f-texto);
+  --t-rotulo: 600 .9375rem/1.25rem var(--f-texto);
+  --t-legenda: 600 .8125rem/1.0625rem var(--f-texto);
+
+  /* Espaço e forma */
+  --e1: 4px; --e2: 8px; --e3: 12px; --e4: 16px; --e5: 24px; --e6: 32px; --e7: 48px;
+  --r-icone: 8px; --r-grupo: 22px; --r-painel: 34px; --r-pilula: 999px;
+  --toque: 44px;
+
+  /* Movimento: mola sem repique; o repique só existe depois de um arraste */
+  --m-toque: 100ms ease-out; --m-curta: 180ms cubic-bezier(.2, .8, .2, 1); --m-media: 320ms cubic-bezier(.2, .8, .2, 1);
+}
+
+:root, [data-superficie="claro"] {
+  --fundo: #e9edf4; --sup: #ffffff; --sup-2: #eff2f7; --texto: #0b1a3e; --texto-2: #46526b; --linha: #d3dae6; --borda: #7b88a2;
+  --acao: #0056ff; --acao-aperta: #0043c8; --acao-texto: #ffffff;
+  --acao-2: #0056ff; --acao-2-aperta: #e0eafc;
+  --sel: #021a54; --sel-texto: #ffffff; --foco: #0056ff;
+  --contorno: transparent; --chip: transparent; --dif-bom: #087a3f; --dif-ruim: #c4231c; --perigo-2-fundo: transparent; --perigo-2-aperta: #eff2f7;
+  --ok: #087a3f; --ok-texto: #ffffff; --nao: #c4231c; --nao-texto: #ffffff; --trava: #021a54; --trava-texto: #ffffff;
+  --s-real: #0056ff; --s-base: #5f6d88; --s-sim: #0056ff; --s-neutra: #c3ccdb;
+  --cat-1: #0056ff; --cat-2: #021a54;
+  --vidro: rgb(255 255 255 / .68); --vidro-borda: rgb(255 255 255 / .9); --vidro-solido: #ffffff; --vidro-texto: #0b1a3e;
+  --sombra-1: 0 1px 2px rgb(2 26 84 / .08), 0 2px 6px -2px rgb(2 26 84 / .08);
+  --sombra-2: 0 2px 4px rgb(2 26 84 / .06), 0 14px 28px -14px rgb(2 26 84 / .26);
+  --sombra-3: 0 4px 10px rgb(2 26 84 / .08), 0 32px 64px -24px rgb(2 26 84 / .42);
+  color-scheme: light;
+}
+
+:root[data-tema="marinho"], [data-superficie="marinho"] {
+  --fundo: #021a54; --sup: #0a2a72; --sup-2: #123687; --texto: #ffffff; --texto-2: #bccae8; --linha: #2c4a94; --borda: #8ba0d2;
+  --acao: #00d5fb; --acao-aperta: #00b3d4; --acao-texto: #021a54;
+  --acao-2: #00d5fb; --acao-2-aperta: #1c4296;
+  --sel: #ffffff; --sel-texto: #021a54; --foco: #00d5fb;
+  --contorno: #ffffff; --chip: #ffffff; --dif-bom: #ffffff; --dif-ruim: #ffffff; --perigo-2-fundo: #ffffff; --perigo-2-aperta: #e9edf4;
+  --ok: #ffffff; --ok-texto: #087a3f; --nao: #ffffff; --nao-texto: #c4231c; --trava: #ffffff; --trava-texto: #021a54;
+  --s-real: #00d5fb; --s-base: #bccae8; --s-sim: #ffffff; --s-neutra: #3d5ca8;
+  --cat-1: #00d5fb; --cat-2: #ffffff;
+  --vidro: rgb(8 38 110 / .74); --vidro-borda: rgb(255 255 255 / .3); --vidro-solido: #1a3f93; --vidro-texto: #ffffff;
+  --sombra-1: 0 1px 2px rgb(0 8 32 / .4); --sombra-2: 0 14px 28px -14px rgb(0 8 32 / .7); --sombra-3: 0 32px 64px -24px rgb(0 8 32 / .9);
+  color-scheme: dark;
+}
+
+[data-superficie="azul"] {
+  --fundo: #0056ff; --sup: #0056ff; --sup-2: #004be0; --texto: #ffffff; --texto-2: #ffffff; --linha: #5c93ff; --borda: #ffffff;
+  --acao: #ffffff; --acao-aperta: #d9e6ff; --acao-texto: #0049d9;
+  --acao-2: #ffffff; --acao-2-aperta: #0043c8;
+  --sel: #ffffff; --sel-texto: #0049d9; --foco: #ffffff;
+  --contorno: #ffffff; --chip: #ffffff; --dif-bom: #ffffff; --dif-ruim: #ffffff; --perigo-2-fundo: #ffffff; --perigo-2-aperta: #e9edf4;
+  --ok: #ffffff; --ok-texto: #087a3f; --nao: #ffffff; --nao-texto: #c4231c; --trava: #ffffff; --trava-texto: #021a54;
+  --s-real: #00d5fb; --s-base: #ffffff; --s-sim: #ffffff; --s-neutra: #4d88ff;
+  --cat-1: #00d5fb; --cat-2: #ffffff;
+  --vidro: rgb(0 62 190 / .8); --vidro-borda: rgb(255 255 255 / .4); --vidro-solido: #0049d9; --vidro-texto: #ffffff;
+  --sombra-1: 0 1px 2px rgb(0 20 80 / .3); --sombra-2: 0 14px 28px -14px rgb(0 20 80 / .5); --sombra-3: 0 32px 64px -24px rgb(0 20 80 / .7);
+  color-scheme: dark;
+}
+
+[data-superficie] { color: var(--texto); }
+[data-superficie="claro"] { background: var(--sup); }
+[data-superficie="marinho"], [data-superficie="azul"] { background: var(--fundo); }

@@ -2,6 +2,8 @@
 
 Adaptação de dois documentos recebidos (guia de arquitetura de análises, versão de 24/11/2026, e base de conhecimento de um motor de dados industrial) para uma concessionária de rodovias. O motor lê o plano e o histórico, mede relações entre os setores e diz, em frases, o que se sustenta e o que não. Ele não altera premissas nem toma decisões.
 
+Este documento tem as regras que estão no código. A adaptação completa dos dois documentos, com o que ainda depende de dado ou servidor, está em [docs/fonte](fonte/guia-de-analises.md).
+
 ## O que muda em relação aos documentos de origem
 
 | No documento | Aqui | Motivo |
