@@ -2,7 +2,7 @@ import { useId, useRef, useState } from 'react'
 import { fmt, lerNumero } from './format'
 import { aplicarPasso, passoPadrao } from './passo'
 import { useApp } from './store'
-import { Termo } from './comp'
+import { Info, Termo } from './comp'
 import { alterarPremissas, pode } from '../gestao/gestao'
 import type { Premissas } from '../dominio/premissas'
 
@@ -12,7 +12,7 @@ interface CampoProps {
   onChange: (n: number) => void | boolean
   /** Multiplica na exibição (100 para percentuais). */
   escala?: number; sufixo?: string; dec?: number; min?: number; max?: number
-  desabilitado?: boolean; ajuda?: string; inteiro?: boolean
+  desabilitado?: boolean; /** Explicação fixa: fica no botão ao lado do nome. */ ajuda?: string; /** Informação que muda com o valor: fica à vista. */ nota?: string; inteiro?: boolean
   /** Anos e códigos não levam separador de milhar. */
   semMilhar?: boolean
   /** Aplica o valor enquanto se digita, depois de uma pequena pausa (o efeito aparece na hora). */
@@ -22,7 +22,7 @@ interface CampoProps {
 }
 
 /** Campo com validação imediata: texto inválido ou fora dos limites não é aceito e mostra o motivo. */
-export function CampoNum({ rotulo, valor, onChange, escala = 1, sufixo, dec = 2, min, max, desabilitado, ajuda, inteiro, semMilhar, aoVivo, passo }: CampoProps) {
+export function CampoNum({ rotulo, valor, onChange, escala = 1, sufixo, dec = 2, min, max, desabilitado, ajuda, nota, inteiro, semMilhar, aoVivo, passo }: CampoProps) {
   const pausa = useRef<ReturnType<typeof setTimeout> | null>(null)
   const rid = 'rot' + useId().replace(/[^a-zA-Z0-9]/g, '')
   const casas = inteiro ? 0 : dec
@@ -56,7 +56,7 @@ export function CampoNum({ rotulo, valor, onChange, escala = 1, sufixo, dec = 2,
   }
   return (
     <label className="campo">
-      {rotulo && <span className="rotulo"><span><span id={rid}>{rotulo}</span><Termo texto={rotulo} soBotao /></span></span>}
+      {rotulo && <span className="rotulo"><span><span id={rid}>{rotulo}</span>{ajuda ? <Info sobre="este campo" termoDe={rotulo}>{ajuda}</Info> : <Termo texto={rotulo} soBotao />}</span></span>}
       <span className="com-passos">
       {!desabilitado && <button type="button" className="btn passo" aria-label="Diminuir" aria-describedby={rotulo ? rid : undefined} onClick={() => andar(-1)} disabled={min !== undefined && valor <= min + 1e-12}>−</button>}
       <span className={`cx ${sufixo ? 'comun' : ''}`}>
@@ -76,7 +76,7 @@ export function CampoNum({ rotulo, valor, onChange, escala = 1, sufixo, dec = 2,
       </span>
       {!desabilitado && <button type="button" className="btn passo" aria-label="Aumentar" aria-describedby={rotulo ? rid : undefined} onClick={() => andar(1)} disabled={max !== undefined && valor >= max - 1e-12}>+</button>}
       </span>
-      {erro ? <small style={{ color: 'var(--neg)' }} role="alert">{erro}</small> : ajuda ? <small>{ajuda}</small> : null}
+      {erro ? <small style={{ color: 'var(--neg)' }} role="alert">{erro}</small> : nota ? <small>{nota}</small> : null}
     </label>
   )
 }

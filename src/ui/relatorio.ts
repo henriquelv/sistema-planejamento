@@ -68,6 +68,25 @@ export function serieAnual(plano: Plano, l: LinhaRel): number[] {
   return anosDe(serieMensal(plano, l), l.anual)
 }
 
+/** Linhas que formam cada total; "-" à frente quer dizer que a linha é descontada. As do Fluxo já vêm com o próprio sinal. */
+export const PARTES: Record<string, string[]> = {
+  DRE100: ['DRE110', 'DRE120'], DRE110: ['DRE111', 'DRE112', 'DRE113'], DRE130: ['DRE131', 'DRE132', 'DRE133', 'DRE134', 'DRE135', 'DRE136'],
+  DRE200: ['DRE210', 'DRE220', 'DRE230'], DRE210: ['DRE211', 'DRE212', 'DRE213', 'DRE214', 'DRE215', 'DRE216'], DRE220: ['DRE221', 'DRE222', 'DRE223', 'DRE224', 'DRE225'],
+  DRE910: ['DRE100', '-DRE130', '-DRE200'], DRE400: ['DRE910', '-DRE300'], DRE600: ['DRE601', 'DRE605', 'DRE610', 'DRE611'], DRE700: ['DRE500', '-DRE600'],
+  DRE810: ['DRE400', 'DRE700', 'DRE800'], DRE900: ['DRE910', '-DRE300', 'DRE700', 'DRE800', '-DRE821', '-DRE823'],
+  saldoFinal: ['saldoInicial', 'recebimentos', 'receitaFinanceira', 'naoOperacional', 'tributosPagos', 'custosPagos', 'custoConstrucao', 'investimentos', 'juros', 'outrasDespesasFinanceiras', 'impostoRendaPago', 'amortizacao', 'captacao', 'dividendosPagos'],
+  geracaoDeCaixa: ['recebimentos', 'receitaFinanceira', 'naoOperacional', 'tributosPagos', 'custosPagos', 'custoConstrucao', 'investimentos', 'juros', 'outrasDespesasFinanceiras', 'impostoRendaPago', 'amortizacao', 'captacao', 'dividendosPagos'],
+  ativoTotal: ['disponivel', 'aplicacoes', 'numerarioTransito', 'contasReceber', 'permanente'], passivoTotal: ['fornecedores', 'tributos', 'impostoRendaAPagar', 'dividendosAPagar', 'emprestimos', 'patrimonioLiquido'],
+}
+const TODAS = [...DRE, ...FLUXO, ...BALANCO]
+/** Partes de um total num mês ou num ano, sem as que valem zero. */
+export function partesDe(plano: Plano, cod: string, mes: number | null, ano: number): { linha: LinhaRel; valor: number }[] {
+  return (PARTES[cod] ?? []).map((c) => {
+    const linha = TODAS.find((l) => l.cod === c.replace('-', ''))!, v = mes !== null ? serieMensal(plano, linha)[mes] : serieAnual(plano, linha)[ano]
+    return { linha, valor: c[0] === '-' ? -v : v }
+  }).filter((x) => Math.abs(x.valor) > 0.05)
+}
+
 export interface Explicacao { formula: string; premissas: string[]; origem: string }
 export const EXPLICACOES: Record<string, Explicacao> = {
   DRE111: { formula: 'VDM x (1 + crescimento) x sazonalidade x dias do mês x participação x tarifa x (1 - desconto), somado por praça e categoria, canal manual', premissas: ['VDM por praça', 'Crescimento vegetativo', 'Sazonalidade', 'Tarifa e reajuste', 'Participação da cobrança manual'], origem: 'RN-REC-01 a 04, RN-REC-09' },

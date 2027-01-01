@@ -1,5 +1,9 @@
 // Ícones sólidos de um conjunto só (Phosphor, peso cheio, licença MIT). O nome é o assunto, não o desenho.
 import type { Icon } from '@phosphor-icons/react'
+import { ArrowClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowClockwise'
+import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise'
+import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
+import { TextAaIcon } from '@phosphor-icons/react/dist/csr/TextAa'
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/csr/ArrowRight'
 import { ArrowUUpLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowUUpLeft'
 import { ArrowsLeftRightIcon } from '@phosphor-icons/react/dist/csr/ArrowsLeftRight'
@@ -57,10 +61,10 @@ const DESENHO: Record<string, Icon> = {
   motor: GraphIcon, apresentar: PresentationChartIcon, lua: MoonIcon, sol: SunIcon, busca: MagnifyingGlassIcon, menu: ListIcon, fechar: XIcon, ok: CheckCircleIcon, alerta: WarningIcon,
   chevD: CaretDownIcon, chevR: CaretRightIcon, cima: CaretUpIcon, baixo: CaretDownIcon, baixar: DownloadSimpleIcon, imprimir: PrinterIcon, comentario: ChatCircleTextIcon, cadeado: LockIcon,
   mais: PlusIcon, desfazer: ArrowUUpLeftIcon, sino: BellIcon, guia: CompassIcon, info: InfoIcon, seta: ArrowRightIcon, expandir: ArrowsOutIcon, recolher: ArrowsInIcon, ratear: GraphIcon,
-  lateralD: SidebarSimpleIcon, usuario: UserIcon,
+  lateralD: SidebarSimpleIcon, usuario: UserIcon, letras: TextAaIcon, voltar: ArrowLeftIcon, girarE: ArrowCounterClockwiseIcon, girarD: ArrowClockwiseIcon,
 }
 /** Marcas de linha ficam em negrito: o desenho cheio delas é um quadro com a marca vazada. */
-const DE_LINHA = new Set(['fechar', 'mais', 'menu', 'seta', 'desfazer', 'busca', 'fluxo', 'indicador', 'tendencia', 'forecast', 'importar', 'baixar', 'expandir', 'recolher', 'premissas'])
+const DE_LINHA = new Set(['voltar', 'letras', 'girarE', 'girarD', 'fechar', 'mais', 'menu', 'seta', 'desfazer', 'busca', 'fluxo', 'indicador', 'tendencia', 'forecast', 'importar', 'baixar', 'expandir', 'recolher', 'premissas'])
 
 export function Icone({ n, tam = 18 }: { n: string; tam?: number }) {
   const D = DESENHO[n] ?? DESENHO.painel

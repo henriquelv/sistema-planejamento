@@ -10,6 +10,8 @@ interface Props {
   cheia?: number
   /** Preenche suavemente a área sob a linha. */
   area?: boolean
+  /** Valor que muda de uma vez (tarifa, alíquota): desenha degraus, não rampas. */
+  degrau?: boolean
   /** Falso deixa o eixo começar perto dos dados (linhas de indicador); barras sempre partem do zero. */
   zeroBase?: boolean
   /** Linhas verticais de referência (por exemplo o corte do forecast ou marcos da concessão). */
@@ -35,7 +37,7 @@ function escala(min: number, max: number) {
 }
 
 /** O SVG é desenhado na largura real do contêiner: o texto fica sempre em 12 px, em qualquer tela. */
-export function Grafico({ rotulos, tipo = 'linha', altura: pedida = 240, cheia, formatar = (n) => fmt(n), titulo, area = false, zeroBase = true, marcas = [], foco, nomesNoFim, series: todas }: Props) {
+export function Grafico({ rotulos, tipo = 'linha', altura: pedida = 240, cheia, formatar = (n) => fmt(n), titulo, area = false, degrau = false, zeroBase = true, marcas = [], foco, nomesNoFim, series: todas }: Props) {
   const altura = useAlto(pedida, cheia)
   const id = useId()
   const gid = id.replace(/[^a-zA-Z0-9]/g, '')
@@ -75,6 +77,7 @@ export function Grafico({ rotulos, tipo = 'linha', altura: pedida = 240, cheia, 
     setAtivo(i >= 0 && i < n ? i : null)
   }
 
+  const pontos = (vs: readonly number[]) => vs.map((v, i) => `${degrau && i ? `${x(i)},${y(vs[i - 1])} ` : ''}${x(i)},${y(v)}`).join(' ')
   return (
     <figure style={{ margin: 0, position: 'relative' }}>
       <div ref={caixa} style={{ width: '100%' }}>
@@ -109,8 +112,8 @@ export function Grafico({ rotulos, tipo = 'linha', altura: pedida = 240, cheia, 
           {tipo === 'linha'
             ? [...series].sort((a, b) => Number(!!a.tracejado) - Number(!!b.tracejado)).map((s) => (
               <g key={s.nome}>
-                {area && n > 1 && <polygon fill={`url(#${gid}g${series.indexOf(s)})`} points={`${s.valores.map((v, i) => `${x(i)},${y(v)}`).join(' ')} ${x(n - 1)},${y(Math.max(ini, Math.min(0, fim)))} ${x(0)},${y(Math.max(ini, Math.min(0, fim)))}`} />}
-                <polyline fill="none" stroke={s.cor} strokeWidth={s.fundo ? 6 : 2.5} opacity={s.fundo ? 0.35 : 1} strokeDasharray={s.tracejado ? '6 5' : undefined} strokeLinejoin="round" strokeLinecap="round" points={s.valores.map((v, i) => `${x(i)},${y(v)}`).join(' ')} />
+                {area && n > 1 && <polygon fill={`url(#${gid}g${series.indexOf(s)})`} points={`${pontos(s.valores)} ${x(n - 1)},${y(Math.max(ini, Math.min(0, fim)))} ${x(0)},${y(Math.max(ini, Math.min(0, fim)))}`} />}
+                <polyline fill="none" stroke={s.cor} strokeWidth={s.fundo ? 6 : 2.5} opacity={s.fundo ? 0.35 : 1} strokeDasharray={s.tracejado ? '6 5' : undefined} strokeLinejoin="round" strokeLinecap="round" points={pontos(s.valores)} />
                 {ativo !== null && <circle cx={x(ativo)} cy={y(s.valores[ativo])} r="4" fill={s.cor} stroke="var(--sup)" strokeWidth="2" />}
               </g>))
             : series.map((s, k) => s.valores.map((v, i) => v === 0 ? null : (

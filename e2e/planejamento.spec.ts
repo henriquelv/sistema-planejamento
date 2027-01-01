@@ -356,7 +356,7 @@ test('Opex: lança os 12 meses só pelo teclado e a seleção mostra contagem, m
 test('Simulador: a árvore mostra o efeito em cada etapa e o Balanço mostra as duas barras do mesmo tamanho', async ({ page }) => {
   await abrir(page)
   await irPara(page, 'Simulador')
-  await expect(page.locator('.no-var')).toHaveCount(0) // sem mudança, sem variação
+  await visao(page, 'Caminho até o caixa'); await expect(page.locator('.no-var')).toHaveCount(0) // sem mudança, sem variação
   await page.locator('input[type=range]').first().fill('-0.1')
   await expect(page.locator('.no', { hasText: 'Tráfego' })).toContainText('−10,0%')
   await expect(page.locator('.no', { hasText: 'EBITDA' }).locator('.no-var')).toContainText('−')

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { premissasDemo } from '../dominio/demo'
 import { calcularPlano, gerarRealizado } from '../dominio/plano'
-import { fechar, nosDoPlano, ponteEbitda } from './pontes'
+import { fechar, nosDoPlano, ponteEbitda, resumoAnual } from './pontes'
+import { BALANCO, DRE, FLUXO, PARTES, partesDe, serieAnual, serieMensal } from './relatorio'
 
 const soma = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0)
 const plano = calcularPlano({ ...premissasDemo(), meses: 36 })
@@ -25,5 +26,20 @@ describe('Cascatas e árvore', () => {
     expect(nos.find((n) => n.id === 'tarifa')!.variacao).toBeCloseTo(0.1, 9)
     expect(nos.find((n) => n.id === 'trafego')!.variacao).toBe(0)
     expect(nosDoPlano(plano, 0).every((n) => n.variacao === null)).toBe(true) // primeiro ano não tem anterior
+  })
+})
+
+describe('Origem do número', () => {
+  it('as partes de cada total somam o total, por mês e por ano', () => {
+    for (const cod of Object.keys(PARTES)) {
+      const linha = [...DRE, ...FLUXO, ...BALANCO].find((l) => l.cod === cod)!
+      for (const ano of [0, 2]) expect(soma(partesDe(plano, cod, null, ano).map((x) => x.valor)), `${cod} ano ${ano}`).toBeCloseTo(serieAnual(plano, linha)[ano], 0)
+      if (cod !== 'saldoFinal') expect(soma(partesDe(plano, cod, 5, 0).map((x) => x.valor)), `${cod} mês`).toBeCloseTo(serieMensal(plano, linha)[5], 0)
+    }
+  })
+  it('a árvore fecha: caixa no início, EBITDA e os demais nós dão o caixa de dezembro', () => {
+    const s = resumoAnual(plano)
+    for (const i of [0, 1, 2]) expect(s.inicial[i] + s.ebitda[i] + s.captacao[i] + s.prazos[i] - s.ir[i] - s.invest[i] - s.divida[i] - s.dividendos[i]).toBeCloseTo(s.caixa[i], 6)
+    expect(Math.abs(s.prazos[0])).toBeLessThan(s.ebitda[0] * 0.15) // só prazo e rendimento, nada grande escondido
   })
 })

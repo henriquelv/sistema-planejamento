@@ -31,10 +31,14 @@ export function resumoAnual(plano: Plano) {
   const r = plano.resultado, p = plano.premissas, a0 = p.anoInicial
   const soma = (s: number[]) => anosDe(s, 'soma'), abs = (s: number[]) => soma(s).map(Math.abs), ult = (s: number[]) => anosDe(s, 'ultimo')
   const receita = soma(r.dre.DRE100), tributos = soma(r.dre.DRE130), pessoal = soma(r.dre.DRE211), amort = abs(r.fluxo.amortizacao)
+  const ebitda = soma(r.dre.DRE910), caixa = ult(r.fluxo.saldoFinal), inicial = anosDe(r.fluxo.saldoInicial, 'primeiro'), captacao = soma(r.fluxo.captacao), invest = abs(r.fluxo.investimentos), ir = abs(r.fluxo.impostoRendaPago), dividendos = abs(r.fluxo.dividendosPagos)
+  const servico = abs(r.fluxo.juros).map((v, i) => v + amort[i]), divida = abs(r.fluxo.outrasDespesasFinanceiras).map((v, i) => v + servico[i])
   return {
-    receita, tributos, pessoal, liquida: receita.map((v, i) => v - tributos[i]), custos: soma(r.dre.DRE200), ebitda: soma(r.dre.DRE910), liquido: soma(r.dre.DRE900),
-    operacao: soma(r.dre.DRE210).map((v, i) => v - pessoal[i]), contratuais: soma(r.dre.DRE220), caixa: ult(r.fluxo.saldoFinal), tarifa: ult(plano.tarifaLeve),
-    invest: abs(r.fluxo.investimentos), ir: abs(r.fluxo.impostoRendaPago), dividendos: abs(r.fluxo.dividendosPagos), servico: abs(r.fluxo.juros).map((v, i) => v + amort[i]),
+    receita, tributos, pessoal, liquida: receita.map((v, i) => v - tributos[i]), custos: soma(r.dre.DRE200), ebitda, liquido: soma(r.dre.DRE900),
+    operacao: soma(r.dre.DRE210).map((v, i) => v - pessoal[i]), contratuais: soma(r.dre.DRE220), caixa, tarifa: ult(plano.tarifaLeve),
+    invest, ir, dividendos, servico, divida, inicial, captacao,
+    // O que liga o EBITDA ao caixa e não tem linha própria: prazo de receber e de pagar, e rendimento do caixa.
+    prazos: caixa.map((v, i) => v - inicial[i] - ebitda[i] - captacao[i] + ir[i] + invest[i] + divida[i] + dividendos[i]),
     // Praças em operação em dezembro de cada ano, com o crescimento vegetativo (sem a sazonalidade, que só redistribui entre os meses).
     vdm: receita.map((_, i) => p.pracas.filter((x) => (!x.inicio || x.inicio <= `${a0 + i}-12`) && (!x.fim || x.fim >= `${a0 + i}-12`)).reduce((t, x) => t + x.vdm, 0) * plano.fatorTrafego[i]),
   }
@@ -47,15 +51,19 @@ export function nosDoPlano(plano: Plano, ano: number, origem?: Plano): No[] {
     const v = s[k], d = dinheiro(v[ano]), ref = o ? o[k][ano] : ano > 0 ? v[ano - 1] : 0
     return { id, rotulo, valor: d.v, unidade: d.u, variacao: ref ? v[ano] / ref - 1 : null, serie: v.slice(ini, ini + 6), foco: ano - ini, tela, col, lin, para, ...extra }
   }
-  const saida = { saida: true }
+  const saida = { saida: true, sinal: '−' }, soma = { saida: true, sinal: '+' }, fecha = { sinal: '=' }
+  // Na ordem em que a conta é lida: no celular os nós viram uma lista com os sinais.
   return [
-    no('trafego', 'Tráfego por dia', 'vdm', 'premissas', 0, 0, 'receita', { valor: fmt(s.vdm[ano]), unidade: 'veíc.' }),
-    no('tarifa', 'Tarifa leve', 'tarifa', 'premissas', 0, 1, 'receita', { valor: fmt(s.tarifa[ano], 2), unidade: 'R$ em dez' }),
-    no('pessoal', 'Folha', 'pessoal', 'folha', 0, 3, 'custos', saida), no('operacao', 'Opex', 'operacao', 'opex', 0, 4, 'custos', saida), no('contratuais', 'Contratuais', 'contratuais', 'opex', 0, 5, 'custos', saida),
-    no('receita', 'Receita bruta', 'receita', 'receita', 1, 0.5, 'ebitda'), no('tributos', 'Tributos', 'tributos', 'dre', 1, 2, 'ebitda', saida), no('custos', 'Custos', 'custos', 'mapa', 1, 4, 'ebitda', saida),
-    no('ebitda', 'EBITDA', 'ebitda', 'dre', 2, 2, 'caixa', { resultado: true }),
-    no('ir', 'IR e CSLL', 'ir', 'fluxo', 3, 0.5, 'caixa', saida), no('invest', 'Investimentos', 'invest', 'capex', 3, 3, 'caixa', saida), no('servico', 'Dívida paga', 'servico', 'divida', 3, 4, 'caixa', saida), no('divid', 'Dividendos', 'dividendos', 'fluxo', 3, 5, 'caixa', saida),
-    no('caixa', 'Caixa em dez.', 'caixa', 'fluxo', 4, 2, undefined, { resultado: true }),
+    no('trafego', 'Tráfego por dia', 'vdm', 'premissas', 0, 0.5, 'receita', { valor: fmt(s.vdm[ano]), unidade: 'veíc.', grupo: 'Receita' }),
+    no('tarifa', 'Tarifa leve', 'tarifa', 'premissas', 0, 1.5, 'receita', { valor: fmt(s.tarifa[ano], 2), unidade: 'R$ em dez', sinal: '×' }),
+    no('receita', 'Receita bruta', 'receita', 'receita', 1, 1, 'ebitda', fecha), no('tributos', 'Tributos', 'tributos', 'dre', 1, 3, 'ebitda', saida),
+    no('pessoal', 'Folha', 'pessoal', 'folha', 0, 4, 'custos', { saida: true, grupo: 'Custos' }), no('operacao', 'Opex', 'operacao', 'opex', 0, 5, 'custos', soma), no('contratuais', 'Contratuais', 'contratuais', 'opex', 0, 6, 'custos', soma),
+    no('custos', 'Custos', 'custos', 'mapa', 1, 5, 'ebitda', { saida: true, ...fecha }),
+    no('ebitda', 'EBITDA', 'ebitda', 'dre', 2, 3, 'caixa', { resultado: true, sinal: '=', grupo: 'Receita menos tributos e custos' }),
+    no('inicial', 'Caixa no início', 'inicial', 'fluxo', 3, 0, 'caixa', { sinal: '+', grupo: 'Do EBITDA ao caixa' }), no('captacao', 'Captação', 'captacao', 'divida', 3, 1, 'caixa', { sinal: '+' }),
+    no('prazos', 'Prazos e rendimentos', 'prazos', 'fluxo', 3, 2, 'caixa', { saida: s.prazos[ano] < 0, valor: dinheiro(Math.abs(s.prazos[ano])).v, sinal: s.prazos[ano] < 0 ? '−' : '+' }),
+    no('ir', 'IR e CSLL pagos', 'ir', 'fluxo', 3, 4, 'caixa', saida), no('invest', 'Investimentos', 'invest', 'capex', 3, 5, 'caixa', saida), no('divida', 'Dívida paga', 'divida', 'divida', 3, 6, 'caixa', saida), no('divid', 'Dividendos', 'dividendos', 'fluxo', 3, 7, 'caixa', saida),
+    no('caixa', 'Caixa em dez.', 'caixa', 'fluxo', 4, 3, undefined, { resultado: true, sinal: '=' }),
   ]
 }
 

@@ -3,6 +3,8 @@ import { ponteEbitda } from '../pontes'
 import { useMemo, useState } from 'react'
 import { Aviso, Cabecalho, Cartao, Chip, Gaveta, Icone, Seletor, useVisao } from '../comp'
 import { Deslizar } from '../Deslizar'
+import { Origem } from '../Origem'
+import { reais } from '../alertas'
 import { dataHora, fmt, fmtCompacto, fmtPct } from '../format'
 import { COR, Grafico } from '../charts'
 import { anosDe } from '../../engine/longoprazo'
@@ -26,7 +28,7 @@ const TIPO: Record<Versao['tipo'], string> = { orcamento: 'Orçamento', forecast
 const MODULOS = ['Premissas', 'Receita', 'Folha', 'Opex', 'Capex', 'Empréstimos']
 
 export function TelaVersoes() {
-  const { estado, versao, trocarVersao, usuario, agir, plano } = useApp()
+  const { estado, versao, trocarVersao, usuario, usuarios, agir, plano } = useApp()
   const [vis, abas] = useVisao('versoes', [['aprovar', 'Aprovação'], ...(pode(usuario.perfil, 'consultarDemonstrativos') ? [['comparar', 'Comparar'] as const] : []), ['calendario', 'Calendário']])
   const [rep, setRep] = useState(false)
   const [motivo, setMotivo] = useState('')
@@ -53,7 +55,7 @@ export function TelaVersoes() {
           </button>))}
       </div>
 
-      <Cartao titulo={versao.nome} sub="Situação e próximos passos">
+      <Cartao titulo={versao.nome}>
         <div className="etapa-mobile"><b>Etapa {Math.max(1, etapas.indexOf(sit) + 1)} de {etapas.length}: {sit}</b><div className="barra-etapa"><i style={{ width: `${((etapas.indexOf(sit) + 1) / etapas.length) * 100}%` }} /></div></div>
         <ol className="lista etapas-lista" style={{ gridAutoFlow: 'column', gridAutoColumns: '1fr', overflowX: 'auto', gap: 6 }}>
           {etapas.map((e, i) => {
@@ -63,12 +65,14 @@ export function TelaVersoes() {
               <span className="peq" style={{ fontWeight: i === atual ? 600 : 400, color: i === atual ? 'var(--texto)' : 'var(--texto3)' }}>{e}</span></li>
           })}
         </ol>
+        {pode(usuario.perfil, 'consultarDemonstrativos') && <dl className="tit-fatos em-decisao">{([['DRE100', 'Receita bruta'], ['DRE910', 'EBITDA'], ['DRE900', 'Resultado líquido'], ['saldoFinal', 'Caixa em dezembro']] as const).map(([cod, r]) => <div key={cod}><dt>{r}, {plano.premissas.anoInicial}</dt><dd><Origem cod={cod} ano={0} nome={r}>{reais(cod === 'saldoFinal' ? plano.resultado.fluxo.saldoFinal[11] : plano.resultado.dre[cod].slice(0, 12).reduce((t, v) => t + v, 0))}</Origem></dd></div>)}</dl>}
         <div className="sep" style={{ margin: '16px 0' }} />
         <div className="linha-h">
           {sit === 'Em preparação' && <button className="btn prim" onClick={() => agir((e, agora) => avancar(e, versao.id, usuario, 'liberar', { agora, checkZero }), 'Ambiente liberado às áreas.')}>Liberar às áreas</button>}
           {sit === 'Aberta' && <button className="btn prim" onClick={() => agir((e, agora) => avancar(e, versao.id, usuario, 'liberarParaControladoria', { agora, checkZero }), 'Liberado à Controladoria.')}>Liberar à Controladoria</button>}
           {(sit === 'Em consolidação' || (sit === 'Em demonstrativos' && versao.tipo === 'orcamento')) && (
             <button className="btn prim" onClick={() => agir((e, agora) => avancar(e, versao.id, usuario, 'enviarParaAprovacao', { agora, checkZero }), 'Enviado para aprovação.')}>Enviar para aprovação</button>)}
+          {nivelPerfil[sit] && !meuNivel && <p className="vez"><Icone n="usuario" tam={20} /><span>Aguardando <b>{usuarios.filter((u) => u.perfil === nivelPerfil[sit] && !u.inativo).map((u) => u.nome).join(' ou ')}</b>, {NOME_PERFIL[nivelPerfil[sit]!]}. Até a decisão, ninguém edita esta versão.</span></p>}
           {meuNivel && <>
             <Deslizar texto="Deslize para aprovar" aoConfirmar={aprova} />
             <button className="btn prim" onClick={aprova}><Icone n="ok" tam={16} />Aprovar</button>

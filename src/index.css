@@ -385,7 +385,7 @@ html[data-letras="grandes"] body { zoom: 1.2; }
 .btn.passo { display: none; flex: none; width: 44px; padding: 0; justify-content: center; font-size: 22px; font-weight: 600; }
 
 /* US-01 Alvos de toque */
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 860px) {
   .btn, .abas button, .nav, .campo .seletor, .campo input, .campo-inline .seletor, .campo-mes, .cel-in, textarea { min-height: 44px; }
   input, .seletor, textarea { font-size: 16px; }
   input[type=range].sl { height: 44px; }
@@ -418,7 +418,7 @@ html[data-letras="grandes"] body { zoom: 1.2; }
 
 /* Indicadores: linhas para montar a fórmula com alvo de toque confortável; linha escolhida com barra verde */
 .chip-btn { cursor: pointer; border: 0; min-height: 36px; padding: 6px 12px; font-size: 13px; }
-@media (pointer: coarse) { .chip-btn { min-height: 44px; } }
+@media (pointer: coarse), (max-width: 860px) { .chip-btn { min-height: 44px; } }
 .tab tr.sel > th:first-child { box-shadow: inset 3px 0 0 var(--dest), 1px 0 0 var(--linha); }
 .perm-sim { color: var(--dest); display: inline-flex; } .perm-sim svg { stroke-width: 2.4; }
 /* Justificativa: campo de texto visível como campo, placeholder legível nos dois temas */
@@ -534,14 +534,14 @@ input[type=range].sl::-webkit-slider-thumb { margin-top: -7px; }
 /* Simulador: traço que marca o valor da versão de origem embaixo da trilha */
 .sl-caixa { position: relative; display: block; }
 .sl-orig { position: absolute; bottom: 2px; width: 2px; height: 10px; margin-left: -1px; background: var(--texto2); border-radius: 1px; pointer-events: none; }
-@media (pointer: coarse) { .sl-orig { bottom: 8px; } }
+@media (pointer: coarse), (max-width: 860px) { .sl-orig { bottom: 8px; } }
 .aviso-linha { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 @media (max-width: 600px) { .pagina > .cabecalho .linha-h .campo-inline, .linha-h.nao-imprimir > .campo-inline { flex: 1 1 40%; } .linha-h.nao-imprimir > .campo-inline .seletor { width: 100%; max-width: none; } }
 /* Opex: ações da linha numa linha própria, com alvo de toque confortável */
 @media (min-width: 1280px) { .tab.compacta th:first-child, .tab.compacta td:first-child { min-width: 300px; } }
 /* Simulador: o traço de origem fica abaixo da trilha, sem encostar no botão */
 .sl-orig { bottom: -6px; height: 6px; background: var(--texto3); }
-@media (pointer: coarse) { .sl-orig { bottom: 2px; } }
+@media (pointer: coarse), (max-width: 860px) { .sl-orig { bottom: 2px; } }
 .faixa-slider { margin-top: 6px; }
 /* Aviso com botão: o botão encosta à direita */
 .aviso > div:has(> .aviso-linha) { flex: 1; }

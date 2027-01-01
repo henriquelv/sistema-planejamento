@@ -248,7 +248,7 @@ export function TelaSimulador() {
   const horizonte = Math.min(p.meses, 120)
   const [s, setS] = useState({ trafego: 0, tarifa: p.indiceTarifa, cdi: p.cdiMensal, dissidio: 0, opex: 0, payout: p.payoutDividendos ?? 0 })
   const [ano, setAno] = useState(0)
-  const sd = useDeferredValue(s)
+  const sd = useDeferredValue(s), [vis, abas] = useVisao('simulador', [['anos', 'Resultado'], ['caminho', 'Caminho até o caixa']])
   const sim = useMemo(() => {
     const x = { ...aplicarCenario(p, { ...NEUTRO, trafego: sd.trafego, tarifa: sd.tarifa - p.indiceTarifa, cdi: sd.cdi - p.cdiMensal, dissidio: sd.dissidio, opex: sd.opex }), meses: horizonte, payoutDividendos: sd.payout }
     try { return { plano: calcularPlano(x), premissas: x, erro: null as string | null } } catch (e) { return { plano: null, premissas: x, erro: (e as Error).message } }
@@ -274,7 +274,7 @@ export function TelaSimulador() {
   }
   return (
     <>
-      <Cabecalho titulo="Simulador" texto="Mude premissas numa cópia privada e veja o efeito no EBITDA, no caixa e no resultado, com as mesmas regras e a mesma ordem de cálculo. A versão de origem nunca é alterada."
+      <Cabecalho abas={abas} titulo="Simulador" texto="Mude premissas numa cópia privada e veja o efeito no EBITDA, no caixa e no resultado, com as mesmas regras e a mesma ordem de cálculo. A versão de origem nunca é alterada."
         acoes={<>
           <button className="btn" disabled={!mudou} onClick={() => setS({ trafego: 0, tarifa: p.indiceTarifa, cdi: p.cdiMensal, dissidio: 0, opex: 0, payout: p.payoutDividendos ?? 0 })}>Zerar cenário</button>
           <button className="btn prim" disabled={!mudou || !pode(usuario.perfil, 'abrirPlanejamento')}
@@ -295,7 +295,7 @@ export function TelaSimulador() {
         {sim.plano && <div className="sim-faixa" aria-hidden="true">{[metr[1], metr[3]].map((m) => { const o = cm(plano, m.cod, m.t)[ano], n = cm(sim.plano!, m.cod, m.t)[ano]; return <div key={m.cod}><span>{m.rot} {a0 + ano}</span><b>{reais(n)}</b>{delta(n, o)}</div> })}</div>}
         <div className="col-sim">
           {sim.erro && <Aviso tom="neg">Este cenário não fecha um cálculo: {sim.erro}</Aviso>}
-          {sim.plano && (
+          {sim.plano && vis === 'anos' && (
             <div className="grade sim-resumo">
               {metr.map((m) => {
                 const o = cm(plano, m.cod, m.t)[ano], n = cm(sim.plano!, m.cod, m.t)[ano]
@@ -304,10 +304,10 @@ export function TelaSimulador() {
                   <div className="linha-kpi">{delta(n, o)}<span className="ctx">origem R$ {fmtCompacto(o).v} {fmtCompacto(o).u}</span></div></div>
               })}
             </div>)}
-          {sim.plano && <Cartao titulo={`O caminho do cenário, ${a0 + ano}`} sub={mudou ? 'O percentual compara cada número com a versão de origem.' : 'Mexa em um controle acima: a variação aparece em cada etapa até o caixa.'}><Arvore nos={nosDoPlano(sim.plano, ano, plano)} irPara={irPara} rotulosSerie={Array.from({ length: 6 }, (_, k) => String(a0 + janela(ano, 6, anosN) + k))} /></Cartao>}
-          {sim.plano && (
+          {sim.plano && vis === 'caminho' && <Cartao titulo={`O caminho do cenário, ${a0 + ano}`} sub={mudou ? 'O percentual compara cada número com a versão de origem.' : 'Mexa em um controle acima: a variação aparece em cada etapa até o caixa.'}><Arvore nos={nosDoPlano(sim.plano, ano, plano)} irPara={irPara} rotulosSerie={Array.from({ length: 6 }, (_, k) => String(a0 + janela(ano, 6, anosN) + k))} /></Cartao>}
+          {sim.plano && vis === 'anos' && (
             <Cartao titulo="EBITDA por ano" sub={mudou ? 'Origem em cinza e simulação em azul.' : 'Origem em cinza e simulação em azul; enquanto nada muda, as duas são iguais.'}>
-              <Grafico titulo="EBITDA por ano, origem e simulação" tipo="barras" rotulos={Array.from({ length: anosN }, (_, i) => String(a0 + i))} altura={360} formatar={(n) => fmtCompacto(n).v + ' ' + fmtCompacto(n).u}
+              <Grafico titulo="EBITDA por ano, origem e simulação" tipo="barras" rotulos={Array.from({ length: anosN }, (_, i) => String(a0 + i))} altura={240} cheia={610} formatar={(n) => fmtCompacto(n).v + ' ' + fmtCompacto(n).u}
                 series={[{ nome: 'Origem', cor: COR.ardosia, valores: cm(plano, 'DRE910', 'soma').slice(0, anosN) }, { nome: 'Simulação', cor: COR.dest, valores: cm(sim.plano, 'DRE910', 'soma') }]} />
             </Cartao>)}
         </div>
@@ -361,7 +361,7 @@ export function TelaConsolidacao() {
         </div>
         <div className="grade g2">
         <CampoNum rotulo="Participação na Rota Serviços" valor={part} escala={100} sufixo="%" min={0} max={1} dec={0} onChange={setPart} />
-        <CampoNum rotulo="Valor reconhecido pela contraparte" sufixo="R$ mil" valor={valorPara} dec={0} min={0} onChange={setContraparte} ajuda={`Para o fechamento, deve ser ${fmt(interCusto)}`} />
+        <CampoNum rotulo="Valor reconhecido pela contraparte" sufixo="R$ mil" valor={valorPara} dec={0} min={0} onChange={setContraparte} nota={`Para o fechamento, deve ser ${fmt(interCusto)}`} />
         </div>
       </div>
       </Cartao>

@@ -30,10 +30,10 @@ const WIDGETS: Widget[] = [
   { id: 'mensal', visao: 'graficos', rotulo: 'Receita e EBITDA por mês', largura: 6, macro: true },
   { id: 'caixa', visao: 'graficos', rotulo: 'Caixa no fim de cada ano', largura: 6, macro: true },
   { id: 'marcos', visao: 'graficos', rotulo: 'Marcos da concessão', largura: 4, opcional: true },
-  { id: 'horizonte', visao: 'graficos', rotulo: 'Horizonte de longo prazo', largura: 12, macro: true, opcional: true },
+  { id: 'horizonte', visao: 'anos', rotulo: 'Horizonte de longo prazo', largura: 12, macro: true },
 ]
 type Config = { id: string; visivel: boolean }[]
-const CHAVE = 'rotta.painel.v5'
+const CHAVE = 'rotta.painel.v6'
 const padrao = (meus: GraficoMeu[]): Config => [...WIDGETS, ...meus].map((w) => ({ id: w.id, visivel: !('opcional' in w && w.opcional) }))
 const largura = (id: string, meus: GraficoMeu[]) => WIDGETS.find((w) => w.id === id)?.largura ?? meus.find((g) => g.id === id)!.largura
 function lerConfig(meus: GraficoMeu[]): Config {
@@ -53,7 +53,7 @@ export function Painel() {
   const macro = pode(usuario.perfil, 'consultarDemonstrativos')
   const liberado = (id: string) => macro || WIDGETS.some((w) => w.id === id && !w.macro) // gráfico próprio usa os demonstrativos
   const anos = Math.floor(plano.meses / 12), a0 = plano.premissas.anoInicial
-  const [ano, setAno] = useState(0)
+  const [ano, setAno] = useState(0), [pag, setPag] = useState<{ ano: number; ini: number } | null>(null) // página da tabela de anos; volta ao ano escolhido quando ele muda
   const [vis, abas, abrirVisao] = useVisao<Visao>('painel', [['resumo', 'Resumo'], ...(macro ? [['caminho', 'Da premissa ao caixa'], ['anos', 'Ano a ano']] as const : []), ['graficos', 'Situação e gráficos']])
   const [cfg, setCfg] = useState<Config>(() => lerConfig(lerMeus()))
   const [meus, setMeus] = useState<GraficoMeu[]>(lerMeus)
@@ -91,8 +91,8 @@ export function Painel() {
   const dias = Math.round((Date.parse(estado.calendario.fim) - Date.parse(agora().slice(0, 10))) / 86_400_000)
   const rotAnos = Array.from({ length: anos }, (_, i) => String(a0 + i))
   const mesesAno = Array.from({ length: 12 }, (_, k) => mesCurto(ano * 12 + k, a0))
-  const nAnos = Math.min(10, anos), ini = janela(ano, nAnos, anos), i6 = janela(ano, 6, anos)
-  const varsAnos = useMemo(() => Array.from({ length: anos }, (_, i) => (i >= ini && i < ini + nAnos ? variaveisDoAno(plano, i) : null)), [plano, anos, ini, nAnos])
+  const nAnos = Math.min(10, anos), ini = janela(ano, nAnos, anos), iniT = pag?.ano === ano ? pag.ini : ini, i6 = janela(ano, 6, anos)
+  const varsAnos = useMemo(() => Array.from({ length: anos }, (_, i) => (i >= iniT && i < iniT + nAnos ? variaveisDoAno(plano, i) : null)), [plano, anos, iniT, nAnos])
   const ultima = [...estado.auditoria].reverse().find((x) => !x.registro.startsWith('comentario'))
   const etapas = versao.tipo === 'forecast' ? FLUXO_FC : FLUXO_ORC, etapa = etapas.indexOf(versao.situacao)
 
@@ -120,10 +120,10 @@ export function Painel() {
       <section className="bloco"><header><h2>Da premissa ao caixa, {a0 + ano}</h2><span className="muted">{ano > 0 && `Variação contra ${a0 + ano - 1}. `}<span className="dica-barras">Barras: {a0 + i6} a {a0 + Math.min(anos - 1, i6 + 5)}. </span>Clique para abrir a tela.</span></header>
         <Arvore nos={nos} irPara={irPara} rotulosSerie={rotAnos.slice(i6, i6 + 6)} /></section>),
     resumo: (
-      <section className="bloco"><header><h2>Resumo plurianual</h2><span className="muted">R$ mil</span></header>
+      <section className="bloco"><header><h2>Resumo plurianual</h2><span className="muted">R$ mil</span>{anos > nAnos && <span className="pagina-anos"><button type="button" className="btn peq" disabled={iniT === 0} aria-label="Anos anteriores" onClick={() => setPag({ ano, ini: Math.max(0, iniT - nAnos) })}><Icone n="voltar" tam={15} /></button><b className="num">{a0 + iniT} a {a0 + iniT + nAnos - 1}</b><button type="button" className="btn peq" disabled={iniT + nAnos >= anos} aria-label="Próximos anos" onClick={() => setPag({ ano, ini: Math.min(anos - nAnos, iniT + nAnos) })}><Icone n="seta" tam={15} /></button></span>}</header>
         <div className="grade-rolagem"><table className="g g-fixa" aria-label="Resumo plurianual">
-          <thead><tr><th scope="col">Linha</th>{rotAnos.slice(ini, ini + nAnos).map((y, i) => <th key={y} scope="col" className={ini + i === ano ? 'g-ano' : ''}>{y}</th>)}</tr></thead>
-          <tbody>{linhasResumo.map((l) => <tr key={l.r} className={l.forte ? 'g-forte' : ''}><th scope="row"><button type="button" className="g-link" onClick={() => irPara(l.tela)}>{l.r}</button></th>{l.s.slice(ini, ini + nAnos).map((v, i) => <td key={i} className={`${v < 0 && l.forte ? 'g-neg' : ''} ${ini + i === ano ? 'g-ano' : ''}`}>{l.cod ? <Origem cod={l.cod} ano={ini + i} nome={`${l.r} de ${a0 + ini + i}`}>{l.pct ? fmtPct(v) : fmt(v)}</Origem> : l.pct ? fmtPct(v) : fmt(v)}</td>)}</tr>)}</tbody>
+          <thead><tr><th scope="col">Linha</th>{rotAnos.slice(iniT, iniT + nAnos).map((y, i) => <th key={y} scope="col" className={iniT + i === ano ? 'g-ano' : ''}>{y}</th>)}</tr></thead>
+          <tbody>{linhasResumo.map((l) => <tr key={l.r} className={l.forte ? 'g-forte' : ''}><th scope="row"><button type="button" className="g-link" onClick={() => irPara(l.tela)}>{l.r}</button></th>{l.s.slice(iniT, iniT + nAnos).map((v, i) => <td key={i} className={`${v < 0 && l.forte ? 'g-neg' : ''} ${iniT + i === ano ? 'g-ano' : ''}`}>{l.cod ? <Origem cod={l.cod} ano={iniT + i} nome={`${l.r} de ${a0 + iniT + i}`}>{l.pct ? fmtPct(v) : fmt(v)}</Origem> : l.pct ? fmtPct(v) : fmt(v)}</td>)}</tr>)}</tbody>
         </table></div></section>),
     atencao: (
       <section className="bloco"><header><h2>O que merece atenção</h2><span className="muted">Realizado simulado</span><button className="btn peq fantasma" onClick={() => irPara('acompanhamento')}>Ver tudo</button></header>
@@ -141,7 +141,7 @@ export function Painel() {
         </dl></section>),
     horizonte: (
       <section className="bloco"><header><h2>Horizonte de {anos} {anos === 1 ? 'ano' : 'anos'}</h2><span className="muted">Receita e EBITDA por ano, R$</span></header>
-        <Grafico titulo="Receita e EBITDA por ano" tipo="barras" rotulos={rotAnos} altura={250} marcas={marcasAnuais(plano)} formatar={(n) => `${fmtCompacto(n).v} ${fmtCompacto(n).u}`} series={[{ nome: 'Receita', cor: COR.dest, valores: receita }, { nome: 'EBITDA', cor: COR.ocre, valores: ebitda }]} /></section>),
+        <Grafico titulo="Receita e EBITDA por ano" tipo="barras" rotulos={rotAnos} altura={130} cheia={740} marcas={marcasAnuais(plano)} formatar={(n) => `${fmtCompacto(n).v} ${fmtCompacto(n).u}`} series={[{ nome: 'Receita', cor: COR.dest, valores: receita }, { nome: 'EBITDA', cor: COR.ocre, valores: ebitda }]} /></section>),
     mensal: (
       <section className="bloco"><header><h2>Receita e EBITDA, {a0 + ano}</h2><span className="muted">R$ mil</span></header>
         <Grafico titulo="Receita e EBITDA por mês" tipo="barras" rotulos={mesesAno} altura={200} series={[{ nome: 'Receita', cor: COR.dest, valores: r.dre.DRE100.slice(ano * 12, ano * 12 + 12) }, { nome: 'EBITDA', cor: COR.ocre, valores: r.dre.DRE910.slice(ano * 12, ano * 12 + 12) }]} /></section>),

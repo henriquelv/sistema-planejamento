@@ -7,13 +7,13 @@ export { Icone } from './icones'
 export { Seletor } from './Seletor'
 
 /** Explicação guardada num botão: a tela fica com os dados e o texto aparece para quem pede. */
-export function Info({ sobre, children }: { sobre: string; children: ReactNode }) {
-  const termo = acharTermo(sobre)
+export function Info({ sobre, termoDe = sobre, children }: { sobre: string; /** Rótulo em que procurar o termo técnico, quando o botão não pode repetir o nome do campo. */ termoDe?: string; children: ReactNode }) {
+  const termo = acharTermo(termoDe)
   const id = 'info' + useId().replace(/[^a-zA-Z0-9]/g, ''), ancora = { '--ancora': `--a${id}` } as React.CSSProperties
   return (
     <>
       <button type="button" className="info-btn nao-imprimir" style={ancora} popoverTarget={id} aria-label={`Sobre ${sobre}`} title={`Sobre ${sobre}`}><Icone n="info" tam={18} /></button>
-      <span id={id} popover="auto" className="termo-pop" style={ancora} role="dialog" aria-label={`Sobre ${sobre}`}><span>{children}</span>{termo && <span><b>{termo.termo}</b>: {termo.explicacao}</span>}</span>
+      <span id={id} popover="auto" className="termo-pop" style={ancora} role="dialog" aria-label={`Sobre ${sobre}`} onClick={(e) => e.preventDefault()}><span>{children}</span>{termo && <span><b>{termo.termo}</b>: {termo.explicacao}</span>}</span>
     </>
   )
 }

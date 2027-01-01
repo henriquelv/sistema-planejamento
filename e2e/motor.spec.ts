@@ -54,3 +54,17 @@ test('deslizar até o fim aprova; soltar no meio não aprova', async ({ page }) 
   await puxa(0.5); await expect(page.locator('.deslizar')).toBeVisible()
   await puxa(1); await expect(page.locator('.deslizar')).toHaveCount(0)
 })
+
+test('origem: o EBITDA se abre em receita, tributos e custos, e cada parte se abre de novo', async ({ page }) => {
+  await abrir(page); await page.getByRole('button', { name: 'EBITDA: ver a origem', exact: true }).click()
+  const painel = page.getByRole('dialog', { name: 'Origem do número' })
+  await expect(painel.locator('.partes-t')).toContainText('71,5 mi')
+  await painel.getByRole('button', { name: /^Custos/ }).click(); await expect(painel.locator('.partes-t')).toContainText('89,9 mi')
+  await painel.getByRole('button', { name: 'EBITDA', exact: true }).click(); await expect(painel.locator('.partes-t')).toContainText('71,5 mi')
+})
+
+test('versões: quem não decide vê de quem é a vez e os números em decisão', async ({ page }) => {
+  await abrir(page); await irPara(page, 'Versões e aprovações')
+  await page.locator('.versao-card', { hasText: 'Em aprovação da Gerência' }).click()
+  await expect(page.getByText('Aguardando Gil Amaral, Gerência.')).toBeVisible(); await expect(page.locator('.em-decisao dd')).toHaveCount(4)
+})

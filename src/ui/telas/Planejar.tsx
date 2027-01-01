@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useDeferredValue, useMemo, useState } from 'react'
 import { Aviso, Cabecalho, Cartao, Chip, Gaveta, Icone, Titulo, Seletor, useVisao, Info } from '../comp'
 import { Grade, type LinhaGrade } from '../Grade'
 import { Arvore, type No } from '../Arvore'
 import { Cascata } from '../cascata'
-import { Cronograma } from '../Desenhos'
+import { Cronograma, Tornado } from '../Desenhos'
+import { sensibilidade } from '../../dominio/cenario'
+import { passoTexto } from './Explorar'
 import { dinheiro, fechar } from '../pontes'
 import { baixarXlsx } from '../../exportar/baixar'
 import { COR, Grafico } from '../charts'
@@ -36,6 +38,15 @@ function Secao({ id, titulo, texto, children }: { id: string; titulo: string; te
       <div>{children}</div>
     </section>
   )
+}
+
+/** Quanto cada premissa mexe no EBITDA, para mostrar por onde começar. */
+function QuantoPesa({ p }: { p: Premissas }) {
+  const q = useDeferredValue(p), sens = useMemo(() => sensibilidade(q, 'DRE910', 0).filter((s) => Math.max(Math.abs(s.mais), Math.abs(s.menos)) >= 0.5), [q])
+  return (
+    <Cartao className="quanto-pesa" titulo={`Quanto cada premissa mexe no EBITDA de ${p.anoInicial}`} sub="Cada barra muda uma premissa por vez e recalcula o plano. Em Sensibilidade e metas você escolhe outro ano e outro resultado.">
+      <Tornado titulo="Efeito de cada premissa no EBITDA" itens={sens.map((s) => ({ rotulo: s.rotulo, passo: passoTexto(s), mais: s.mais, menos: s.menos }))} />
+    </Cartao>)
 }
 
 export function TelaPremissas() {
@@ -73,6 +84,7 @@ export function TelaPremissas() {
         {efeito('Resultado líquido', agoraV.liq, base.liq)}
         {efeito('Caixa em dezembro', agoraV.caixa, base.caixa)}
       </div>}
+      {vis === 'alavancas' && pode(usuario.perfil, 'consultarDemonstrativos') && <QuantoPesa p={p} />}
       <div className="card secoes">
           {vis === 'alavancas' && <Secao id="cfg-alavancas" titulo="O que mais move o resultado" texto={`Mude um destes valores e veja o efeito em ${p.anoInicial} na faixa de resultados, enquanto digita.`}>
             <div style={{ display: 'grid', gap: 20 }}>
@@ -214,7 +226,7 @@ export function TelaReceita() {
       <Cartao titulo={`Da praça à receita líquida, ${a0}`} sub={`Barras: ${a0} a ${a0 + Math.min(5, bruta.length - 1)}.`}><Arvore nos={nosR} irPara={irPara} rotulosSerie={bruta.slice(0, 6).map((_, i) => String(a0 + i))} cols={4} lins={linsR} /></Cartao>
       <div className="grade g2">
         <Cartao titulo={`Tarifa leve, ${a0} e ${a0 + 1}`} sub="R$ por passagem. Sobe no mês do aniversário tarifário.">
-          <Grafico titulo="Tarifa leve por mês" rotulos={Array.from({ length: Math.min(24, plano.meses) }, (_, i) => mesCurto(i, a0))} altura={228} formatar={(n) => fmt(n, 2)} zeroBase={false} area
+          <Grafico titulo="Tarifa leve por mês" rotulos={Array.from({ length: Math.min(24, plano.meses) }, (_, i) => mesCurto(i, a0))} altura={228} formatar={(n) => fmt(n, 2)} zeroBase={false} area degrau
             series={[{ nome: 'Tarifa leve', cor: COR.dest, valores: plano.tarifaLeve.slice(0, 24) }]} />
         </Cartao>
         <Cartao titulo={`Receita por canal, ${a0}`} sub={`R$ mil por mês. A receita acessória, de R$ ${fmt(r.dre.DRE113.slice(0, 12).reduce((x, y) => x + y, 0) / 12)} mil por mês em média, fica fora do gráfico para não achatar a escala.`}>
@@ -437,7 +449,7 @@ export function TelaOpex() {
         { r: 'Contra a base realizada', v: `${variacao >= 0 ? '+' : '−'}${fmtPct(Math.abs(variacao))}` },
         { r: 'Meses alterados', v: alteradas }, { r: 'Contas', v: visiveis.length },
       ]} acoes={podeEditar
-        ? <div className="lim-opex"><CampoNum rotulo="Desvio que exige justificativa" valor={limite} escala={100} sufixo="%" min={0} max={5} dec={0} onChange={(v) => alterar('Limite de desvio do Opex', (x) => { x.limiteDesvioOpex = v }, fmtPct(limite, 0), fmtPct(v, 0))} /><span className="muted peq">Mês orçado contra a média do realizado, já corrigida.</span></div>
+        ? <div className="lim-opex"><CampoNum rotulo="Desvio que exige justificativa" valor={limite} escala={100} sufixo="%" min={0} max={5} dec={0} ajuda="Compara o mês orçado com a média do realizado, já corrigida." onChange={(v) => alterar('Limite de desvio do Opex', (x) => { x.limiteDesvioOpex = v }, fmtPct(limite, 0), fmtPct(v, 0))} /></div>
         : <span className="muted peq">Desvio acima de <b>{fmtPct(limite, 0)}</b> exige justificativa. Valor definido pela Controladoria.</span>} />
       <div className="ferr nao-imprimir" role="toolbar" aria-label="Ferramentas do Opex">
         {nAnosOpex > 1 && <label className="ferr-campo"><span>Ano</span><Seletor className="sel" value={ano} onChange={(e) => { setAnoOpex(Number(e.target.value)); setPend(null) }}><option value={0}>{a0}</option><option value={1}>{a0 + 1}</option></Seletor></label>}

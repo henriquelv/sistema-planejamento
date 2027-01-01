@@ -46,7 +46,7 @@ export function TelaMotor() {
 }
 
 function Regras({ elos, ano }: { elos: Elo[]; ano: number }) {
-  const [de, setDe] = useState<IdEntrada>('trafego'), [para, setPara] = useState('ebitda'), [modo, setModo] = useState<'3d' | 'cascata' | 'quadro'>('3d')
+  const [de, setDe] = useState<IdEntrada>('trafego'), [para, setPara] = useState('ebitda'), [modo, setModo] = useState<'3d' | 'cascata' | 'quadro'>(() => (innerWidth < 700 ? 'quadro' : '3d'))
   const { caixa, L } = useLargura(), ent = ENTRADAS.find((e) => e.id === de)!, saida = RESULTADOS.find((x) => x.id === para)!, elo = (e: string, s: string) => elos.find((x) => x.entrada === e && x.resultado === s)!
   const meus = RESULTADOS.map((s) => elo(de, s.id)), maior = Math.max(0.0001, ...meus.map((e) => Math.abs(e.variacao ?? 0))), H = useAlto(416, 270), alt = H / 8, x0 = 214, x1 = L - 264, idx = ENTRADAS.indexOf(ent), largo = L > 640
   const atual = elo(de, para), acima = Math.max(...elos.map((e) => Math.abs(e.variacao ?? 0)), 0.0001)
@@ -77,7 +77,7 @@ function Regras({ elos, ano }: { elos: Elo[]; ano: number }) {
           {modo === 'quadro' && <div className="rolagem livre"><table className="matriz" aria-label="Efeito de cada premissa em cada resultado">
             <thead><tr><th />{RESULTADOS.map((s) => <th key={s.id} scope="col">{s.nome}</th>)}</tr></thead>
             <tbody>{ENTRADAS.map((e) => <tr key={e.id}><th scope="row">{e.nome}</th>{RESULTADOS.map((s) => { const c = elo(e.id, s.id), v = c.variacao ?? 0, f = Math.sqrt(Math.abs(v) / acima); return (
-              <td key={s.id}><button aria-pressed={e.id === de && s.id === para} aria-label={`${e.nome} em ${s.nome}: ${mudanca(c)}`} data-forte={f > 0.55 || undefined} style={{ background: c.diferenca === 0 ? undefined : `color-mix(in srgb, var(${v < 0 ? '--queda' : '--dest'}) ${Math.round(12 + f * 88)}%, var(--sup))` }} onClick={() => { setDe(e.id); setPara(s.id) }}>{c.diferenca === 0 ? '·' : c.variacao === null ? 'R$' : `${v > 0 ? '+' : '−'}${fmt(Math.abs(v) * 100, Math.abs(v) < 0.0995 ? 1 : 0)}`}</button></td>) })}</tr>)}</tbody>
+              <td key={s.id}><button aria-pressed={e.id === de && s.id === para} aria-label={`${e.nome} em ${s.nome}: ${mudanca(c)}`} data-forte={f > 0.55 || undefined} style={{ background: c.diferenca === 0 ? undefined : `color-mix(in srgb, var(${v < 0 ? '--queda' : '--dest'}) ${Math.round(12 + f * 88)}%, var(--sup))` }} onClick={() => { setDe(e.id); setPara(s.id) }}>{c.diferenca === 0 || (c.variacao !== null && Math.abs(v) < 0.0005) ? '·' : c.variacao === null ? 'R$' : `${v > 0 ? '+' : '−'}${fmt(Math.abs(v) * 100, Math.abs(v) < 0.0995 ? 1 : 0)}`}</button></td>) })}</tr>)}</tbody>
           </table></div>}
         </Cartao>
       </div>

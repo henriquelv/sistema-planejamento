@@ -16,7 +16,7 @@ export function ListaAchados({ achados, irPara }: { achados: Achado[]; irPara: (
     <ul className="achados">{achados.map((a) => {
       const abre = NAV.find((n) => n.id === a.tela)?.acesso(usuario.perfil), alto = a.tom !== 'bom' && a.impacto >= grave, miolo = <>
         <span className={`ach-ic ${a.tom} ${alto ? 'alto' : ''}`}><Icone n={a.tom === 'bom' ? 'ok' : alto ? 'alerta' : 'info'} tam={17} /><span className="sr">{a.tom === 'bom' ? 'Favorável' : alto ? 'Efeito alto' : 'Efeito menor'}</span></span>
-        <span className="ach-t"><b>{semQuebra(a.titulo)}</b><span>{semQuebra(a.texto)}</span><i style={{ width: `${Math.max(2, (a.impacto / max) * 100)}%` }} className={alto ? 'alto' : a.tom} aria-hidden="true" /></span></>
+        <span className="ach-t"><b>{semQuebra(a.titulo)}</b><span>{semQuebra(a.texto)}</span><i style={{ width: `${(a.impacto / max) * 100}%`, minWidth: 2 }} className={alto ? 'alto' : a.tom} aria-hidden="true" /></span></>
       return <li key={a.titulo}>{abre ? <button type="button" onClick={() => irPara(a.tela)}>{miolo}<Icone n="chevR" tam={16} /></button> : <div>{miolo}</div>}</li>
     })}</ul>)
 }

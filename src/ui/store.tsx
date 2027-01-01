@@ -22,7 +22,6 @@ const naoAdmin = (p: Perfil) => p !== 'administrador'
 const demonstr = (p: Perfil) => pode(p, 'consultarDemonstrativos')
 export const NAV: ItemNav[] = [
   { id: 'painel', rotulo: 'Visão geral', grupo: 'Início', icone: 'painel', acesso: naoAdmin },
-  { id: 'acompanhamento', rotulo: 'Acompanhamento', grupo: 'Início', icone: 'indicador', acesso: naoAdmin },
   { id: 'assistente', rotulo: 'Assistente', grupo: 'Início', icone: 'comentario', acesso: naoAdmin },
   { id: 'apresentacao', rotulo: 'Apresentação', grupo: 'Início', icone: 'apresentar', acesso: demonstr },
   { id: 'premissas', rotulo: 'Premissas', grupo: 'Planejar', icone: 'premissas', acesso: naoAdmin },
@@ -35,6 +34,7 @@ export const NAV: ItemNav[] = [
   { id: 'fluxo', rotulo: 'Fluxo de caixa', grupo: 'Demonstrativos', icone: 'fluxo', acesso: demonstr },
   { id: 'balanco', rotulo: 'Balanço', grupo: 'Demonstrativos', icone: 'balanco', acesso: demonstr },
   { id: 'consolidacao', rotulo: 'Consolidação', grupo: 'Demonstrativos', icone: 'rede', acesso: demonstr },
+  { id: 'acompanhamento', rotulo: 'Acompanhamento', grupo: 'Acompanhar', icone: 'indicador', acesso: naoAdmin },
   { id: 'orcadoreal', rotulo: 'Orçado x real', grupo: 'Acompanhar', icone: 'alvo', acesso: naoAdmin },
   { id: 'forecast', rotulo: 'Previsão', grupo: 'Acompanhar', icone: 'forecast', acesso: demonstr },
   { id: 'mapa', rotulo: 'Mapa de custos', grupo: 'Acompanhar', icone: 'mapacustos', acesso: naoAdmin },

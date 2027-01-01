@@ -26,7 +26,7 @@ export function Estrada3D({ pracas, titulo }: { pracas: PracaNaPista[]; titulo: 
             <polygon className="e3d-topo" points={[pt(a, c, z), pt(b, c, z), pt(b, d, z), pt(a, d, z)].join(' ')} />
             <text className="e3d-v" x={(a + b) / 2 + ((c + d) / 2) * dx} y={chao - d * dy - z - 9} textAnchor="middle">{semQuebra(reais(q.receita))}</text>
             <text className="e3d-n" x={(a + b) / 2} y={H - 46} textAnchor="middle">{L > 640 ? q.nome : q.nome.replace(/^Praça (de |do |da )?/, '')}</text>
-            {L > 640 && <text x={(a + b) / 2} y={H - 26} textAnchor="middle">{q.local}</text>}
+            {L > 640 && !q.nome.includes(q.local) && <text x={(a + b) / 2} y={H - 26} textAnchor="middle">{q.local}</text>}
           </g>) })}
       </svg></div>
       <dl className="e3d-d" aria-live="polite"><div><dt>{atual.nome}</dt><dd>{semQuebra(reais(atual.receita))}</dd></div><div><dt>Parte da receita das praças</dt><dd>{fmtPct(atual.receita / total)}</dd></div><div><dt>Veículos por dia</dt><dd>{fmt(atual.vdm)}</dd></div></dl>

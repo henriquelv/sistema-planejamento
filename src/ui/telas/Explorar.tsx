@@ -135,7 +135,7 @@ export function TelaMetas() {
       </Cartao>
       <Cartao titulo="Buscar uma meta" sub={`Diga aonde ${com} deve chegar em ${a0 + ano}. O sistema encontra quanto cada premissa precisaria mudar, sozinha.`}>
         <form className="meta-form" onSubmit={(e) => { e.preventDefault(); setBusca({ chave, r: ALAVANCAS.map((a) => ({ id: a.id, ...buscarMeta(p, a.id, m, ano, alvoV) })) }) }}>
-          <CampoNum rotulo={`Meta de ${nome}`} sufixo="R$ mil" valor={alvoV} dec={0} onChange={setAlvo} ajuda={`${alvoV >= base ? '+' : '−'}${reais(Math.abs(alvoV - base))} sobre o plano atual`} />
+          <CampoNum rotulo={`Meta de ${nome}`} sufixo="R$ mil" valor={alvoV} dec={0} onChange={setAlvo} nota={`${alvoV >= base ? '+' : '−'}${reais(Math.abs(alvoV - base))} sobre o plano atual`} />
           <button className="btn prim" type="submit">Buscar</button>
         </form>
         {achado && <ul className="metas" aria-label="Caminhos para a meta">{achado.map((r) => ({ ...r, a: ALAVANCAS.find((x) => x.id === r.id)! })).sort((x, y) => Number(y.atingida) - Number(x.atingida)).map((r) => (

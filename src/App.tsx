@@ -224,7 +224,7 @@ function Casca() {
         </Seletor>
       </label>
       <button className="nav" onClick={() => { setMenu(false); setConta(false); setEu(true) }}><Icone n="usuario" tam={20} />Meu perfil</button>
-      <button className="nav" onClick={alternarLetras} aria-pressed={letrasGrandes}><Icone n="busca" tam={20} />Letras maiores</button>
+      <button className="nav" onClick={alternarLetras} aria-pressed={letrasGrandes}><Icone n="letras" tam={20} />Letras maiores</button>
       <button className="nav" onClick={alternarTema}><Icone n={tema === 'claro' ? 'lua' : 'sol'} tam={20} />{tema === 'claro' ? 'Tema escuro' : 'Tema claro'}</button>
       <button className="nav" onClick={() => { setMenu(false); setConta(false); setGuia(true) }}><Icone n="guia" tam={20} />Roteiro de demonstração</button>
       <p>{DEMO}</p>

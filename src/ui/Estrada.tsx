@@ -5,10 +5,8 @@ import type { Marco } from './marcos'
 
 const PINO = 60 // folga das pontas: 8 px da margem do controle mais 44 px do marcador, para o centro cair sobre o ano
 
-/** Curva que passa por todos os pontos sem inventar altos e baixos. */
-function curva(pts: [number, number][]) {
-  return pts.map(([x, y], i) => { if (i === 0) return `M${x} ${y}`; const [xa, ya] = pts[i - 1], m = (xa + x) / 2; return `C${m} ${ya} ${m} ${y} ${x} ${y}` }).join('')
-}
+/** Ligação reta entre os anos: curva suave criava ondas que não estão nos dados. */
+const curva = (pts: [number, number][]) => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join('')
 
 export function Estrada({ anoInicial, receita, ebitda, marcos, ano, aoMudar }: { anoInicial: number; receita: number[]; ebitda: number[]; marcos: Marco[]; ano: number; /** Sem ela, a estrada é só desenho (capa da apresentação). */ aoMudar?: (a: number) => void }) {
   const { caixa, L } = useLargura()

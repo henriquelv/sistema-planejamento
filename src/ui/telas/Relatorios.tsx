@@ -5,8 +5,9 @@ import { fmt, fmtCompacto, fmtPct, mesCurto, mesLongo } from '../format'
 import { baixarXlsx } from '../../exportar/baixar'
 import { COR, Grafico } from '../charts'
 import { anosDe } from '../../engine/longoprazo'
-import { BALANCO, DRE, EXPLICACOES, FLUXO, serieAnual, serieMensal, type LinhaRel } from '../relatorio'
-import { useApp } from '../store'
+import { BALANCO, DRE, EXPLICACOES, FLUXO, partesDe, serieAnual, serieMensal, type LinhaRel } from '../relatorio'
+import { NAV, useApp, type Rastro, type Tela } from '../store'
+import { reais } from '../alertas'
 import { CampoNum, useEditor } from '../campos'
 import { marcasAnuais } from '../marcos'
 import { Composicao, MapaCalor, Reparte } from '../Desenhos'
@@ -137,7 +138,7 @@ export function TelaDRE() {
       {vis === 'resumo' && <>
       <Cartao titulo={vista === 'ano' ? `Da receita ao resultado, ${plano.premissas.anoInicial + anoSel}` : 'Resultado por ano'}
         sub={vista === 'ano' ? 'Cada degrau mostra o que fica ou sai entre dois totais. O ano sempre vem da soma dos meses.' : 'Receita, EBITDA e resultado líquido. O ano sempre vem da soma dos meses.'}
-        acoes={<><div className="abas" role="group" aria-label="Visão do gráfico"><button aria-pressed={vista === 'ano'} onClick={() => setVista('ano')}>Cascata do ano</button><button aria-pressed={vista === '30'} onClick={() => setVista('30')}>Todos os anos</button></div>
+        acoes={<><div className="abas" role="group" aria-label="Visão do gráfico"><button aria-pressed={vista === 'ano'} onClick={() => setVista('ano')}>Um ano</button><button aria-pressed={vista === '30'} onClick={() => setVista('30')}>Todos os anos</button></div>
           {vista === 'ano' && <label className="campo-inline">Ano <Seletor className="sel" value={anoSel} onChange={(e) => setAnoSel(Number(e.target.value))}>{anosDe(dre.DRE100, 'soma').map((_, i) => <option key={i} value={i}>{plano.premissas.anoInicial + i}</option>)}</Seletor></label>}</>}>
         {vista === 'ano' ? <Cascata titulo={`Da receita ao resultado líquido em ${plano.premissas.anoInicial + anoSel}`} etapas={etapasDre} cheia={310} /> : <Grafico cheia={340} titulo="Receita, EBITDA e resultado líquido por ano" marcas={marcasAnuais(plano)} tipo="barras" altura={200} rotulos={anosDe(plano.resultado.dre.DRE100, 'soma').map((_, i) => String(plano.premissas.anoInicial + i))}
           formatar={(n) => fmtCompacto(n).v + ' ' + fmtCompacto(n).u}
@@ -249,8 +250,12 @@ function CurtoELongoPrazo() {
 }
 
 // ----- Rastreabilidade e detalhe por CC e conta (CA-13) -----
+/** Tela em que se mexe no que forma a linha. */
+const ondeMuda = (cod: string): Tela => (/^DRE1[012]/.test(cod) ? 'receita' : cod === 'DRE211' ? 'folha' : /^DRE2/.test(cod) ? 'opex' : cod === 'DRE300' || cod === 'investimentos' ? 'capex' : /^DRE60[01]|juros|amortizacao|captacao|emprestimos/.test(cod) ? 'divida' : 'premissas')
+
 export function PainelRastro() {
-  const { rastro, abrirRastro, plano, usuario, versao, estado, ccs, agir } = useApp()
+  const { rastro, abrirRastro, plano, usuario, versao, estado, ccs, agir, irPara } = useApp()
+  const [trilha, setTrilha] = useState<Rastro[]>([])
   const [texto, setTexto] = useState('')
   const [ccSel, setCcSel] = useState('')
   if (!rastro) return null
@@ -266,17 +271,26 @@ export function PainelRastro() {
   const alvo = `${linha.cod}:${mes ?? `ano${ano}`}`
   const comentarios = comentariosVisiveis(estado, versao.id, usuario).filter((c) => c.alvo === alvo)
   const ccAlvo = ccSel || ccs[0] || ''
+  const partes = partesDe(plano, linha.cod, mes, ano ?? 0), maior = Math.max(...partes.map((x) => Math.abs(x.valor)), 1)
+  const fecharTudo = () => { setTrilha([]); abrirRastro(null) }, volta = trilha[trilha.length - 1], destino = NAV.find((n) => n.id === ondeMuda(linha.cod))!
+  const naReceita = linha.cod === 'DRE920' ? ['DRE910', 'DRE100', 'DRE130'].map((c) => { const l = DRE.find((x) => x.cod === c)!; return mes !== null ? serieMensal(plano, l)[mes] : serieAnual(plano, l)[ano ?? 0] }) : null
   return (
-    <Gaveta aberta aoFechar={() => abrirRastro(null)} titulo="Origem do número">
+    <Gaveta aberta aoFechar={fecharTudo} titulo="Origem do número">
       <div>
+        {volta && <button type="button" className="btn peq rastro-volta" onClick={() => { setTrilha(trilha.slice(0, -1)); abrirRastro(volta) }}><Icone n="voltar" tam={15} />{volta.linha.rotulo}</button>}
         <div className="muted peq">{linha.rotulo} · {periodo}</div>
-        <div style={{ fontSize: 36, fontWeight: 600, letterSpacing: '-.025em' }} className="num">{valorTxt(linha, valor)}<span className="muted" style={{ fontSize: 14, marginLeft: 6 }}>{linha.anual === 'pct' ? '' : 'R$ mil'}</span></div>
+        {linha.anual !== 'pct' && <b className="rastro-v">{reais(valor)}</b>}
+        <div className={`num ${linha.anual === 'pct' ? 'rastro-v' : 'muted'}`}>{valorTxt(linha, valor)}{linha.anual !== 'pct' && ' em R$ mil'}</div>
       </div>
-      <Cartao titulo="Como foi calculado">
-        <p>{ex?.formula ?? 'Linha totalizadora: soma das linhas abaixo dela, sempre calculada e sem digitação.'}</p>
-        {ex && <>
-          {ex.premissas.length > 0 && <p className="muted peq" style={{ marginTop: 10 }}>Premissas usadas: {ex.premissas.join(', ')}.</p>}
-          <p className="muted peq" style={{ marginTop: 4 }}>Base nas regras {ex.origem}.</p></>}
+      <Cartao titulo="Como foi calculado" sub={ex ? `${ex.formula}. Regra do documento: ${ex.origem}.` : undefined}>
+        {partes.length > 0 && <ul className="partes">{partes.map((x, k) => (
+          <li key={x.linha.cod}><button type="button" onClick={() => { setTrilha([...trilha, rastro]); abrirRastro({ linha: x.linha, mes, ano }) }}>
+            <span>{x.linha.rotulo}</span><b className="num">{x.valor < 0 ? '−' : k ? '+' : ''} {reais(Math.abs(x.valor))}</b><i aria-hidden="true" className={x.valor < 0 ? 'neg' : ''} style={{ width: `${(Math.abs(x.valor) / maior) * 100}%` }} /><Icone n="chevR" tam={14} /></button></li>))}
+          <li className="partes-t"><span>{linha.rotulo}</span><b className="num">= {reais(valor)}</b></li></ul>}
+        {naReceita && <p className="rastro-conta"><b>{reais(naReceita[0])}</b> de EBITDA ÷ <b>{reais(naReceita[1] - naReceita[2])}</b> de receita líquida</p>}
+        {!partes.length && !naReceita && <p>{ex?.formula ?? 'Soma das linhas abaixo dela, sempre calculada e sem digitação.'}</p>}
+        {ex && ex.premissas.length > 0 && <p className="muted peq" style={{ marginTop: 10 }}>Premissas usadas: {ex.premissas.join(', ')}.</p>}
+        {!partes.length && !naReceita && destino.acesso(usuario.perfil) && <button type="button" className="btn" style={{ marginTop: 12 }} onClick={() => { fecharTudo(); irPara(destino.id) }}><Icone n={destino.icone} tam={16} />Abrir {destino.rotulo}</button>}
       </Cartao>
       {linhasDetalhe.length > 0 && (
         <Cartao titulo="Detalhe por centro de custo e conta" sub="A soma dos detalhes é igual à linha.">
@@ -286,8 +300,8 @@ export function PainelRastro() {
           </tbody></table>
         </Cartao>
       )}
-      <Cartao titulo="Comentários" sub="Visíveis só para quem tem acesso ao centro de custo.">
-        {comentarios.length === 0 ? <p className="muted peq">Nenhum comentário neste valor.</p> : (
+      <details className="card coment" open={comentarios.length > 0}><summary><Icone n="comentario" tam={17} />Comentários{comentarios.length > 0 && ` (${comentarios.length})`}</summary>
+        {comentarios.length > 0 && (
           <ul className="lista">{comentarios.map((c) => <li key={c.id}><Icone n="comentario" /><div><b className="peq">{c.autor === usuario.id ? 'Você' : c.autor}</b> <span className="muted peq">em {c.em.slice(0, 10)} · CC {c.cc}</span><p>{c.texto}</p></div></li>)}</ul>
         )}
         {ccs.length > 0 && (
@@ -302,7 +316,7 @@ export function PainelRastro() {
             <button className="btn prim" type="submit" disabled={!texto.trim()}>Comentar</button>
           </form>
         )}
-      </Cartao>
+      </details>
     </Gaveta>
   )
 }
