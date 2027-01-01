@@ -49,7 +49,7 @@ export function nosDoPlano(plano: Plano, ano: number, origem?: Plano): No[] {
   const s = resumoAnual(plano), o = origem && resumoAnual(origem), ini = janela(ano, 6, s.receita.length)
   const no = (id: string, rotulo: string, k: keyof typeof s, tela: Tela, col: number, lin: number, para?: string, extra?: Partial<No>): No => {
     const v = s[k], d = dinheiro(v[ano]), ref = o ? o[k][ano] : ano > 0 ? v[ano - 1] : 0
-    return { id, rotulo, valor: d.v, unidade: d.u, variacao: ref ? v[ano] / ref - 1 : null, serie: v.slice(ini, ini + 6), foco: ano - ini, tela, col, lin, para, ...extra }
+    return { id, rotulo, valor: d.v, unidade: d.u, variacao: ref ? v[ano] / ref - 1 : o && Math.abs(v[ano]) >= 0.5 ? Infinity : null, serie: v.slice(ini, ini + 6), foco: ano - ini, tela, col, lin, para, ...extra }
   }
   const saida = { saida: true, sinal: '−' }, soma = { saida: true, sinal: '+' }, fecha = { sinal: '=' }
   // Na ordem em que a conta é lida: no celular os nós viram uma lista com os sinais.

@@ -35,6 +35,12 @@ describe('Cascatas e árvore', () => {
     expect(nos.find((n) => n.id === 'trafego')!.variacao).toBe(0)
     expect(nosDoPlano(plano, 0).every((n) => n.variacao === null)).toBe(true) // primeiro ano não tem anterior
   })
+  it('na árvore, o valor que sai de zero não passa por "sem variação"', () => {
+    const p = structuredClone(plano.premissas); for (const x of p.pracas) x.vdm *= 0.8
+    const baixa = calcularPlano(p); expect([resumoAnual(plano).captacao[0], resumoAnual(baixa).captacao[0] > 0.5]).toEqual([0, true])
+    expect(nosDoPlano(baixa, 0, plano).find((n) => n.id === 'captacao')!.variacao).toBe(Infinity)
+    expect(nosDoPlano(plano, 0, plano).find((n) => n.id === 'captacao')!.variacao).toBe(null)
+  })
 })
 
 describe('Origem do número', () => {
