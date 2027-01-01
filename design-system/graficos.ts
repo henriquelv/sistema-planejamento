@@ -31,15 +31,13 @@ export function escala(min: number, max: number, alvo = 4) {
 
 /** Quais posições do eixo ganham nome: a última sempre, e nenhuma a menos de `cada` da vizinha. */
 export const rotulosNoEixo = (n: number, cada: number) => new Set(Array.from({ length: n }, (_, i) => i).filter((i) => i === n - 1 || (i % cada === 0 && n - 1 - i >= cada)))
-/** Onde a escala da cascata começa: acima de zero só quando todos os totais ficam longe dele e perto uns dos outros. */
-export const pisoDaCascata = (mn: number, mx: number) => (mn > 0 && (mx - mn) / mx < 0.35 ? escala(mn - (mx - mn) * 1.6, mx).min : Math.min(0, mn))
 /** Afasta alturas em ordem crescente até sobrar `vao` entre elas. */
 export const afastar = (ys: number[], vao: number) => { const r = [...ys]; for (let i = 1; i < r.length; i++) r[i] = Math.max(r[i], r[i - 1] + vao); return r }
 
 export interface DadosIntervalo { rotulos: string[]; valores: number[]; /** O orçado de cada ponto. Com ele, o trecho escolhido é somado e comparado com o orçado; sem ele, compara as duas pontas. */ base?: number[]; /** Quantos pontos já aconteceram; o resto é projeção. */ corte: number; fmt: (v: number) => string; eixo: (v: number) => string; titulo: string }
 /** Linha com dois puxadores: a pessoa escolhe de onde até onde e lê a comparação na hora. */
 export function intervalo(lugar: HTMLElement, dados: DadosIntervalo, inicio: [number, number], altura = 300) {
-  let d = dados, [a, b] = inicio
+  let d = dados, [a, b] = inicio, mexeu = false // com orçado, o trecho inicial já está escrito na tela: o quadro só aparece quando a pessoa mexe
   const P = { e: 62, d: 0, t: 26, b: 30 }
   const geo = (w: number) => {
     const todos = [...d.valores, ...(d.base ?? [])], s = escala(Math.min(0, ...todos), Math.max(0, ...todos), 3)
@@ -52,7 +50,7 @@ export function intervalo(lugar: HTMLElement, dados: DadosIntervalo, inicio: [nu
     const trecho = (i: number, j: number) => pts.slice(i, j + 1).join(' '), area = (i: number, j: number) => j > i ? `${r1(x(i))},${base} ${trecho(i, j)} ${r1(x(j))},${base}` : ''
     const c = Math.max(0, Math.min(N - 1, d.corte - 1)), cada = Math.ceil(N / Math.max(2, Math.floor(w / Math.max(58, maisLargo(d.rotulos, 7.2) + 14)))), nomeados = rotulosNoEixo(N, cada)
     const puxador = (i: number, q: 'a' | 'b') => `<g class="puxador" data-q="${q}" role="slider" tabindex="0" aria-label="${q === 'a' ? 'Início' : 'Fim'} da comparação" aria-valuemin="0" aria-valuemax="${N - 1}" aria-valuenow="${i}" aria-valuetext="${esc(d.rotulos[i])}: ${esc(d.fmt(d.valores[i]))}" style="cursor:ew-resize;touch-action:none"><rect x="${x(i) - 22}" y="${P.t}" width="44" height="${altura - P.b - P.t}" fill="transparent"/><rect x="${x(i) - 5}" y="${P.t}" width="10" height="${altura - P.b - P.t}" fill="var(--texto)" opacity=".34"/><circle cx="${x(i)}" cy="${y(d.valores[i])}" r="8" fill="var(--texto)" stroke="var(--fundo)" stroke-width="3"/></g>`
-    return `${w < 560 ? quadro(w) : ''}<svg width="${w}" height="${altura}" viewBox="0 0 ${w} ${altura}" role="group" aria-label="${esc(d.titulo)}"><defs>${hachura(h, 'var(--texto)', 7, 0.5)}</defs>
+    return `${w < 560 ? resumo(w) : ''}<svg width="${w}" height="${altura}" viewBox="0 0 ${w} ${altura}" role="group" aria-label="${esc(d.titulo)}"><defs>${hachura(h, 'var(--texto)', 7, 0.5)}</defs>
       ${s.marcas.filter((v) => v).map((v) => `<line x1="0" x2="${w}" y1="${y(v)}" y2="${y(v)}" stroke="var(--linha)"/>`).join('')}
       ${d.corte > 1 ? `<polygon points="${area(0, c)}" fill="var(--texto)" opacity=".16"/>` : ''}${c < N - 1 ? `<polygon points="${area(c, N - 1)}" fill="url(#${h})"/>` : ''}
       <polyline points="${trecho(0, c)}" fill="none" stroke="var(--texto)" stroke-width="2.5" stroke-linejoin="round"/><polyline points="${trecho(c, N - 1)}" fill="none" stroke="var(--texto)" stroke-width="2.5" stroke-dasharray="2 6" stroke-linecap="round" stroke-linejoin="round"/>
@@ -61,14 +59,15 @@ export function intervalo(lugar: HTMLElement, dados: DadosIntervalo, inicio: [nu
       <line x1="0" x2="${w}" y1="${base}" y2="${base}" stroke="var(--texto)" opacity=".7"/>
       ${s.marcas.filter((v) => v).map((v) => `<text x="0" y="${y(v) - 7}">${esc(d.eixo(v))}</text>`).join('')}
       ${d.rotulos.map((t, i) => (nomeados.has(i) ? `<text x="${x(i)}" y="${altura - 8}" text-anchor="middle">${esc(t)}</text>` : '')).join('')}
-      ${puxador(a, 'a')}${puxador(b, 'b')}</svg>${w < 560 ? '' : quadro(w)}`
+      ${puxador(a, 'a')}${puxador(b, 'b')}</svg>${w < 560 ? '' : resumo(w)}`
   }
+  const resumo = (w: number) => (d.base && !mexeu ? '' : quadro(w))
   const quadro = (w: number) => {
     const total = (s: number[]) => s.slice(a, b + 1).reduce((t, q) => t + q, 0), { x, y } = geo(w), [na, nb] = d.base ? ['Orçado', b < d.corte ? 'Realizado' : a < d.corte ? 'Previsto' : 'Projetado'] : [d.rotulos[a], d.rotulos[b]], [va, vb] = d.base ? [total(d.base), total(d.valores)] : [d.valores[a], d.valores[b]], v = vb - va, rel = va > 0 && vb >= 0 ? `${Math.abs((vb / va - 1) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%` : d.fmt(Math.abs(v)), L = Math.max(208, maisLargo([na + d.fmt(va), nb + d.fmt(vb), d.base ? `${d.rotulos[a]} a ${d.rotulos[b]}` : ''], 8.2) + 44), H = d.base ? 156 : 124, direita = x(b) + 18 + L <= w
     const esq = direita ? x(b) + 18 : Math.max(0, x(a) - 18 - L >= 0 ? x(a) - 18 - L : Math.min(w - L, x(b) - L - 18)), alto = Math.min(...d.valores.map((q, i) => (x(i) > esq - 20 && x(i) < esq + L + 20 ? y(q) : Infinity))) - H - 14, topo = Math.max(0, Math.min(altura - 30 - H, alto >= 0 ? alto : y(Math.max(d.valores[a], d.valores[b])) + 14)) // acima da curva quando cabe
     return `<div class="quadro${w < 560 ? ' faixa"' : `" style="left:${r1(esq)}px;top:${r1(topo)}px;width:${L}px"`} aria-live="polite">${d.base ? `<p class="trecho">${esc(`${d.rotulos[a]} a ${d.rotulos[b]}`)}</p>` : ''}<p><span>${esc(na)}</span><b>${esc(d.fmt(va))}</b></p><p class="var">${ic(v >= 0 ? 'sobe' : 'desce', 13)}${v >= 0 ? '+' : '−'}${esc(rel)}</p><p><span>${esc(nb)}</span><b>${esc(d.fmt(vb))}</b></p></div>`
   }
-  const por = (q: 'a' | 'b', i: number) => { const N = d.valores.length; if (q === 'a') a = Math.max(0, Math.min(b - 1, i)); else b = Math.max(a + 1, Math.min(N - 1, i)) }
+  const por = (q: 'a' | 'b', i: number) => { mexeu = true; const N = d.valores.length; if (q === 'a') a = Math.max(0, Math.min(b - 1, i)); else b = Math.max(a + 1, Math.min(N - 1, i)) }
   const pintar = montar(lugar, desenhar, (l) => {
     l.querySelectorAll<SVGGElement>('.puxador').forEach((g) => {
       const q = g.dataset.q as 'a' | 'b'
@@ -82,41 +81,28 @@ export function intervalo(lugar: HTMLElement, dados: DadosIntervalo, inicio: [nu
       g.onkeydown = (e) => { const p = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]; if (!p) return; e.preventDefault(); por(q, (q === 'a' ? a : b) + p); refazer() }
     })
   })
-  return (novo: DadosIntervalo, ini: [number, number]) => { d = novo; [a, b] = ini; pintar() }
+  return (novo: DadosIntervalo, ini: [number, number]) => { mexeu = false; d = novo; [a, b] = ini; pintar() }
 }
 
 export interface Degrau { rotulo: string; valor: number; total?: boolean; /** Texto do que abre ao tocar; sem ele a barra não é botão. */ abre?: string; /** Se o efeito ajuda o resultado. Sem isso, positivo ajuda. */ ajuda?: boolean; /** Natureza do total: orçado é contorno, realizado é cheio. */ natureza?: 'orcado' | 'real' | 'projetado' }
-/** Cascata. Quando os efeitos são pequenos perto dos totais, a escala é cortada e o corte aparece desenhado nas barras de total. */
-export function cascata(lugar: HTMLElement, etapas: Degrau[], { fmt, titulo, altura = 320, aoAbrir }: { fmt: (v: number) => string; titulo: string; altura?: number; aoAbrir?: (i: number) => void }) {
-  let soma = 0
-  const faixas = etapas.map((e) => { if (e.total) { soma = e.valor; return [0, e.valor] as const } const de = soma; soma += e.valor; return [de, soma] as const })
-  const pontas = faixas.flatMap(([a, b], i) => (etapas[i].total ? [b] : [a, b])), mx = Math.max(...pontas), mn = Math.min(...pontas)
-  const piso = pisoDaCascata(mn, mx), corta = piso > 0, h = id(), defs = `<defs>${hachura(h, 'var(--s-real)', 6)}</defs>`
-  return montar(lugar, (w) => {
-    const N = etapas.length
-    if (w < 560 || w / N < maisLargo(etapas.map(sinal), 7.6)) { // no celular, ou com degraus demais, a cascata deita: nome e valor em cima, barra embaixo
-      const lin = 58, X = (v: number) => ((Math.max(v, piso) - piso) / (mx - piso)) * (w - 2)
-      return `<svg width="${w}" height="${N * lin}" viewBox="0 0 ${w} ${N * lin}" role="group" aria-label="${esc(titulo)}">${defs}${etapas.map((e, i) => { const [a, b] = faixas[i], x = X(Math.min(a, b)), l = Math.max(3, Math.abs(X(b) - X(a))), y = i * lin; return `<g ${attr(e, i)}><rect x="0" y="${y}" width="${w}" height="${lin - 4}" fill="transparent"/><text class="forte${e.abre ? ' rm-abre-svg' : ''}" x="0" y="${y + 18}">${esc(e.rotulo)}</text><text class="forte" x="${w}" y="${y + 18}" text-anchor="end">${sinal(e)}</text><rect x="${r1(x)}" y="${y + 28}" width="${r1(l)}" height="18" rx="4" ${cor(e)}/></g>` }).join('')}</svg>${nota()}`
-    }
-    const P = { t: 34, b: Math.max(44, 28 + 16 * Math.max(...etapas.map((e) => quebrar(e.rotulo, w / N).length))) }, y = (v: number) => P.t + (altura - P.t - P.b) * (1 - (Math.max(v, piso) - piso) / (mx - piso)), passo = w / N, larg = Math.min(96, passo * 0.66)
-    return `<svg width="${w}" height="${altura}" viewBox="0 0 ${w} ${altura}" role="group" aria-label="${esc(titulo)}">${defs}${etapas.map((e, i) => {
-      const [a, b] = faixas[i], x = passo * i + (passo - larg) / 2, t = y(Math.max(a, b)), alt = Math.max(3, y(Math.min(a, b)) - t), chao = altura - P.b
-      const onda = (dy: number, cor: string, esp: number, m: number) => `<path d="M${x - m} ${chao - 18 + dy}l${larg / 4 + m} -7 ${larg / 4} 7 ${larg / 4} -7 ${larg / 4 + m} 7" fill="none" stroke="${cor}" stroke-width="${esp}"/>`
-      const corte = e.total && corta ? onda(0, 'var(--sup)', 6, 4) + (e.natureza === 'orcado' ? onda(-3, 'var(--s-base)', 2, 0) + onda(3, 'var(--s-base)', 2, 0) : '') : ''
-      const liga = i < N - 1 ? `<line x1="${x + larg}" x2="${x + passo}" y1="${y(b)}" y2="${y(b)}" stroke="var(--borda)" stroke-dasharray="3 3"/>` : ''
-      const palavras = quebrar(e.rotulo, passo)
-      return `<g ${attr(e, i)}><rect x="${passo * i + 2}" y="0" width="${passo - 4}" height="${altura}" fill="transparent"/>${liga}<rect class="barra" x="${x}" y="${r1(t)}" width="${larg}" height="${r1(alt)}" rx="4" ${cor(e)}/>${corte}<text class="forte" x="${x + larg / 2}" y="${r1(t) - 10}" text-anchor="middle">${sinal(e)}</text>${palavras.map((p, k) => `<text x="${x + larg / 2}" y="${chao + 20 + k * 16}" text-anchor="middle"${sublinha(e)}>${esc(p)}</text>`).join('')}</g>`
-    }).join('')}<line x1="0" x2="${w}" y1="${altura - P.b}" y2="${altura - P.b}" stroke="var(--borda)"/></svg>${nota()}`
-  }, (l) => l.querySelectorAll<SVGGElement>('[role="button"]').forEach((g) => { const i = Number(g.dataset.i); g.onclick = () => aoAbrir?.(i); g.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); aoAbrir?.(i) } } }))
-  function cor(e: Degrau) { return e.natureza === 'orcado' ? 'fill="var(--sup)" stroke="var(--s-base)" stroke-width="2.5"' : e.natureza === 'real' ? 'fill="var(--s-real)"' : e.natureza === 'projetado' ? `fill="url(#${h})" stroke="var(--s-real)" stroke-width="2"` : e.total ? 'fill="var(--s-base)"' : Math.abs(e.valor) < 0.05 ? 'fill="var(--borda)"' : marcaDe((e.ajuda ?? e.valor >= 0)) }
-  function sublinha(e: Degrau) { return e.abre ? ' class="rm-abre-svg"' : '' }
-  function sinal(e: Degrau) { return esc(e.total ? fmt(e.valor) : `${e.valor > 0 ? '+' : e.valor < 0 ? '−' : ''}${fmt(Math.abs(e.valor))}`) }
-  function attr(e: Degrau, i: number) { return e.abre ? `role="button" tabindex="0" data-i="${i}" data-dica="${esc(e.abre)}" aria-label="${esc(e.rotulo)}: ${sinal(e)}. ${esc(e.abre)}"` : `data-dica="${esc(e.rotulo)}: ${sinal(e)}"` }
-  function nota() { return corta ? `<p class="t-legenda t-2">Escala começa em ${esc(fmt(piso))}</p>` : '' }
+/** Separa o que pesa do que quase não pesa: até 5 efeitos com pelo menos 10% do maior; o resto se junta. Um só não vira grupo. */
+export function oQuePesa<T extends { valor: number }>(itens: T[]): { pesam: T[]; resto: T[] } {
+  const v = itens.filter((x) => Math.abs(x.valor) > 0.05).sort((a, b) => Math.abs(b.valor) - Math.abs(a.valor)), n = v.filter((x, i) => i < 5 && Math.abs(x.valor) >= Math.abs(v[0].valor) * 0.1).length
+  return v.length - n === 1 ? { pesam: v, resto: [] } : { pesam: v.slice(0, n), resto: v.slice(n) }
 }
-function quebrar(t: string, larg: number) { const max = Math.max(8, Math.floor(larg / 7.4)), r: string[] = []; for (const p of t.split(' ')) { const u = r[r.length - 1]; if (u !== undefined && `${u} ${p}`.length <= max) r[r.length - 1] = `${u} ${p}`; else r.push(p) } return r.length > 3 ? [...r.slice(0, 2), `${r[2]}…`] : r }
+/** O que levou de um total ao outro, do maior efeito ao menor: o comprimento é o tamanho, a cor diz se ajudou. Os números já estão escritos, então não há dica nem tabela à parte. */
+export function efeitos(lugar: HTMLElement, etapas: Degrau[], { fmt, titulo, aoAbrir }: { fmt: (v: number) => string; titulo: string; aoAbrir?: (i: number) => void }) {
+  const itens = etapas.map((e, i) => ({ ...e, i, bom: e.ajuda ?? e.valor >= 0 })), { pesam, resto } = oQuePesa(itens.filter((e) => !e.total)), junto = resto.reduce((t, e) => t + e.valor, 0), mx = Math.max(1, Math.abs(junto), ...pesam.map((e) => Math.abs(e.valor)))
+  const sinal = (v: number) => `${v >= 0.5 ? '+' : ''}${fmt(v)}`, miolo = (nome: string, v: number, bom: boolean, ic2: string) => `<span class="nome">${esc(nome)}</span><span class="trilho"><i class="${bom ? 'bom' : 'ruim'}" style="width:${Math.max(0.6, (Math.abs(v) / mx) * 100).toFixed(1)}%"></i></span><b>${esc(sinal(v))}</b>${ic2}`
+  const linha = (e: (typeof itens)[number], oculta = false) => `<li${oculta ? ' hidden' : ''}>${e.abre ? `<button type="button" data-i="${e.i}" aria-label="${esc(`${e.rotulo}: ${sinal(e.valor)}. ${e.abre}`)}">${miolo(e.rotulo, e.valor, e.bom, ic('adiante', 16))}</button>` : `<div>${miolo(e.rotulo, e.valor, e.bom, '')}</div>`}</li>`
+  // Em custo, o que ajuda é negativo: o grupo segue o mesmo lado das suas partes.
+  const maisAjuda = resto[0] && resto[0].bom === resto[0].valor >= 0
+  const totais = itens.filter((e) => e.total)
+  lugar.innerHTML = `<ul class="rm-efeitos" aria-label="${esc(titulo)}">${pesam.map((e) => linha(e)).join('')}${resto.length ? `<li class="outros"><button type="button" aria-label="Outros ${resto.length}: ${esc(sinal(junto))}. Mostrar">${miolo(`Outros ${resto.length}`, junto, junto >= 0 === maisAjuda, ic('mais', 16))}</button></li>${resto.map((e) => linha(e, true)).join('')}` : ''}</ul><p class="rm-totais">${totais.map((e) => `<span class="rm-natureza"><i class="${e.natureza ?? 'real'}"></i>${esc(e.rotulo)}</span><b>${esc(fmt(e.valor))}</b>`).join(ic('direita', 16))}</p>`
+  lugar.onclick = (ev) => { const b = (ev.target as Element).closest<HTMLElement>('.rm-efeitos button'); if (!b) return; if (b.dataset.i) { aoAbrir?.(Number(b.dataset.i)); return } const li = b.parentElement!; lugar.querySelectorAll<HTMLElement>('li[hidden]').forEach((x) => { x.hidden = false }); (li.nextElementSibling!.querySelector('button') as HTMLElement | null)?.focus(); li.remove() }
+}
 
-export interface NoFluxo { id: string; nome: string; valor: number; col: number; tom?: 'forte' | 'base' | 'saida' }
+export interface NoFluxo { id: string; nome: string; valor: number; col: number; tom?: 'forte' | 'base' | 'saida' | 'lucro' }
 /** Sankey: a espessura é o dinheiro. Cada faixa liga um nó à sua parte. */
 export function fluxo(lugar: HTMLElement, nos: NoFluxo[], ligas: [string, string][], { fmt, titulo, altura = 400 }: { fmt: (v: number) => string; titulo: string; altura?: number }) {
   return montar(lugar, (w) => {
@@ -125,9 +111,9 @@ export function fluxo(lugar: HTMLElement, nos: NoFluxo[], ligas: [string, string
     const k = (altura - vao * (maxNos - 1) - 10 - alto) / total, pos = new Map<string, { x: number; y: number; h: number; sai: number }>()
     for (let c = 0; c < cols; c++) { let y = alto; for (const q of nos.filter((x) => x.col === c)) { const pai = ligas.find((l) => l[1] === q.id)?.[0], py = pai ? pos.get(pai)! : null, irmaos = pai ? ligas.filter((l) => l[0] === pai).map((l) => l[1]) : []; if (py && irmaos[0] === q.id && irmaos.length > 0) y = Math.max(y, py.y - (irmaos.length - 1) * 4); const h = Math.max(2, q.valor * k); pos.set(q.id, { x: xs(c), y, h, sai: y }); y += Math.max(h + vao, 36) } }
     const fim = Math.max(...[...pos.values()].map((p) => p.y + Math.max(p.h, p.h / 2 + 18))) + 6
-    const corDe = (q: NoFluxo) => (q.tom === 'forte' ? 'var(--s-real)' : q.tom === 'base' ? 'var(--cat-2)' : 'var(--s-base)')
-    const fitas = ligas.map(([de, para]) => { const a = pos.get(de)!, b = pos.get(para)!, q = nos.find((x) => x.id === para)!, y0 = a.sai; a.sai += b.h; const x0 = a.x + barra - 3, x1 = b.x + 3, m = (x0 + x1) / 2; /* 3 px por baixo da barra: sem fresta na emenda */ return `<path d="M${x0} ${r1(y0)}C${m} ${r1(y0)} ${m} ${r1(b.y)} ${x1} ${r1(b.y)}V${r1(b.y + b.h)}C${m} ${r1(b.y + b.h)} ${m} ${r1(y0 + b.h)} ${x0} ${r1(y0 + b.h)}Z" fill="${q.tom === 'forte' ? 'var(--s-real)' : 'var(--s-neutra)'}" opacity="${q.tom === 'forte' ? 1 : 0.62}" data-dica="${esc(q.nome)}: ${esc(fmt(q.valor))}"/>` }).join('')
-    return `<svg width="${w}" height="${r1(fim)}" viewBox="0 0 ${w} ${r1(fim)}" role="img" aria-label="${esc(titulo)}">${fitas}${nos.map((q) => { const p = pos.get(q.id)!; if (fino && !q.col) return `<g data-dica="${esc(q.nome)}: ${esc(fmt(q.valor))}"><rect x="0" y="${r1(p.y)}" width="${barra}" height="${r1(p.h)}" rx="3" fill="${corDe(q)}"/><text class="forte" x="0" y="14">${esc(q.nome)} ${esc(fmt(q.valor))}</text></g>`; const meio = p.y + p.h / 2, dentro = q.col < cols - 1 && q.col > 0, tx = dentro && q.tom === 'forte' ? `x="${r1(p.x - folga - 2)}" text-anchor="end" style="fill:var(--sup)${fino ? `;font-size:${letra}px` : ''}"` : `x="${r1(p.x + barra + folga)}"${dentro && fino ? ` style="font-size:${letra}px"` : ''}`; return `<g data-dica="${esc(q.nome)}: ${esc(fmt(q.valor))}"><rect x="${p.x}" y="${r1(p.y)}" width="${barra}" height="${r1(p.h)}" rx="3" fill="${corDe(q)}"/><text class="forte" ${tx} y="${r1(meio) - (p.h < 24 && dentro ? 0 : 3)}">${esc(w < 300 && dentro ? fmt(q.valor).replace(/^R\$\s/, '') : fmt(q.valor))}</text><text ${tx} y="${r1(meio) + 14}">${esc(q.nome)}</text></g>` }).join('')}</svg>`
+    const corDe = (q: NoFluxo) => (q.tom === 'lucro' ? 'var(--favor)' : q.tom === 'forte' ? 'var(--s-real)' : q.tom === 'base' ? 'var(--cat-2)' : 'var(--s-base)')
+    const fitas = ligas.map(([de, para]) => { const a = pos.get(de)!, b = pos.get(para)!, q = nos.find((x) => x.id === para)!, y0 = a.sai; a.sai += b.h; const x0 = a.x + barra - 3, x1 = b.x + 3, m = (x0 + x1) / 2; /* 3 px por baixo da barra: sem fresta na emenda */ return `<path d="M${x0} ${r1(y0)}C${m} ${r1(y0)} ${m} ${r1(b.y)} ${x1} ${r1(b.y)}V${r1(b.y + b.h)}C${m} ${r1(b.y + b.h)} ${m} ${r1(y0 + b.h)} ${x0} ${r1(y0 + b.h)}Z" fill="${q.tom === 'lucro' ? 'var(--favor)' : q.tom === 'forte' ? 'var(--s-real)' : 'var(--s-neutra)'}" opacity="${q.tom === 'forte' || q.tom === 'lucro' ? 1 : 0.62}" data-dica="${esc(q.nome)}: ${esc(fmt(q.valor))}"/>` }).join('')
+    return `<svg width="${w}" height="${r1(fim)}" viewBox="0 0 ${w} ${r1(fim)}" role="img" aria-label="${esc(titulo)}">${fitas}${nos.map((q) => { const p = pos.get(q.id)!; if (fino && !q.col) return `<g data-dica="${esc(q.nome)}: ${esc(fmt(q.valor))}"><rect x="0" y="${r1(p.y)}" width="${barra}" height="${r1(p.h)}" rx="3" fill="${corDe(q)}"/><text class="forte" x="0" y="14">${esc(q.nome)} ${esc(fmt(q.valor))}</text></g>`; const meio = p.y + p.h / 2, dentro = q.col < cols - 1 && q.col > 0, tx = dentro && (q.tom === 'forte' || q.tom === 'lucro') ? `x="${r1(p.x - folga - 2)}" text-anchor="end" style="fill:var(--sup)${fino ? `;font-size:${letra}px` : ''}"` : `x="${r1(p.x + barra + folga)}"${dentro && fino ? ` style="font-size:${letra}px"` : ''}`; return `<g data-dica="${esc(q.nome)}: ${esc(fmt(q.valor))}"><rect x="${p.x}" y="${r1(p.y)}" width="${barra}" height="${r1(p.h)}" rx="3" fill="${corDe(q)}"/><text class="forte" ${tx} y="${r1(meio) - (p.h < 24 && dentro ? 0 : 3)}">${esc(w < 300 && dentro ? fmt(q.valor).replace(/^R\$\s/, '') : fmt(q.valor))}</text><text ${tx} y="${r1(meio) + 14}">${esc(q.nome)}</text></g>` }).join('')}</svg>`
   })
 }
 
@@ -155,7 +141,7 @@ export function leque(lugar: HTMLElement, anos: string[], faixas: { base: number
   })
 }
 
-export interface Coluna { rotulo: string; valor: number; /** Contorno de referência: o orçado do mês ou o que valia antes da mudança. */ base?: number; natureza: 'real' | 'orcado' | 'projetado' }
+export interface Coluna { rotulo: string; valor: number; /** Contorno de referência: o orçado do mês ou o que valia antes da mudança. */ base?: number; natureza: 'real' | 'orcado' | 'projetado'; /** Em diferenças, diz se ajuda e troca a cor da natureza. */ bom?: boolean }
 /** Colunas no tempo: o contorno é a referência e o miolo é o valor, na mesma régua. Devolve a função que troca os números. */
 export function colunas(lugar: HTMLElement, itens: Coluna[], { fmt, titulo, nomeBase, antes, altura = 200 }: { fmt: (v: number) => string; titulo: string; /** O que o contorno quer dizer, para a dica. */ nomeBase: string; /** Palavra curta do contorno: quando só as pontas têm número, a ponta diz os dois. */ antes?: string; altura?: number }) {
   let d = itens
@@ -168,7 +154,7 @@ export function colunas(lugar: HTMLElement, itens: Coluna[], { fmt, titulo, nome
       // Dentro do contorno quando há folga: o número fica sobre a própria coluna, nunca sobre a de referência.
       const dentro = cabe && y(i.valor) - cima > 26, dois = !cabe && antes && i.base !== undefined && fmt(i.base) !== fmt(i.valor), xt = r1(cabe ? x : k ? w : 0)
       const meio = maisLargo([i.rotulo], 7.6) / 2, xr = Math.min(Math.max(x, meio), w - meio) // só sai do meio da coluna quando o nome passaria da borda
-      return `<g data-dica="${esc(`${i.rotulo}\n${fmt(i.valor)}${i.base === undefined ? '' : `\n${nomeBase} ${fmt(i.base)}`}`)}"><rect x="${passo * k}" y="0" width="${passo}" height="${altura}" fill="transparent"/>${i.base === undefined ? '' : ret(i.base, larg, x, 'fill="none" stroke="var(--s-base)" stroke-width="1.5"')}${ret(i.valor, miolo, x, i.natureza === 'real' ? 'fill="var(--s-real)"' : i.natureza === 'orcado' ? 'fill="none" stroke="var(--s-base)" stroke-width="2"' : `fill="url(#${h})" stroke="var(--s-real)" stroke-width="1.5"`)}${cabe || k === 0 || k === N - 1 ? `<text class="forte${dentro ? ' dentro' : ''}" x="${xt}" y="${r1((dentro ? y(i.valor) : cima) - (dois ? 26 : 8))}" text-anchor="${fixo}">${esc(fmt(i.valor))}</text>${dois ? `<text x="${xt}" y="${r1(cima - 8)}" text-anchor="${fixo}">${esc(antes)} ${esc(fmt(i.base!))}</text>` : ''}` : ''}${nomeados.has(k) ? `<text x="${r1(xr)}" y="${altura - 6}" text-anchor="middle">${esc(i.rotulo)}</text>` : ''}</g>`
+      return `<g data-dica="${esc(`${i.rotulo}\n${fmt(i.valor)}${i.base === undefined ? '' : `\n${nomeBase} ${fmt(i.base)}`}`)}"><rect x="${passo * k}" y="0" width="${passo}" height="${altura}" fill="transparent"/>${i.base === undefined ? '' : ret(i.base, larg, x, 'fill="none" stroke="var(--s-base)" stroke-width="1.5"')}${ret(i.valor, miolo, x, i.bom !== undefined ? marcaDe(i.bom) : i.natureza === 'real' ? 'fill="var(--s-real)"' : i.natureza === 'orcado' ? 'fill="none" stroke="var(--s-base)" stroke-width="2"' : `fill="url(#${h})" stroke="var(--s-real)" stroke-width="1.5"`)}${cabe || k === 0 || k === N - 1 ? `<text class="forte${dentro ? ' dentro' : ''}" x="${xt}" y="${r1((dentro ? y(i.valor) : cima) - (dois ? 26 : 8))}" text-anchor="${fixo}">${esc(fmt(i.valor))}</text>${dois ? `<text x="${xt}" y="${r1(cima - 8)}" text-anchor="${fixo}">${esc(antes)} ${esc(fmt(i.base!))}</text>` : ''}` : ''}${nomeados.has(k) ? `<text x="${r1(xr)}" y="${altura - 6}" text-anchor="middle">${esc(i.rotulo)}</text>` : ''}</g>`
     }).join('')}<line x1="0" x2="${w}" y1="${r1(y(0))}" y2="${r1(y(0))}" stroke="var(--borda)"/></svg>`
   })
   return (novo: Coluna[]) => { d = novo; pintar() }
@@ -195,10 +181,9 @@ export function medidor(lugar: HTMLElement, { valor, limite, max, fmt, titulo }:
 /** Colunas de uso: o contorno é o orçado do ano, o cheio é o realizado e o traço é onde o ano já chegou. */
 export const colunasUso = (itens: { nome: string; parte: number; dica: string; tom: 1 | 2 }[], agora: number) => `<div class="rm-uso">${itens.map((i) => `<div data-dica="${esc(i.dica)}"><div class="tubo"><div class="dentro"><div class="nivel t${i.tom}" style="height:${Math.min(100, Math.max(2, i.parte * 100))}%"></div><b${i.parte < 0.2 ? ' class="fora"' : ''} style="bottom:${i.parte < 0.2 ? `calc(${i.parte * 100}% + 8px)` : `calc(${Math.min(100, i.parte * 100)}% - 34px)`}" >${Math.round(i.parte * 100)}%</b></div><span class="agora" style="bottom:${agora * 100}%"></span></div><span class="t-rotulo">${esc(i.nome)}</span></div>`).join('')}</div>`
 
-/** Alterna entre o gráfico e a tabela com os mesmos números: obrigatório em todo gráfico. */
-export function cartao({ pergunta, resposta, tabela, acao }: { pergunta: string; resposta: string; tabela: { cab: string[]; linhas: (string | number)[][] }; acao?: HTMLElement }) {
+/** Alterna entre o gráfico e a tabela com os mesmos números: obrigatório quando o gráfico não escreve todos eles. */
+export function cartao({ pergunta, resposta = '', tabela }: { pergunta: string; resposta?: string; tabela: { cab: string[]; linhas: (string | number)[][] } }) {
   const r = el(`<article class="rm-painel rm-cartao"><header><div><h3>${esc(pergunta)}</h3><p class="resposta">${esc(resposta)}</p></div><button type="button" class="rm-bt neutro pequeno" aria-pressed="false">${ic('tabela', 18)}Tabela</button></header><div class="desenho"></div><div class="rm-rola" hidden></div></article>`)
-  if (acao) r.querySelector('header')!.after(acao)
   const b = r.querySelector('button')!, [des, tab] = [r.querySelector<HTMLElement>('.desenho')!, r.querySelector<HTMLElement>('.rm-rola')!]
   const pintarTabela = (t: typeof tabela) => { tab.innerHTML = tabelaHtml(t) }
   pintarTabela(tabela)

@@ -10,7 +10,7 @@ import { premissasDemo } from '../../src/dominio/demo'
 import { acompanhar } from '../../src/analise/alertas'
 import { fmt, mesCurto, nomeMes, semQuebra } from '../../src/analise/format'
 import { reconciliar } from '../../src/motor/motor'
-import { contasDe, desvioEmFrase, folhasDe, LIMITE_DESVIO, OPEX, valorDe } from '../../telas/contas'
+import { contasDe, desvioEmFrase, folhasDe, OPEX, valorDe } from '../../telas/contas'
 import { $, arvore, botaoTema, buscar, calcularAte, capa, faixaDeRisco, impacto, ligarOrigem, limites, logo, mi, num, oQueMexe, painel, paraOndeVai, ponteDoEbitda, regulador, tabelaRubricas, ticks, type Rubrica } from '../../telas/blocos'
 import { tabelaHtml } from '../graficos'
 import { ic, type Nome } from '../icones'
@@ -103,8 +103,8 @@ document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.
     <div class="g g2"><div class="rm-painel rm-cartao" id="demo-abas"><div id="abas-aqui"></div><p class="t-indicador" id="abas-num" role="tabpanel"></p></div><button type="button" class="rm-painel rm-cartao" id="abre-busca" style="border:0;text-align:left;cursor:pointer;justify-content:center"><span class="linha" style="flex-wrap:nowrap"><span class="rm-icone grande azul">${ic('busca', 24)}</span><span class="t-destaque" style="flex:1">E se o tráfego cair 10%?</span><kbd class="rm-estado">Ctrl K</kbd></span></button></div>
     <div class="g g2"><div class="rm-painel rm-cartao"><h3>Campo</h3><div class="g g2" id="campos"></div></div><div class="rm-painel rm-cartao" style="justify-content:space-between"><h3>Recado</h3><div class="linha"><button type="button" class="rm-bt neutro" id="r-ok">${ic('aprovado', 18)}Gravado</button><button type="button" class="rm-bt neutro" id="r-erro">${ic('alerta', 18)}Erro</button></div></div></div>
     <div class="rm-painel rm-cartao"><h3>Caminho da versão</h3>${etapas(['Preparação', 'Aberta', 'Consolidação', 'Gerência', 'Demonstrativos', 'Diretoria', 'Conselho', 'Aprovada'], 3)}</div>
-    <div class="rm-painel"><div class="sub" style="margin-bottom:8px"><h3 class="t-destaque">DRE, jan a ${nomeMes(CORTE - 1)} de ${ano0}</h3><span class="t-rotulo t-2">R$ mil</span></div><div id="dre-aqui"></div></div>`)
-  $('#dre-aqui', s).replaceWith(tabelaRubricas(contas, linhasDre, { id: 'dre', estado: (_, v, ruim) => (ruim && Math.abs(v) > LIMITE_DESVIO ? situacao('pendente', 'Falta justificar') : '') }))
+    <div class="rm-painel"><div class="sub" style="margin-bottom:8px"><h3 class="t-destaque">DRE, jan a ${nomeMes(CORTE - 1)} de ${ano0}</h3></div><div id="dre-aqui"></div></div>`)
+  $('#dre-aqui', s).replaceWith(tabelaRubricas(contas, linhasDre, { nota: (cod) => (cod === 'DRE200' ? situacao('pendente', 'Falta justificar') : '') }))
   const invalido = campo({ rotulo: 'Cobrança manual', valor: '140', unidade: '%', numero: true }); invalido.erro('Use um número de 0 a 100.')
   $('#campos', s).append(campo({ rotulo: 'Tarifa', valor: fmt(premissas.tarifaLeve, 2), antes: 'R$', numero: true }).raiz, invalido.raiz, campo({ rotulo: 'Saldo', valor: fmt(premissas.contratos[0].principal), unidade: 'R$ mil', numero: true, travado: true }).raiz, campo({ rotulo: 'Motivo', dica: 'O que aconteceu' }).raiz)
   $('#r-ok', s).onclick = () => recado('Tarifa gravada.', raiz, { acao: { nome: 'Desfazer', feito: () => recado('Tarifa de volta ao valor anterior.', raiz) } }); $('#r-erro', s).onclick = () => recado('Não foi possível gravar neste navegador.', raiz, { erro: true })

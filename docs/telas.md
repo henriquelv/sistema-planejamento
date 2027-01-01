@@ -17,14 +17,14 @@ A barra junta as telas na ordem do trabalho: **Acompanhar** (Painel, Resultado, 
 3. **Ação.** Ao lado, onde mexer. Cada linha leva ao lugar certo.
 4. **Detalhe.** Tabelas, comparação e histórico.
 
-O título de cada cartão é uma pergunta, e a linha seguinte é a resposta. No Painel e em Premissas, a conta da receita ao resultado também comanda o gráfico: tocar numa linha mostra aquela linha ao longo do tempo.
+O título de cada cartão é curto, sem frase de resposta embaixo. Verde marca o que ajudou o resultado e vermelho o que pesou. No Painel e em Premissas, a conta da receita ao resultado também comanda o gráfico: tocar numa linha mostra aquela linha ao longo do tempo.
 
 O Painel e o sino pedem as mesmas ações, na mesma ordem (TL-21), e cada uma abre a tela já no lugar de resolver.
 
 | Tela | O que vem depois da situação |
 |---|---|
 | Resultado | A ponte do resultado líquido ao lado dos limites, os demonstrativos, para onde vai a receita, os marcos e o grupo |
-| Analisar | A frase que monta a consulta, o gráfico da resposta e a tabela linha a linha |
+| Analisar | A frase que monta a consulta, o gráfico da resposta e a lista que escolhe a linha do gráfico |
 | Simular | Três abas: E se mudar?, Chegar a uma meta e Medir o risco. Só a primeira salva uma versão |
 | Versões | A etapa, a decisão de quem está na vez e a comparação com outra versão |
 | Dados | Os valores a corrigir, com o que veio no arquivo e o normal da série, antes das conferências |
@@ -79,6 +79,8 @@ A **busca** (Ctrl K) responde com número, tabela ou ida à tela. A pergunta "E 
 | TL-21 | Pede ação, nesta ordem: limite descumprido, contas sem justificativa (uma linha para todas), captação para manter o caixa mínimo e praça com a maior falta de receita. O que já foi resolvido sai da lista | decisão desta entrega |
 | TL-22 | O número de uma versão de previsão soma o realizado até o mês de corte e o projetado dali em diante. O de um orçamento é o orçado do ano inteiro | decisão desta entrega |
 | TL-23 | Em Analisar, realizado e diferença param no mês de corte; o orçado vai até o fim do período escolhido | decisão desta entrega |
+| TL-24 | Em Custos, quando poucas contas explicam 80% do excesso, a tela diz quantas são e a parte que somam (conta de Pareto) |
+| TL-25 | Nas demonstrações por mês ou por ano, a lista escolhe a linha e o gráfico a mostra no tempo, em vez de uma grade larga |
 
 ## Critérios de aceite
 

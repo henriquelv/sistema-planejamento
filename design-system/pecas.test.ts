@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { abrirDegrau, contasDe, valorDe } from '../telas/contas'
 import { premissasDemo } from '../src/dominio/demo'
-import { afastar, escala, pisoDaCascata, rotulosNoEixo } from './graficos'
+import { afastar, escala, oQuePesa, rotulosNoEixo } from './graficos'
 import { LIMITE_APROVAR, passouDoLimite, par } from './pecas'
 import { ponteEbitda } from '../src/analise/pontes'
 
@@ -27,11 +27,13 @@ it('o último ano do eixo sempre aparece e nenhum rótulo encosta no vizinho', (
   expect([...rotulosNoEixo(30, 4)][0]).toBe(0)
 })
 
-it('a cascata só corta a escala quando ela começa acima de zero', () => {
-  expect(pisoDaCascata(66, 100)).toBe(0)
-  expect(pisoDaCascata(95, 100)).toBeGreaterThan(0)
-  expect(pisoDaCascata(95, 100)).toBeLessThan(95)
-  expect(pisoDaCascata(-5, 100)).toBe(-5)
+it('os efeitos separam o que pesa do que quase não pesa, sem perder nada da soma', () => {
+  const e = (...vs: number[]) => vs.map((valor) => ({ valor })), v = (x: { valor: number }[]) => x.map((q) => q.valor)
+  const a = oQuePesa(e(-2142, 144, 0, -218, 104))
+  expect(v(a.pesam)).toEqual([-2142, -218]); expect(v(a.resto)).toEqual([144, 104]) // zero não é efeito
+  expect(v(oQuePesa(e(100, 9)).pesam)).toEqual([100, 9]) // um só não vira grupo
+  const muitos = oQuePesa(e(10, 9, 8, 7, 6, 5, 4)); expect(muitos.pesam).toHaveLength(5); expect(v(muitos.resto)).toEqual([5, 4])
+  expect(oQuePesa(e(0, 0))).toEqual({ pesam: [], resto: [] })
 })
 
 it('rótulos na ponta do leque se afastam sem trocar de ordem', () => {

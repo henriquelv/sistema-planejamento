@@ -17,7 +17,7 @@ O catálogo mostra cada peça funcionando, no tema claro e no marinho, com núme
 | `maquete.ts` | Rodovia, praça, pórtico, obra, ponte, base e o mapa |
 | `icones.ts` | 61 ícones sólidos (Phosphor 2.1.1, licença MIT) |
 | `contraste.test.ts` | Reprova qualquer par de cor ilegível |
-| `pecas.test.ts` | Regras de comportamento: limite de 85%, escala, soma da cascata |
+| `pecas.test.ts` | Regras de comportamento: limite de 85%, escala, efeitos sobre um total |
 | `catalogo/` | A página de demonstração |
 
 Sem dependência de React, Vue ou outro: são CSS e funções que devolvem elementos. Uma interface em qualquer tecnologia usa os mesmos tokens e classes.
@@ -221,12 +221,12 @@ Disponíveis: rodovia, praça de pedágio, pórtico Free Flow, obra, ponte e via
 
 ## 06 Gráficos
 
-Todo cartão tem: pergunta, resposta em número, desenho e botão **Tabela**.
+Todo cartão tem um título curto e o desenho, sem frase embaixo. Há botão **Tabela** quando o desenho não escreve todos os números. Tabelas de leitura usam `lida` (linha inteira clicável, no máximo três colunas, no celular cada linha vira um bloco) com `medido` (barra ao lado do número).
 
 | Gráfico | Função | Interação |
 |---|---|---|
 | Linha com dois puxadores | `intervalo` | Arrastar ou setas: compara dois pontos. Com o orçado (`base`), soma o trecho escolhido e compara com ele |
-| Cascata | `cascata` | Tocar no efeito abre as contas. Total projetado sai hachurado. Deita no celular ou quando há degraus demais |
+| Efeitos sobre um total | `efeitos` | Até 5 causas por ordem de peso; as menores juntas em "Outros". Verde ajudou, vermelho pesou. Tocar abre as partes |
 | Fluxo | `fluxo` | Dica com o valor |
 | Tornado | `tornado` | |
 | Leque | `leque` | Dica por ano |
@@ -240,14 +240,14 @@ Todo cartão tem: pergunta, resposta em número, desenho e botão **Tabela**.
 
 - Até três séries de cor por gráfico, com rótulo direto. Quatro ou mais: separar em gráficos menores.
 - Um eixo só. Duas medidas, dois gráficos.
-- Escala cortada só na cascata, com o corte desenhado na barra e o valor inicial escrito.
+- Escala sempre do zero.
 - Vermelho e verde em gráfico significam contra e a favor. Sempre com sinal escrito.
 - Valor negativo desce abaixo do zero; a linha do zero fica visível. Efeito zero é traço neutro, nunca verde.
 - Controle que parte do plano (tráfego, reajuste) enche a barra a partir do zero, para o lado mexido.
 - No celular o resultado da simulação acompanha a tela enquanto os controles estão à vista.
 - O último ponto do eixo sempre tem nome. No leque, os nomes ficam na ponta das faixas quando há largura; a legenda aparece só no celular.
 
-**Volume conferido:** lista com 360 opções, linha com 360 meses, cascata com 26 degraus, tornado com 40 variáveis e fluxo com 18 destinos, no computador e no celular. Tabela rola solta até 300 linhas; com 500 já perde quadros e com 2.000 trava visivelmente. Acima de 300, paginar ou abrir por grupo.
+**Volume conferido:** lista com 360 opções, linha com 360 meses, efeitos com 26 itens, tornado com 40 variáveis e fluxo com 18 destinos, no computador e no celular. Tabela rola solta até 300 linhas; com 500 já perde quadros e com 2.000 trava visivelmente. Acima de 300, paginar ou abrir por grupo.
 
 **Limite conhecido da paleta.** No verificador de paleta usado, azul, marinho e ciano escuro passam na separação para daltonismo e para visão comum, mas o marinho fica mais escuro do que a faixa recomendada para séries. Foi mantido por ser a cor da marca; é por isso que o rótulo direto é obrigatório.
 

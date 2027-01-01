@@ -1,76 +1,83 @@
-// Analisar: a pessoa monta a pergunta em uma frase; a conclusão, o gráfico e a tabela respondem.
+// Analisar: a pessoa monta a pergunta em uma frase; a lista responde de relance e a linha tocada aparece no tempo.
 import { DIMENSOES, type Dimensao, type Medida } from '../src/dominio/analise'
-import { fmt, fmtPct, nomeMes, semQuebra } from '../src/analise/format'
+import { fmtPct, nomeMes, semQuebra } from '../src/analise/format'
 import { reais } from '../src/analise/alertas'
 import { baixarXlsx } from '../src/exportar/baixar'
-import { cascata, colunas as desenharColunas } from '../design-system/graficos'
+import { colunas, intervalo } from '../design-system/graficos'
 import { ic } from '../design-system/icones'
-import { barras, el, esc, natureza, seletor } from '../design-system/pecas'
+import { el, lida, medido, natureza, seletor, type LinhaLida } from '../design-system/pecas'
 import type { App } from './app'
-import { $, ligarAbre, mi } from './blocos'
+import { $, curtoEm, destacar, ligarAbre, mi } from './blocos'
 import { nomeDe as nomeDaLinha } from './contas'
 import { analisar, type Visao } from './regras'
 
-const NOME: Partial<Record<Dimensao, string>> = { rubrica: 'tipo de custo', conta: 'conta', cc: 'centro de custo', praca: 'praça', canal: 'forma de cobrança', ano: 'ano', trimestre: 'trimestre', mes: 'mês' }
-const POR_PAGINA = 300, NADA = '-', NO_GRAFICO = 8, TEMPO = ['ano', 'trimestre', 'mes']
-let medida: Medida = 'custo', linha: Dimensao = 'cc', dentro: Dimensao | typeof NADA = 'conta', coluna: Dimensao | typeof NADA = 'trimestre', ano = 0, visao: Visao = 'orcado'
+const NOME: Partial<Record<Dimensao, string>> = { rubrica: 'tipo de custo', conta: 'conta', cc: 'centro de custo', praca: 'praça', canal: 'forma de cobrança' }
+type Tempo = 'mes' | 'trimestre' | 'ano'
+const TEMPO: Record<Tempo, string> = { mes: 'mês', trimestre: 'trimestre', ano: 'ano' }
+const PRIMEIRAS = 8, POR_PAGINA = 300, NADA = '-', MAX_COLUNAS = 40
+let medida: Medida = 'custo', linha: Dimensao = 'cc', dentro: Dimensao | typeof NADA = 'conta', tempo: Tempo = 'mes', ano = 0, visao: Visao = 'orcado'
 
 export function telaAnalisar(app: App, s: HTMLElement) {
-  const { c } = app, anos = Array.from({ length: Math.floor(c.plano.meses / 12) }, (_, i) => c.ano0 + i)
+  const { c } = app, anos = Array.from({ length: Math.floor(c.plano.meses / 12) }, (_, i) => c.ano0 + i), ate = nomeMes(c.corte - 1)
   if (!c.macro) medida = 'custo'
-  if (ano && !anos.includes(ano)) ano = 0
+  if (ano > 0 && !anos.includes(ano)) ano = 0
   // A pergunta fica na faixa de abertura e a resposta é a conclusão da tela.
-  const topo = app.cabeca('Analisar', ''), resposta = $('.frase', topo), pergunta = el('<div class="frase-montada"></div>'), q = el('<div class="g"><article class="rm-painel rm-cartao" id="a-graf"></article><div class="rm-painel"><div id="a-saida"></div></div></div>'); resposta.setAttribute('aria-live', 'polite'); topo.append(pergunta); s.append(topo, q)
-  const nomeDe = (d: Dimensao | typeof NADA, chave: string) => (d === 'rubrica' ? nomeDaLinha(chave) : chave)
-  let quantas = POR_PAGINA
+  const topo = app.cabeca('Analisar', ''), resposta = $('.frase', topo), pergunta = el('<div class="frase-montada"></div>'), q = el('<article class="rm-painel rm-cartao" id="a-graf"></article>'); resposta.setAttribute('aria-live', 'polite'); topo.append(pergunta); s.append(topo, q)
+  // O centro de custo vai sem o código na leitura; no Excel ele continua.
+  const inteiro = (d: Dimensao, chave: string) => (d === 'rubrica' ? nomeDaLinha(chave) : chave), nomeDe = (d: Dimensao, chave: string) => inteiro(d, chave).replace(/^\d{4} (?=\D)/, '')
+  let quantas = PRIMEIRAS
 
   const pintar = () => {
-    const dims = DIMENSOES[medida].filter((d) => NOME[d]), usadas = (menos: string) => [linha, dentro, coluna].filter((d) => d !== menos)
+    const dims = DIMENSOES[medida].filter((d) => NOME[d])
     // Trocar de medida pode deixar para trás uma quebra que ela não tem.
     if (!dims.includes(linha)) linha = dims[0]
-    if (dentro !== NADA && (!dims.includes(dentro) || dentro === linha)) dentro = dims.find((d) => d !== linha && d !== coluna)!
-    if (coluna !== NADA && (!dims.includes(coluna) || coluna === linha || coluna === dentro)) coluna = NADA
-    const escolha = (rotulo: string, valor: string, nada: string, aoMudar: (v: string) => void) => seletor({ rotulo, valor, opcoes: [...(nada ? [{ v: NADA, nome: nada }] : []), ...dims.filter((d) => !usadas(valor).includes(d)).map((d) => ({ v: d, nome: NOME[d]! }))], aoMudar: (v) => { aoMudar(v); quantas = POR_PAGINA; pintar() } })
-    const palavra = (t: string) => el(`<span>${t}</span>`), genero = medida === 'receita' ? 'a' : 'os', ate = nomeMes(c.corte - 1)
+    if (dentro !== NADA && (!dims.includes(dentro) || dentro === linha)) dentro = dims.find((d) => d !== linha)!
+    if (visao !== 'orcado') ano = 0
+    if (tempo === 'ano' && ano !== -1) tempo = 'mes'
+    const muda = (f: (v: string) => void) => (v: string) => { f(v); quantas = PRIMEIRAS; pintar() }, palavra = (t: string) => el(`<span>${t}</span>`), genero = medida === 'receita' ? 'a' : 'os'
     pergunta.replaceChildren(
-      palavra('Quero ver'), ...(c.macro ? [seletor({ rotulo: 'O que somar', valor: medida, opcoes: [{ v: 'custo', nome: 'os custos' }, { v: 'receita', nome: 'a receita' }], aoMudar: (v) => { medida = v as Medida; pintar() } })] : [palavra('os seus custos')]),
-      seletor({ rotulo: 'Orçado ou realizado', valor: visao, opcoes: [{ v: 'orcado', nome: `orçad${genero}` }, { v: 'real', nome: `realizad${genero} até ${ate}` }, { v: 'dif', nome: `longe do orçado até ${ate}` }], aoMudar: (v) => { visao = v as Visao; quantas = POR_PAGINA; pintar() } }),
-      palavra('por'), escolha('Linhas', linha, '', (v) => { linha = v as Dimensao }), palavra('e, dentro, por'), escolha('Dentro de cada linha', dentro, 'nada mais', (v) => { dentro = v as Dimensao }),
-      palavra('lado a lado por'), escolha('Colunas', coluna, 'nada mais', (v) => { coluna = v as Dimensao }),
-      palavra('em'), visao !== 'orcado' ? palavra(String(c.ano0)) : seletor({ rotulo: 'Ano', icone: 'calendario', valor: String(ano || c.ano0), opcoes: [...anos.map((a) => ({ v: String(a), nome: String(a) })), { v: '-1', nome: `todos os ${anos.length} anos` }].slice(0, anos.length > 1 ? undefined : 1), aoMudar: (v) => { ano = Number(v); pintar() } }))
+      palavra('Quero ver'), ...(c.macro ? [seletor({ rotulo: 'O que somar', valor: medida, opcoes: [{ v: 'custo', nome: 'os custos' }, { v: 'receita', nome: 'a receita' }], aoMudar: muda((v) => { medida = v as Medida }) })] : [palavra('os seus custos')]),
+      seletor({ rotulo: 'Orçado ou realizado', valor: visao, opcoes: [{ v: 'orcado', nome: `orçad${genero}` }, { v: 'real', nome: `realizad${genero} até ${ate}` }, { v: 'dif', nome: `longe do orçado até ${ate}` }], aoMudar: muda((v) => { visao = v as Visao }) }),
+      palavra('por'), seletor({ rotulo: 'Dividir por', valor: linha, opcoes: dims.map((d) => ({ v: d, nome: NOME[d]! })), aoMudar: muda((v) => { linha = v as Dimensao }) }),
+      palavra('e, dentro, por'), seletor({ rotulo: 'Abrir em', valor: dentro, opcoes: [{ v: NADA, nome: 'nada mais' }, ...dims.filter((d) => d !== linha).map((d) => ({ v: d, nome: NOME[d]! }))], aoMudar: muda((v) => { dentro = v as Dimensao }) }),
+      palavra('em'), visao !== 'orcado' ? palavra(String(c.ano0)) : seletor({ rotulo: 'Ano', icone: 'calendario', valor: String(ano || c.ano0), opcoes: [...anos.map((a) => ({ v: String(a), nome: String(a) })), { v: '-1', nome: `todos os ${anos.length} anos` }].slice(0, anos.length > 1 ? undefined : 1), aoMudar: muda((v) => { ano = Number(v); if (ano === -1) tempo = 'ano' }) }))
     responder()
   }
   const responder = () => {
-    const doAno = visao !== 'orcado' ? c.ano0 : ano === -1 ? null : ano || c.ano0, linhas = [linha, ...(dentro === NADA ? [] : [dentro])], t = analisar(c, { medida, linhas, coluna: coluna === NADA ? null : coluna, ano: doAno, visao }), saida = $('#a-saida', q), graf = $('#a-graf', q)
-    graf.hidden = !t.linhas.length
-    if (!t.linhas.length) { resposta.textContent = `Nada para somar em ${doAno ?? 'nenhum ano'}`; saida.innerHTML = `<div class="rm-vazio">${ic('semdados', 32)}<p>Escolha outro ano ou outra quebra.</p></div>`; return }
+    const doAno = visao !== 'orcado' ? c.ano0 : ano === -1 ? null : ano || c.ano0, linhas = [linha, ...(dentro === NADA ? [] : [dentro])], t = analisar(c, { medida, linhas, coluna: tempo, ano: doAno, visao }), dif = visao === 'dif'
+    if (!t.linhas.length) { resposta.textContent = `Nada para somar em ${doAno ?? 'nenhum ano'}`; q.innerHTML = `<div class="rm-vazio">${ic('semdados', 32)}<p>Escolha outro ano ou outra quebra.</p></div>`; return }
     const grupos = new Map<string, { valores: number[]; total: number; filhas: typeof t.linhas }>()
     for (const l of t.linhas) { const g = grupos.get(l.chaves[0]) ?? { valores: t.colunas.map(() => 0), total: 0, filhas: [] }; l.valores.forEach((v, i) => { g.valores[i] += v }); g.total += l.total; if (dentro !== NADA) g.filhas.push(l); grupos.set(l.chaves[0], g) }
-    const lista = [...grupos], maior = lista.reduce((a, b) => (b[1].total > a[1].total ? b : a)), uma = t.colunas.length === 1, dif = visao === 'dif', ate = `até ${nomeMes(c.corte - 1)}`, quando = visao !== 'orcado' ? `${ate} de ${c.ano0}` : doAno ? `em ${doAno}` : `em ${anos.length} anos`
-    const cel = (v: number) => (Math.abs(v) < 0.5 ? '<span class="t-2">0</span>' : fmt(v)), parte = (v: number) => (dif ? '' : `<td class="parte">${fmtPct(v / t.total)}</td>`)
-    const corpo = lista.slice(0, quantas).map(([nome, g], i) => `<tr class="total"><th scope="row">${g.filhas.length ? `<button type="button" class="abre" aria-expanded="false" data-abre="g${i}">${ic('adiante', 14)}${esc(nomeDe(linha, nome))}</button>` : esc(nomeDe(linha, nome))}</th>${uma ? '' : g.valores.map((v) => `<td>${cel(v)}</td>`).join('')}<td>${cel(g.total)}</td>${parte(g.total)}</tr>${g.filhas.map((l) => `<tr class="filha" data-pai="g${i}" hidden><th scope="row">${esc(nomeDe(dentro, l.chaves[1]))}</th>${uma ? '' : l.valores.map((v) => `<td>${cel(v)}</td>`).join('')}<td>${cel(l.total)}</td>${parte(l.total)}</tr>`).join('')}`).join('')
-    const nome = nomeDe(linha, maior[0]).replace(/^\d{4} (?=\D)/, '') // na frase o centro de custo vai sem o código
+    const tam = (x: { total: number }) => (dif ? Math.abs(x.total) : x.total), lista = [...grupos].sort((a, b) => tam(b[1]) - tam(a[1])), maior = lista[0], nome = nomeDe(linha, maior[0]), quando = visao !== 'orcado' ? `até ${ate} de ${c.ano0}` : doAno ? `em ${doAno}` : `em ${anos.length} anos`
     // Na diferença o que interessa é o lado ruim: custo que passou ou receita que faltou.
-    const ruim = medida === 'custo' ? maior : lista.reduce((a, b) => (b[1].total < a[1].total ? b : a)), lado = (v: number) => `${semQuebra(reais(Math.abs(v)))} ${v > 0 ? 'acima' : 'abaixo'} do orçado`, curto = (n: string) => nomeDe(linha, n).replace(/^\d{4} (?=\D)/, '')
-    const orcado = visao === 'orcado' ? ' orçados' : ' realizados'
-    resposta.textContent = dif ? (ruim[1].total * (medida === 'custo' ? 1 : -1) < 0.5 ? `Nada ${medida === 'custo' ? 'passou' : 'ficou abaixo'} do orçado ${quando}` : `${curto(ruim[0])}: ${lado(ruim[1].total)} ${quando}`) : lista.length === 1 ? `${nome}: ${semQuebra(reais(t.total))}${orcado} ${quando}` : `${nome} é o maior: ${semQuebra(reais(maior[1].total))} de ${semQuebra(reais(t.total))}${orcado} ${quando}`
-    desenhar(graf, lista.map(([n, g]) => ({ nome: curto(n), chave: n, valor: g.total })), t.total, quando, doAno === c.ano0)
-    saida.innerHTML = `<div class="sub dem"><h2 class="t-destaque">Linha a linha</h2><button type="button" class="rm-bt neutro" id="a-xlsx">${ic('baixar', 18)}Excel</button></div>
-      <div class="rm-rola"><table class="rm-tabela serie pivo"><thead><tr><th scope="col">R$ mil</th>${uma ? '' : t.colunas.map((k) => `<th scope="col">${esc(nomeDe(coluna, k))}</th>`).join('')}<th scope="col">Total</th>${dif ? '' : '<th scope="col">Parte</th>'}</tr></thead><tbody>${corpo}<tr class="total soma"><th scope="row">Total</th>${uma ? '' : t.totais.map((v) => `<td>${cel(v)}</td>`).join('')}<td>${cel(t.total)}</td>${dif ? '' : '<td></td>'}</tr></tbody></table></div><p class="t-legenda t-2">Valores em R$ mil${dif ? ', realizado menos orçado' : ''}.</p>`
-    if (lista.length > quantas) { const b = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro pequeno" style="margin-top:12px">Mostrar mais ${Math.min(POR_PAGINA, lista.length - quantas)} de ${fmt(lista.length - quantas)}</button>`); b.onclick = () => { quantas += POR_PAGINA; responder() }; saida.append(b) }
-    ligarAbre(saida)
-    $('#a-xlsx', saida).onclick = () => app.tentar(() => baixarXlsx(`analise-${medida}-${visao}-${doAno ?? 'todos'}.xlsx`, [{ nome: 'Análise', linhas: [[...linhas.map((d) => NOME[d]!), ...(uma ? [] : t.colunas.map((k) => nomeDe(coluna, k))), 'Total (R$ mil)'], ...t.linhas.map((l) => [...l.chaves.map((k, i) => nomeDe(linhas[i], k)), ...(uma ? [] : l.valores), l.total])] }]))
-  }
-  /** O gráfico segue a pergunta: diferença em cascata, tempo em colunas e o resto em barras, da maior à menor. */
-  const desenhar = (r: HTMLElement, itens: { nome: string; chave: string; valor: number }[], total: number, quando: string, doAnoAtual: boolean) => {
-    const dif = visao === 'dif', tempo = TEMPO.includes(linha), fixos = tempo || itens.length <= NO_GRAFICO ? itens : [...itens].sort((a, b) => Math.abs(b.valor) - Math.abs(a.valor)).slice(0, NO_GRAFICO - 1).sort((a, b) => b.valor - a.valor), resto = total - fixos.reduce((t, x) => t + x.valor, 0), vistos = fixos.length < itens.length ? [...fixos, { nome: `Outros ${itens.length - fixos.length}`, chave: '', valor: resto }] : fixos
+    const lado = medida === 'custo' ? 1 : -1, ruim = lista.reduce((a, b) => (b[1].total * lado > a[1].total * lado ? b : a)), longe = (v: number) => `${semQuebra(reais(Math.abs(v)))} ${v > 0 ? 'acima' : 'abaixo'} do orçado`, como = visao === 'orcado' ? ' orçados' : ' realizados'
+    const manchete = dif ? (ruim[1].total * lado < 0.5 ? `Nada ${medida === 'custo' ? 'passou' : 'ficou abaixo'} do orçado ${quando}` : `${nomeDe(linha, ruim[0])}: ${longe(ruim[1].total)} ${quando}`) : lista.length === 1 ? `${nome}: ${semQuebra(reais(t.total))}${como} ${quando}` : `${nome} é o maior: ${semQuebra(reais(maior[1].total))} de ${semQuebra(reais(t.total))}${como} ${quando}`
+    resposta.innerHTML = destacar(manchete, medida === 'custo')
+
     // No orçado do ano em curso, o contorno já vai cheio até onde se realizou.
-    const jaFoi = visao === 'orcado' && doAnoAtual && !tempo ? analisar(c, { medida, linhas: [linha], coluna: null, ano: c.ano0, visao: 'real' }) : null, feito = (x: (typeof vistos)[number]) => { if (!jaFoi) return undefined; const r = (k: string) => jaFoi.linhas.find((l) => l.chaves[0] === k)?.total ?? 0; return (x.chave ? r(x.chave) : jaFoi.total - fixos.reduce((t, f) => t + r(f.chave), 0)) / x.valor }
-    r.innerHTML = `<header><div><h3>${dif ? `O que ficou longe do orçado, por ${NOME[linha]}?` : medida === 'receita' ? `De onde vem a receita, por ${NOME[linha]}?` : `Onde estão os custos, por ${NOME[linha]}?`}</h3><p class="resposta">${dif ? (Math.abs(total) < 0.5 ? 'No total, igual ao orçado' : `No total, ${esc(mi(Math.abs(total)))} ${total > 0 ? 'acima' : 'abaixo'} do orçado`) : `${esc(mi(total))} ${quando}`}${jaFoi ? `; ${fmt((jaFoi.total / total) * 100)}% já se realizaram até ${nomeMes(c.corte - 1)}` : ''}.</p></div>${dif ? '' : `<div class="rm-legenda">${visao === 'real' || jaFoi ? natureza('real') : ''}${visao === 'orcado' ? natureza('orcado') : ''}</div>`}</header><div></div>`
-    const lugar = r.lastElementChild as HTMLElement
-    if (dif) { const o = analisar(c, { medida, linhas: [linha], coluna: null, ano: c.ano0, visao: 'real' }).total - total; cascata(lugar, [{ rotulo: 'Orçado', valor: o, total: true, natureza: 'orcado' }, ...vistos.filter((x) => Math.abs(x.valor) > 0.05).map((x) => ({ rotulo: x.nome, valor: x.valor, ajuda: (x.valor > 0) === (medida === 'receita') })), { rotulo: 'Realizado', valor: o + total, total: true, natureza: 'real' }], { fmt: mi, titulo: 'Do orçado ao realizado' }) }
-    else if (tempo) desenharColunas(lugar, vistos.map((x) => ({ rotulo: x.nome, valor: x.valor, natureza: visao === 'real' ? 'real' : 'orcado' })), { fmt: mi, titulo: 'Valor no tempo', nomeBase: '', altura: 260 })
-    else lugar.innerHTML = barras(vistos.map((x) => ({ ...x, natureza: visao === 'real' ? 'real' : 'orcado', cheio: feito(x), parte: fmtPct(x.valor / total) })), mi)
+    const jaFoi = visao === 'orcado' && doAno === c.ano0 ? analisar(c, { medida, linhas, coluna: null, ano: c.ano0, visao: 'real' }) : null, feito = (v: number, ...chaves: string[]) => (jaFoi && v ? jaFoi.linhas.filter((l) => chaves.every((k, i) => l.chaves[i] === k)).reduce((x, l) => x + l.total, 0) / v : undefined)
+    const mx = Math.max(1, ...lista.map(([, g]) => Math.abs(g.total))), series = new Map<string, { nome: string; valores: number[] }>([['', { nome: medida === 'receita' ? 'Receita' : c.macro ? 'Custos' : 'Seus custos', valores: t.totais }]])
+    const celulas = (v: number, cheio?: number) => (dif ? [medido(Math.abs(v) / mx, v * lado > 0 ? 'ruim' : 'bom', Math.abs(v) < 0.5 ? 'igual' : `${v > 0 ? '+' : ''}${mi(v)}`)] : [medido(v / mx, visao === 'real' ? 'real' : 'orcado', mi(v), cheio), fmtPct(v / t.total)])
+    const corpo: LinhaLida[] = [{ nome: 'Total', forte: true, attr: 'data-k=""', celulas: dif ? [medido(0, 'neutro', `${t.total >= 0.5 ? '+' : ''}${mi(t.total)}`)] : [medido(0, 'neutro', mi(t.total)), '100%'] }]
+    lista.slice(0, quantas).forEach(([n, g], i) => {
+      series.set(String(i), { nome: nomeDe(linha, n), valores: g.valores })
+      corpo.push({ nome: nomeDe(linha, n), attr: `data-k="${i}"`, abre: g.filhas.length ? `g${i}` : undefined, celulas: celulas(g.total, feito(g.total, n)) })
+      if (dentro !== NADA) [...g.filhas].sort((a, b) => tam(b) - tam(a)).forEach((l, j) => { series.set(`${i}.${j}`, { nome: nomeDe(dentro as Dimensao, l.chaves[1]), valores: l.valores }); corpo.push({ nome: nomeDe(dentro as Dimensao, l.chaves[1]), pai: `g${i}`, attr: `data-k="${i}.${j}"`, celulas: celulas(l.total, feito(l.total, n, l.chaves[1])) }) })
+    })
+    q.innerHTML = `<header><div><h3>${dif ? `Diferença do orçado por ${NOME[linha]}` : `${medida === 'receita' ? 'Receita' : 'Custos'} por ${NOME[linha]}`}</h3></div><button type="button" class="rm-bt neutro pequeno" id="a-xlsx">${ic('baixar', 16)}Excel</button></header>
+      <div class="comando meio"><div class="lista"><div class="rm-rola">${lida(dif ? ['', 'Diferença do orçado'] : ['', `${visao === 'real' ? '' : natureza('orcado')}${visao === 'real' || jaFoi ? natureza('real') : ''}`, 'Parte'], corpo)}</div></div><div class="heroi-claro"><div class="alto"><h3 class="t-destaque" aria-live="polite"></h3><div id="a-tempo"></div></div><div class="graf"></div><p class="t-legenda t-2"></p></div></div>`
+    if (lista.length > quantas) { const b = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro pequeno" style="margin-top:12px">Mostrar mais ${Math.min(POR_PAGINA, lista.length - quantas)}</button>`); b.onclick = () => { quantas += POR_PAGINA; responder() }; $('.lista', q).append(b) }
+    const tempos: Tempo[] = ano === -1 && visao === 'orcado' ? ['ano', 'trimestre', 'mes'] : ['mes', 'trimestre']
+    $('#a-tempo', q).append(seletor({ rotulo: 'Ver por', valor: tempo, opcoes: tempos.map((v) => ({ v, nome: `Por ${TEMPO[v]}` })), aoMudar: (v) => { tempo = v as Tempo; responder() } }))
+    const mostrar = (k: string) => {
+      const x = series.get(k)!, e = curtoEm(x.valores), titulo = `${x.nome} por ${TEMPO[tempo]}`, lugar = el('<div class="graf"></div>'), sinal = (v: number) => `${dif && v >= 0.05 ? '+' : ''}${e.fmt(v)}`
+      q.querySelectorAll<HTMLElement>('[data-k]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === k)))
+      $('.heroi-claro h3', q).textContent = titulo; $('.heroi-claro p', q).textContent = e.nome; $('.graf', q).replaceWith(lugar)
+      if (x.valores.length > MAX_COLUNAS) intervalo(lugar, { rotulos: t.colunas, valores: x.valores, corte: 0, fmt: mi, eixo: mi, titulo }, [0, x.valores.length - 1])
+      else colunas(lugar, x.valores.map((valor, i) => ({ rotulo: t.colunas[i].replace(/\/\d\d$/, doAno ? '' : '$&'), valor, natureza: visao === 'real' ? 'real' : 'orcado', ...(dif ? { bom: valor * lado <= 0 } : {}) })), { fmt: sinal, titulo, nomeBase: '', altura: 300 })
+    }
+    ligarAbre(q); q.onclick = (ev) => { const b = (ev.target as Element).closest<HTMLElement>('[data-k]'); if (b) mostrar(b.dataset.k!) }; mostrar('')
+    $('#a-xlsx', q).onclick = () => app.tentar(() => baixarXlsx(`analise-${medida}-${visao}-${doAno ?? 'todos'}.xlsx`, [{ nome: 'Análise', linhas: [[...linhas.map((d) => NOME[d]!), ...t.colunas, 'Total (R$ mil)'], ...t.linhas.map((l) => [...l.chaves.map((k, i) => inteiro(linhas[i], k)), ...l.valores, l.total])] }]))
   }
   pintar()
 }

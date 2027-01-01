@@ -160,7 +160,7 @@
 .rm-cartao > header { display: flex; align-items: flex-start; gap: var(--e3); }
 .rm-cartao > header > div { flex: 1; min-width: 0; }
 .rm-cartao h3 { font: var(--t-rotulo); color: var(--texto-2); }
-.rm-cartao .resposta { font: var(--t-destaque); letter-spacing: -.01em; text-wrap: balance; }
+.rm-cartao .resposta:empty { display: none; } .rm-cartao .resposta { font: var(--t-destaque); letter-spacing: -.01em; text-wrap: balance; }
 .rm-graf { position: relative; min-width: 0; flex: 1; }
 .rm-graf > svg { display: block; width: 100%; height: auto; overflow: visible; }
 .rm-graf text { font: 600 13px/1 var(--f-texto); fill: var(--texto-2); font-variant-numeric: tabular-nums; }
@@ -268,3 +268,42 @@
 .rm-vidro.rm-circulo, .rm-vidro.rm-pilula { color: var(--vidro-texto); }
 @media (max-width: 960px) { .rm-calor { min-width: 860px; } .rm-rola:has(> .rm-calor) { scroll-padding-left: calc(var(--fixa) + 6px); } .rm-calor tr > :first-child { box-shadow: 0 0 0 3px var(--sup); } }
 @media (max-width: 640px) { .rm-calor { min-width: 790px; } .rm-calor tbody th, .rm-calor thead th:first-child { width: 128px; } }
+
+/* Efeitos sobre um total: uma linha por efeito, a barra diz o tamanho e a cor diz se ajudou ou pesou */
+.rm-efeitos { list-style: none; margin: 0; padding: 0; } .rm-efeitos li + li { border-top: 1px solid var(--linha); }
+.rm-efeitos li > :first-child, .rm-efeitos li > button { display: grid; grid-template-columns: minmax(0, 12rem) minmax(40px, 1fr) 8.5rem 18px; gap: 12px; align-items: center; width: 100%; min-height: 48px; padding: 4px; border: 0; background: none; font: var(--t-rotulo); text-align: left; color: inherit; }
+.rm-efeitos button { cursor: pointer; } .rm-efeitos button:hover { background: var(--sup-2); }
+.rm-efeitos .trilho, .rm-medido .trilho { display: block; height: 12px; border-radius: 3px; } .rm-efeitos i, .rm-medido i { display: block; height: 100%; min-width: 3px; border-radius: 3px; }
+.rm-efeitos b { text-align: right; font: 800 1.0625rem/1.25rem var(--f-titulo); white-space: nowrap; }
+.rm-totais { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font: var(--t-rotulo); } .rm-totais b { font: 800 1.0625rem/1.25rem var(--f-titulo); } .rm-totais > span { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 560px) { .rm-efeitos li > :first-child, .rm-efeitos li > button { grid-template-columns: 1fr auto 18px; } .rm-efeitos .trilho { grid-column: 1 / -1; grid-row: 2; } }
+
+/* Barra com o número ao lado, dentro de uma célula */
+.rm-medido { display: flex; align-items: center; justify-content: flex-end; gap: 10px; } .rm-medido .trilho { flex: 1; max-width: 220px; min-width: 24px; } .rm-medido b { min-width: 6.5ch; text-align: right; font-weight: 700; }
+.rm-efeitos i.bom, .rm-medido i.bom { background: var(--favor); } .rm-efeitos i.ruim, .rm-medido i.ruim { background: var(--desfavor); }
+.rm-medido i.real { background: var(--s-real); } .rm-medido i.orcado { border: 2px solid var(--s-base); box-sizing: border-box; } .rm-medido i.neutro { background: none; }
+/* No fundo escuro a barra vermelha ou verde ganha o contorno branco da marca */
+[data-superficie="marinho"], [data-superficie="azul"] { & :is(.rm-efeitos, .rm-medido) i:is(.bom, .ruim) { box-shadow: 0 0 0 1px #fff; } }
+/* Verde ganha, vermelho perde: no claro o número também leva a cor */
+.rm-efeitos b.bom, .rm-medido b.bom { color: var(--dif-bom); } .rm-efeitos b.ruim, .rm-medido b.ruim { color: var(--dif-ruim); }
+
+/* Tabela de leitura: poucas colunas, linha alta, toda a linha é o alvo */
+.rm-tabela.lida td, .rm-tabela.lida tbody th { height: 52px; } .rm-tabela.lida tbody tr { position: relative; cursor: pointer; }
+.rm-tabela.lida :is(.ver, .abre) { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 4px 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; white-space: normal; cursor: pointer; }
+.rm-tabela.lida :is(.ver, .abre)::after { content: ""; position: absolute; inset: 0; } .rm-tabela.lida .rm-numero { position: relative; z-index: 1; }
+.rm-tabela.lida small { display: block; font: var(--t-legenda); color: var(--texto-2); } .rm-tabela.lida tr.filha > :first-child { padding-left: 28px; } .rm-tabela.lida tr.forte > * { font-weight: 800; }
+.rm-tabela.lida [aria-pressed="true"] { font-weight: 800; } .rm-tabela.lida tr:has([aria-pressed="true"]) > * { background: var(--sup-2); }
+/* No celular cada linha vira um bloco: o nome em cima, os números embaixo, nada escondido de lado */
+@media (max-width: 640px) {
+  .rm-tabela.lida, .rm-tabela.lida > tbody { display: block; } .rm-tabela.lida thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .rm-tabela.lida tbody tr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; padding: 6px 0; border-bottom: 1px solid var(--linha); }
+  .rm-tabela.lida tbody tr > * { height: auto; padding: 2px 4px; border: 0; } .rm-tabela.lida tbody tr > :first-child { flex: 1 0 100%; white-space: normal; } .rm-tabela.lida tbody tr > :last-child:empty { display: none; }
+  .rm-tabela.lida .rm-medido .trilho { display: none; } .rm-tabela.lida .rm-medido b { min-width: 0; text-align: left; } .rm-tabela.lida :is(.ver, .abre) { min-height: 32px; }
+}
+/* Os outros botões da linha ficam por cima da área clicável do nome */
+.rm-tabela.lida td :is(button, a) { position: relative; z-index: 1; }
+/* Quanto do contorno orçado já se realizou */
+.rm-medido u { display: block; height: 100%; background: var(--s-real); text-decoration: none; }
+:is([data-superficie="marinho"], [data-superficie="azul"], :root[data-tema="marinho"] .rm-painel) :is(.rm-efeitos, .rm-medido) b:is(.bom, .ruim) { padding: 2px 8px; border-radius: var(--r-icone); color: #fff; background: var(--favor); }
+:is([data-superficie="marinho"], [data-superficie="azul"], :root[data-tema="marinho"] .rm-painel) :is(.rm-efeitos, .rm-medido) b.ruim { background: var(--desfavor); }
+.rm-efeitos b { justify-self: end; }

@@ -82,3 +82,9 @@ export function desvios(c: Contas): Desvio[] {
     return { chave, conta: d.conta, cc: d.cc, nome: d.nome, rubrica: d.rubrica, orc, real, dif: real - orc, pede: real > orc * (1 + LIMITE_DESVIO), linha: d, realizado }
   }).sort((a, b) => b.dif - a.dif)
 }
+/** Quantas contas bastam para explicar 80% do que passou do orçado (TL-24). Economia não entra. */
+export function concentracao(ds: Pick<Desvio, 'dif'>[]) {
+  const mais = ds.map((d) => d.dif).filter((v) => v > 0.5).sort((a, b) => b - a), total = soma(mais); let n = 0, s = 0
+  while (n < mais.length && s < total * 0.8) s += mais[n++]
+  return { n, de: mais.length, parte: total ? s / total : 0 }
+}

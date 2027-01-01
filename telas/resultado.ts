@@ -1,16 +1,17 @@
 // Resultado: por que o resultado mudou, se o plano respeita os limites, os três demonstrativos e para onde vai a receita.
 import type { Plano } from '../src/dominio/plano'
-import { fmt, fmtPct, lerNumero, mesCurto, nomeMes, semQuebra } from '../src/analise/format'
+import { fmt, lerNumero, mesCurto, nomeMes, semQuebra } from '../src/analise/format'
 import { formatarMetrica, METRICAS, reais, serieMetrica } from '../src/analise/alertas'
 import { marcosDaConcessao } from '../src/analise/marcos'
 import { ALERTAS_EXEMPLO } from '../src/analise/tipos'
 import { pode, salvarAlertas, type MetricaAlerta, type RegraAlerta } from '../src/gestao/gestao'
 import { BALANCO, DRE, FLUXO, serieAnual, serieMensal } from '../src/analise/relatorio'
 import { baixarXlsx } from '../src/exportar/baixar'
+import { colunas } from '../design-system/graficos'
 import { ic } from '../design-system/icones'
 import { abas, campo, el, esc, etiqueta, folha, natureza, seletor, situacao } from '../design-system/pecas'
 import type { App } from './app'
-import { $, kpiDe, kpis, ligarAbre, limites, mi, paraOndeVai, ponteDoLiquido, tabelaRubricas, type Rubrica } from './blocos'
+import { $, curtoEm, kpiDe, kpis, limites, marcarSerie, mi, paraOndeVai, ponteDoLiquido, tabelaConta, tabelaRubricas, type Rubrica } from './blocos'
 import { desvioEmFrase, desvios, folhasDe, linhaDe, nomeDe, valorDe, type Contas } from './contas'
 import { chaveDesvio, frase, grupoDe, justificativaDe } from './regras'
 
@@ -19,16 +20,28 @@ const NOMES: Record<Demo, string> = { dre: 'DRE', fluxo: 'Caixa', balanco: 'Bala
 /** Linhas de cada demonstrativo, com as partes penduradas no total. Linha zerada no plano inteiro não aparece. */
 function rubricas(c: Contas, d: Demo): Rubrica[] {
   const viva = (cod: string) => [c.plano, c.real].some((p) => serieMensal(p, linhaDe(cod)).some((v) => Math.abs(v) > 0.05)), com = (pai: string, cods: string[]): Rubrica[] => [{ cod: pai }, ...cods.filter(viva).map((cod) => ({ cod, pai }))]
-  if (d === 'dre') return [...com('DRE100', folhasDe('DRE100')), ...com('DRE130', folhasDe('DRE130')), ...com('DRE200', folhasDe('DRE200')), { cod: 'DRE910' }, { cod: 'DRE300' }, ...com('DRE700', ['DRE501', ...folhasDe('DRE600')]), { cod: 'DRE810' }, { cod: 'DRE821' }, { cod: 'DRE823' }, { cod: 'DRE900' }, { cod: 'DRE920' }]
+  if (d === 'dre') return [...com('DRE100', folhasDe('DRE100')), ...com('DRE130', folhasDe('DRE130')), ...com('DRE200', folhasDe('DRE200')), { cod: 'DRE910' }, { cod: 'DRE300' }, ...com('DRE700', ['DRE501', ...folhasDe('DRE600')]), { cod: 'DRE810' }, { cod: 'DRE821' }, { cod: 'DRE823' }, { cod: 'DRE900' }]
   if (d === 'fluxo') return FLUXO.filter((l) => l.total || viva(l.cod)).map((l) => ({ cod: l.cod }))
   return BALANCO.filter((l) => l.cod !== 'check' && (l.total || viva(l.cod))).map((l) => ({ cod: l.cod, grupo: l.grupo, ...(l.cod === 'emprestimosCurto' || l.cod === 'emprestimosLongo' ? { pai: 'emprestimos' } : {}) }))
 }
 
-interface Coluna { nome: string; de: number; fim: number; plano: Plano; tipo: 'real' | 'projetado' | 'orcado' }
-function tabelaSerie(linhas: Rubrica[], colunas: Coluna[], grupos: { html: string; n: number }[]) {
-  const t = el(`<div class="rm-rola"><table class="rm-tabela serie"><thead><tr><td></td>${grupos.map((g) => `<th scope="colgroup" colspan="${g.n}">${g.html}</th>`).join('')}</tr><tr><th scope="col">R$ mil</th>${colunas.map((k) => `<th scope="col">${esc(k.nome)}</th>`).join('')}</tr></thead><tbody>${linhas.map(({ cod, pai, grupo }) => { const filhas = linhas.some((l) => l.pai === cod); return `${grupo ? `<tr class="grupo"><th colspan="${colunas.length + 1}">${esc(grupo)}</th></tr>` : ''}<tr class="${pai ? 'filha' : linhaDe(cod).total ? 'total' : ''}"${pai ? ` data-pai="${pai}" hidden` : ''}><th scope="row">${filhas ? `<button type="button" class="abre" aria-expanded="false" data-abre="${cod}">${ic('adiante', 14)}${nomeDe(cod)}</button>` : nomeDe(cod)}</th>${colunas.map((k) => { const v = valorDe(k.plano, cod, k.de, k.fim); return `<td><button type="button" class="rm-numero" data-origem="${cod}" data-tipo="${k.tipo}" data-de="${k.de}" data-fim="${k.fim}" aria-haspopup="dialog">${cod === 'DRE920' ? fmtPct(v) : fmt(v)}</button></td>` }).join('')}</tr>` }).join('')}</tbody></table></div>`)
-  ligarAbre(t)
-  return t
+interface Ponto { nome: string; de: number; fim: number; plano: Plano; tipo: 'real' | 'projetado' | 'orcado' }
+const escolhida: Record<Demo, string> = { dre: 'DRE910', fluxo: 'saldoFinal', balanco: '' }
+/** No tempo, a lista escolhe a linha e o gráfico mostra: um número por linha em vez de uma grade (TL-25). */
+function noTempo(c: Contas, d: Demo, linhas: Rubrica[], pontos: Ponto[], quando: string) {
+  const r = el(`<div class="comando"><div class="lista"></div><div class="heroi-claro"><div class="alto"><h3 class="t-destaque" aria-live="polite"></h3><div class="rm-legenda">${[...new Set(pontos.map((p) => p.tipo))].map(natureza).join('')}${pontos[0].tipo === 'orcado' ? '' : natureza('orcado')}</div></div><div class="graf"></div><p class="t-legenda t-2"></p></div></div>`), ano0 = c.ano0
+  if (!linhas.some((l) => l.cod === escolhida[d])) escolhida[d] = (linhas.find((l) => linhaDe(l.cod).total) ?? linhas[0]).cod
+  const pintar = () => {
+    const cod = escolhida[d], aberta = linhas.find((l) => l.cod === cod)?.pai ?? cod, vis = linhas.filter((l) => !l.pai || l.pai === aberta), primeiro = pontos[0], ultimo = pontos.at(-1)!, doMes = primeiro.fim - primeiro.de === 1
+    $('.lista', r).innerHTML = tabelaConta(['', doMes ? String(ano0) : primeiro.nome, ...(doMes ? [] : [ultimo.nome])], vis.map((l) => ({ id: l.cod, nome: nomeDe(l.cod), filha: !!l.pai, grupo: l.grupo, valor: mi(valorDe(primeiro.plano, l.cod, primeiro.de, doMes ? 12 : primeiro.fim)), dif: doMes ? undefined : mi(valorDe(ultimo.plano, l.cod, ultimo.de, ultimo.fim)) })))
+    marcarSerie(r, cod)
+    const vs = pontos.map((p) => valorDe(p.plano, cod, p.de, p.fim)), base = doMes ? pontos.map((p) => valorDe(c.plano, cod, p.de, p.fim)) : [], e = curtoEm([...vs, ...base])
+    $('h3', r).textContent = semQuebra(`${nomeDe(cod)} ${quando}`); $('p', r).textContent = e.nome
+    const novo = el('<div class="graf"></div>'); $('.graf', r).replaceWith(novo)
+    colunas(novo, vs.map((valor, i) => ({ rotulo: pontos[i].nome, valor, natureza: pontos[i].tipo, ...(doMes ? { base: base[i] } : {}) })), { fmt: e.fmt, titulo: `${nomeDe(cod)} ${quando}`, nomeBase: 'Orçado', altura: 340 })
+  }
+  r.onclick = (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-serie]'); if (!b) return; escolhida[d] = b.dataset.serie!; pintar(); $(`[data-serie="${escolhida[d]}"]`, r).focus({ preventScroll: true }) }
+  return { raiz: r, pintar }
 }
 
 function exportar(app: App) {
@@ -41,7 +54,7 @@ let demo: Demo = 'dre', periodo = 'ate'
 export function telaResultado(app: App, s: HTMLElement) {
   if (app.chegada?.tipo === 'caixa') { demo = 'fluxo'; periodo = 'ano' } // a captação é uma linha do caixa, ano a ano
   app.chegada = undefined
-  const { c } = app, { ano0, corte } = c, vai = paraOndeVai(c), lim = limites(c), ponte = ponteDoLiquido(c, 420), [r, o] = [c.real, c.plano].map((p) => valorDe(p, 'DRE900', 0, corte))
+  const { c } = app, { ano0, corte } = c, vai = paraOndeVai(c), lim = limites(c), ponte = ponteDoLiquido(c), [r, o] = [c.real, c.plano].map((p) => valorDe(p, 'DRE900', 0, corte))
   const topo = app.cabeca(`Resultado de ${ano0}`, desvioEmFrase('Resultado líquido', r, o), { corte: true })
   topo.insertAdjacentHTML('beforeend', kpis([kpiDe(c, 'Receita', 'DRE100'), kpiDe(c, 'EBITDA', 'DRE910'), kpiDe(c, 'Margem EBITDA', 'DRE920'), kpiDe(c, 'Resultado líquido', 'DRE900'), kpiDe(c, `Caixa no fim de ${nomeMes(corte - 1)}`, 'saldoFinal')]))
   const causa = el('<div class="g g95"></div>'); causa.append(ponte.raiz, lim.raiz); s.append(topo, causa); ponte.pintar(); lim.pintar()
@@ -54,10 +67,11 @@ export function telaResultado(app: App, s: HTMLElement) {
   const pintar = () => {
     const ls = rubricas(c, demo), anos = Math.floor(c.plano.meses / 12)
     const bate = (demo === 'balanco' ? c.plano.resultado.check : []).every((x) => Math.abs(x) < 0.01)
-    $('#d-pe', p).innerHTML = demo === 'balanco' ? situacao(bate ? 'aprovado' : 'divergente', bate ? `Ativo e passivo conferem nos ${c.plano.meses} meses` : 'Ativo e passivo não conferem') : 'Valores em R$ mil'
-    lugar.replaceChildren(periodo === 'ate' ? tabelaRubricas(c, ls, { cor: demo, estado: demo === 'dre' ? (cod) => { const n = porRubrica.get(cod); return n ? `<button type="button" class="como-selo" data-custos>${situacao('pendente', `${n} a justificar`)}</button>` : '' } : undefined })
-      : periodo === 'mes' ? tabelaSerie(ls, [...Array.from({ length: 12 }, (_, i): Coluna => ({ nome: nomeMes(i), de: i, fim: i + 1, plano: c.previsto, tipo: i < corte ? 'real' : 'projetado' })), { nome: String(ano0), de: 0, fim: 12, plano: c.previsto, tipo: 'projetado' }], [{ html: natureza('real'), n: corte }, { html: natureza('projetado'), n: 13 - corte }])
-        : tabelaSerie(ls, Array.from({ length: anos }, (_, i): Coluna => ({ nome: String(ano0 + i), de: i * 12, fim: i * 12 + 12, plano: c.plano, tipo: 'orcado' })), [{ html: natureza('orcado'), n: anos }]))
+    $('#d-pe', p).innerHTML = demo === 'balanco' ? situacao(bate ? 'aprovado' : 'divergente', bate ? `Ativo e passivo conferem nos ${c.plano.meses} meses` : 'Ativo e passivo não conferem') : ''
+    if (periodo === 'ate') { lugar.replaceChildren(tabelaRubricas(c, ls, { cor: demo, nota: (cod) => { const n = demo === 'dre' && porRubrica.get(cod); return n ? `<button type="button" class="como-selo" data-custos>${situacao('pendente', `${n} a justificar`)}</button>` : '' } })); return }
+    const t = periodo === 'mes' ? noTempo(c, demo, ls, Array.from({ length: 12 }, (_, i): Ponto => ({ nome: nomeMes(i), de: i, fim: i + 1, plano: c.previsto, tipo: i < corte ? 'real' : 'projetado' })), `em ${ano0}, mês a mês`)
+      : noTempo(c, demo, ls, Array.from({ length: anos }, (_, i): Ponto => ({ nome: String(ano0 + i), de: i * 12, fim: i * 12 + 12, plano: c.plano, tipo: 'orcado' })), `de ${ano0} a ${ano0 + anos - 1}`)
+    lugar.replaceChildren(t.raiz); t.pintar()
   }
   $('#d-qual', p).append(abas((Object.keys(NOMES) as Demo[]).map((v) => ({ v, nome: NOMES[v] })), { rotulo: 'Demonstrativo', valor: demo, aoMudar: (v) => { demo = v as Demo; pintar() } }))
   $('#d-quando', p).append(abas([{ v: 'ate', nome: `Até ${nomeMes(corte - 1)}` }, { v: 'mes', nome: 'Por mês' }, { v: 'ano', nome: 'Por ano' }], { rotulo: 'Período', valor: periodo, escolha: true, aoMudar: (v) => { periodo = v; pintar() } }))
@@ -70,13 +84,13 @@ export function telaResultado(app: App, s: HTMLElement) {
 
 /** O que já está marcado até o fim da concessão, com o EBITDA do ano em que acontece. */
 function marcos(c: Contas) {
-  const ms = marcosDaConcessao(c.plano), fim = ms.at(-1)
-  return el(`<div class="rm-painel rm-cartao"><header><div><h3>O que vem até o fim do plano?</h3><p class="resposta">${ms.length ? `${ms.length} ${ms.length === 1 ? 'marco' : 'marcos'}, o último em ${Math.floor(fim!.t)}.` : 'Nenhum marco no período.'}</p></div></header><ol class="marcos">${ms.map((m) => { const ano = Math.floor(m.t), i = (ano - c.ano0) * 12; return `<li><b>${ano}</b><span>${esc(m.rot)}</span><span class="t-rotulo t-2">EBITDA <button type="button" class="rm-numero" data-origem="DRE910" data-tipo="orcado" data-de="${i}" data-fim="${i + 12}" aria-haspopup="dialog">${mi(valorDe(c.plano, 'DRE910', i, i + 12))}</button></span></li>` }).join('')}</ol></div>`)
+  const ms = marcosDaConcessao(c.plano)
+  return el(`<div class="rm-painel rm-cartao"><header><div><h3>Marcos da concessão</h3></div></header><ol class="marcos">${ms.map((m) => { const ano = Math.floor(m.t), i = (ano - c.ano0) * 12; return `<li><b>${ano}</b><span>${esc(m.rot)}</span><span class="t-rotulo t-2">EBITDA <button type="button" class="rm-numero" data-origem="DRE910" data-tipo="orcado" data-de="${i}" data-fim="${i + 12}" aria-haspopup="dialog">${mi(valorDe(c.plano, 'DRE910', i, i + 12))}</button></span></li>` }).join('')}</ol></div>`)
 }
 /** As duas empresas somadas, sem o que uma cobra da outra (TL-17). */
 function grupo(c: Contas) {
   const g = grupoDe(c.plano), linhas = [['Receita', 'receita', -g.entre, 'DRE100'], ['Custos', 'custo', -g.entre, 'DRE200'], ['Resultado líquido', 'resultadoLiquido', 0, 'DRE900']] as const
-  return el(`<div class="rm-painel rm-cartao grupo"><header><div><h3>E o grupo, com a ${esc(g.nome)}?</h3><p class="resposta">${semQuebra(reais(g.grupo.resultadoLiquido))} de resultado em ${c.ano0}.</p></div>${etiqueta('Empresa de exemplo')}</header><div class="rm-rola"><table class="rm-tabela empilha"><thead><tr><th scope="col">R$ mil</th><th scope="col">Concessionária</th><th scope="col">Serviços</th><th scope="col">Entre elas</th><th scope="col">Grupo</th></tr></thead><tbody>${linhas.map(([n, k, e, cod]) => `<tr class="${k === 'resultadoLiquido' ? 'total' : ''}"><th scope="row">${n}</th><td data-nome="Concessionária"><button type="button" class="rm-numero" data-origem="${cod}" data-tipo="orcado" data-de="0" data-fim="12" aria-haspopup="dialog">${fmt(g.concessionaria[k])}</button></td><td data-nome="Serviços">${fmt(g.servicos[k])}</td><td data-nome="Entre elas">${fmt(e)}</td><td data-nome="Grupo"><b>${fmt(g.grupo[k])}</b></td></tr>`).join('')}</tbody></table></div><p class="t-legenda t-2">${g.fechado ? `"Entre elas" tira do grupo os ${semQuebra(reais(g.entre))} que a ${esc(g.nome)} cobra da concessionária.` : 'O que uma empresa lançou contra a outra não bate: confira a conta de serviços.'} A participação de outros sócios ainda não entra.</p></div>`)
+  return el(`<div class="rm-painel rm-cartao grupo"><header><div><h3>Grupo com ${esc(g.nome)}</h3></div>${etiqueta('Empresa de exemplo')}</header><div class="rm-rola"><table class="rm-tabela empilha"><thead><tr><th scope="col"></th><th scope="col">Concessionária</th><th scope="col">Serviços</th><th scope="col">Entre elas</th><th scope="col">Grupo</th></tr></thead><tbody>${linhas.map(([n, k, e, cod]) => `<tr class="${k === 'resultadoLiquido' ? 'total' : ''}"><th scope="row">${n}</th><td data-nome="Concessionária"><button type="button" class="rm-numero" data-origem="${cod}" data-tipo="orcado" data-de="0" data-fim="12" aria-haspopup="dialog">${mi(g.concessionaria[k])}</button></td><td data-nome="Serviços">${mi(g.servicos[k])}</td><td data-nome="Entre elas">${mi(e)}</td><td data-nome="Grupo"><b>${mi(g.grupo[k])}</b></td></tr>`).join('')}</tbody></table></div><p class="t-legenda t-2">${g.fechado ? `Entre elas: ${semQuebra(reais(g.entre))} cobrados da concessionária.` : 'O que uma empresa lançou contra a outra não bate: confira a conta de serviços.'} Sem a participação de outros sócios.</p></div>`)
 }
 
 /** Os limites valem para todas as versões. Percentual e vezes são digitados como a pessoa lê. */
