@@ -1,0 +1,101 @@
+// Versões: em que etapa está, de quem é a vez, o que mudou e quem mudou.
+import { calcularPlano } from '../src/dominio/plano'
+import { diferencasPremissas } from '../src/dominio/diferencas'
+import { USUARIOS_DEMO } from '../src/dominio/usuarios'
+import { reais } from '../src/analise/alertas'
+import { dataHora, fmt, semQuebra } from '../src/analise/format'
+import { aprovar, avancar, definirCalendario, definirOficial, novaVersaoDe, pode, reprovar, type Estado, type Versao } from '../src/gestao/gestao'
+import { tabelaHtml } from '../design-system/graficos'
+import { ic } from '../design-system/icones'
+import { campo, deslizar, el, esc, etapas, folha, seletor, situacao } from '../design-system/pecas'
+import type { App } from './app'
+import { $, num, ponteQueAbre } from './blocos'
+import { nomeDe, valorDe } from './contas'
+import { anosComuns, auditoriaVisivel, descreverRegistro, ETAPAS_DE, frase, GRUPOS, lerData, novoId, ponteVersoes, proximoPasso, situacaoCurta } from './regras'
+
+const CURTO: Record<Versao['situacao'], string> = { 'Em preparação': 'Preparação', Aberta: 'Aberta', 'Em consolidação': 'Consolidação', 'Em aprovação da Gerência': 'Gerência', 'Em demonstrativos': 'Demonstrativos', 'Em aprovação da Diretoria': 'Diretoria', 'Em aprovação do Conselho': 'Conselho', Aprovada: 'Aprovada' }
+const selo = (v: Versao) => (v.situacao === 'Aprovada' ? situacao('aprovado', 'Aprovada') : v.situacao.startsWith('Em aprovação') ? situacao('pendente', situacaoCurta(v.situacao)) : `<span class="rm-estado">${ic('editar', 16)}${esc(v.situacao)}</span>`)
+const br = (iso: string) => iso.split('-').reverse().join('/')
+
+/** Folha com campos e um botão: devolve o erro da ação embaixo do primeiro campo. */
+function pedir(app: App, titulo: string, texto: string, campos: ReturnType<typeof campo>[], botao: string, acao: () => void, extra?: HTMLElement) {
+  const f = folha(titulo, texto ? `<p>${esc(texto)}</p>` : '', app.raiz), b = el<HTMLButtonElement>(botao)
+  b.onclick = () => { campos.forEach((c) => c.erro()); try { acao(); f.close() } catch (x) { campos[0].erro(frase(x)); campos[0].entrada.focus() } }
+  f.lastElementChild!.append(...campos.map((c) => c.raiz), ...(extra ? [extra] : []), b); campos[0].entrada.focus()
+}
+
+const POR_PAGINA = 20
+export function telaVersoes(app: App, s: HTMLElement) {
+  const { v, u } = app, macro = pode(u.perfil, 'consultarDemonstrativos'), dona = pode(u.perfil, 'abrirPlanejamento'), nomeU = (id: string) => (app.e.usuarios ?? USUARIOS_DEMO).find((x) => x.id === id)?.nome ?? id
+  s.append(app.cabeca('Versões'))
+
+  const g = el(`<div class="g g410"><div class="g" style="align-content:start"><ul class="rm-lista versoes">${app.e.versoes.map((x) => `<li><button type="button" class="rm-linha" data-v="${esc(x.id)}"${x.id === v.id ? ' aria-current="true"' : ''}><span class="nome">${esc(x.nome)}${x.oficial ? '<small class="t-legenda">Oficial</small>' : ''}</span>${selo(x)}</button></li>`).join('')}</ul>
+    <div class="rm-painel"><h2 class="t-rotulo t-2">Calendário de planejamento</h2><p class="t-destaque" style="margin:4px 0 0">${br(app.e.calendario.inicio)} a ${br(app.e.calendario.fim)}</p><div id="v-cal"></div></div></div>
+    <div class="rm-painel detalhe"><div class="sub"><h2 class="t-titulo">${esc(v.nome)}</h2>${selo(v)}</div>${etapas(ETAPAS_DE(v).map((x) => CURTO[x]), ETAPAS_DE(v).indexOf(v.situacao))}<div id="v-nums"></div><div id="v-passo"></div><div class="linha" id="v-mais"></div></div></div>`)
+  s.append(g)
+  g.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => { b.onclick = () => app.ir('versoes', b.dataset.v) })
+  if (dona) {
+    const b = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro pequeno" style="margin-top:12px">${ic('calendario', 16)}Alterar</button>`)
+    b.onclick = () => { const i = campo({ rotulo: 'Início', valor: br(app.e.calendario.inicio) }), f = campo({ rotulo: 'Fim', valor: br(app.e.calendario.fim) }); pedir(app, 'Calendário de planejamento', 'Fora destas datas ninguém lança nem altera premissas.', [i, f], `<button type="button" class="rm-bt" style="justify-self:start">${ic('salvar', 18)}Gravar</button>`, () => app.gravar(definirCalendario(app.e, u, { inicio: lerData(i.texto()), fim: lerData(f.texto()) }, { agora: app.agora() }), { recado: 'Calendário gravado.' })) }
+    $('#v-cal', g).append(b)
+  }
+  const c = app.c
+  if (macro) $('#v-nums', g).innerHTML = `<div class="g g3">${([['EBITDA', 'DRE910'], ['Resultado líquido', 'DRE900'], ['Caixa em dezembro', 'saldoFinal']] as const).map(([n, cod]) => `<div class="rm-grupo"><h3 class="t-rotulo t-2">${n} de ${c.ano0}</h3><button type="button" class="rm-numero t-destaque" data-origem="${cod}" data-tipo="orcado" data-de="0" data-fim="12" aria-haspopup="dialog">${num(valorDe(c.plano, cod, 0, 12))}</button></div>`).join('')}</div>`
+
+  // Próximo passo: uma ação principal, só para o dono da etapa
+  const passo = proximoPasso(v, u.perfil), lugar = $('#v-passo', g), ultima = app.e.aprovacoes.findLast((a) => a.versaoId === v.id), fecha = c.plano.resultado.check.every((x) => Math.abs(x) < 0.01)
+  if (ultima?.decisao === 'reprovou' && v.situacao !== 'Aprovada') lugar.append(el(`<blockquote class="fala"><p>${situacao('recusado', `Devolvida pela ${ultima.nivel}`.replace('pela Conselho', 'pelo Conselho'))}</p><p>${esc(ultima.motivo)}</p><footer class="t-legenda t-2">${esc(nomeU(ultima.usuario))}, ${dataHora(ultima.em)}</footer></blockquote>`))
+  const mudar = (e: Estado, texto: string) => app.gravar(e, { recado: texto })
+  if (!passo) lugar.append(el(`<p class="linha">${situacao('bloqueado')}<span>Aprovada não muda. Para alterar, crie uma nova versão a partir dela.</span></p>`))
+  else if ('espera' in passo) lugar.append(el(`<p class="linha">${ic('pendente', 22)}<span>Agora é com ${esc(passo.espera)}.</span></p>`))
+  else if (passo.acao !== 'decidir') {
+    const acao = passo.acao, b = el<HTMLButtonElement>(`<button type="button" class="rm-bt">${ic('direita', 18)}${esc(passo.nome)}</button>`), l = el('<div class="linha"></div>')
+    b.onclick = () => app.tentar(() => { const e = avancar(app.e, v.id, u, acao, { agora: app.agora(), checkZero: fecha }); mudar(e, `${v.nome}: ${situacaoCurta(e.versoes.find((x) => x.id === v.id)!.situacao).toLowerCase()}.`) })
+    l.append(b); if (acao === 'enviarParaAprovacao') l.append(el(`<span>${situacao(fecha ? 'aprovado' : 'divergente', fecha ? 'Balanço confere' : 'Balanço não fecha')}</span>`))
+    lugar.append(l)
+  } else {
+    // Quem elaborou não aprova: o ensaio diz isso antes de a pessoa deslizar.
+    let motivo = ''; try { aprovar(app.e, v.id, u, { agora: app.agora() }) } catch (x) { motivo = frase(x) }
+    const l = el('<div class="linha"></div>')
+    if (motivo) l.append(el(`<p class="linha">${situacao('bloqueado')}<span>${esc(motivo)}</span></p>`))
+    else {
+      const d = deslizar({ frase: 'Deslize para aprovar', feito: 'Aprovado', aoAprovar: () => setTimeout(() => app.tentar(() => mudar(aprovar(app.e, v.id, u, { agora: app.agora() }), `${v.nome} aprovada.`)), 600) }), b = el<HTMLButtonElement>('<button type="button" class="rm-bt secundario">Aprovar</button>'), nao = el<HTMLButtonElement>(`<button type="button" class="rm-bt perigo-leve">${ic('voltar', 18)}Devolver</button>`)
+      b.onclick = () => { if (b.dataset.certo) { b.disabled = nao.disabled = true; d.aprovar() } else { b.dataset.certo = '1'; b.textContent = 'Confirmar aprovação' } }; b.onblur = () => { if (!b.disabled) { delete b.dataset.certo; b.textContent = 'Aprovar' } }
+      nao.onclick = () => {
+        const m = campo({ rotulo: 'Motivo', linhas: 3 }), gerencia = u.perfil === 'gerencia', mods = el(`<fieldset class="marcas"><legend class="t-rotulo">O que reabre</legend>${Object.values(GRUPOS).map((x) => `<button type="button" class="rm-bt neutro pequeno" aria-pressed="false">${x}</button>`).join('')}</fieldset>`)
+        mods.onclick = (e) => { const q = (e.target as Element).closest('button'); q?.setAttribute('aria-pressed', String(q.getAttribute('aria-pressed') !== 'true')) }
+        pedir(app, `Devolver ${v.nome}`, gerencia ? 'A versão volta para as áreas só nos módulos marcados.' : 'A versão volta para a Gerência.', [m], `<button type="button" class="rm-bt perigo" style="justify-self:start">${ic('voltar', 18)}Devolver</button>`, () => mudar(reprovar(app.e, v.id, u, { agora: app.agora(), motivo: m.texto(), ...(gerencia ? { modulosReabertos: [...mods.querySelectorAll('[aria-pressed="true"]')].map((x) => x.textContent!) } : {}) }), `${v.nome} devolvida.`), gerencia ? mods : undefined)
+      }
+      l.append(d.raiz, b, nao)
+    }
+    lugar.append(l)
+  }
+  if (dona) {
+    const nova = el<HTMLButtonElement>(`<button type="button" class="rm-bt ${passo ? 'neutro' : ''}">${ic('mais', 18)}Nova versão a partir desta</button>`)
+    nova.onclick = () => { const n = campo({ rotulo: 'Nome', valor: `${v.nome}, revisão` }), id = novoId(app.e); pedir(app, 'Nova versão', 'Começa em preparação, com as mesmas premissas.', [n], `<button type="button" class="rm-bt" style="justify-self:start">${ic('mais', 18)}Criar</button>`, () => { if (!n.texto()) throw new Error('dê um nome'); app.gravar(novaVersaoDe(app.e, v.id, id, n.texto(), u, { agora: app.agora() }), { quieto: true, recado: `${n.texto()} criada.` }); app.ir('versoes', id) }) }
+    $('#v-mais', g).append(nova)
+    if (v.tipo === 'orcamento' && v.situacao === 'Aprovada' && !v.oficial) { const o = el<HTMLButtonElement>(`<button type="button" class="rm-bt secundario">${ic('bandeira', 18)}Tornar oficial</button>`); o.onclick = () => app.tentar(() => mudar(definirOficial(app.e, v.id, u, { agora: app.agora() }), `${v.nome} é o orçamento oficial de ${v.ano}.`)); $('#v-mais', g).append(o) }
+  }
+
+  // Comparação com outra versão, no mesmo ano do calendário
+  const outras = app.e.versoes.filter((x) => x.id !== v.id && anosComuns(x.premissas, v.premissas).length)
+  if (macro && outras.length) {
+    const q = el('<div class="g"></div>'), filtros = el('<div class="sub"><h2 class="t-destaque">Comparar com</h2></div>'), corpo = el('<div class="g g2"></div>'); let com = outras.find((x) => x.id === v.origemId) ?? outras[0], ano = 0
+    const pintar = () => {
+      const anos = anosComuns(com.premissas, v.premissas); if (!anos.includes(ano)) ano = anos[0]
+      filtros.replaceChildren(filtros.firstElementChild!, seletor({ rotulo: 'Outra versão', icone: 'planilha', valor: com.id, opcoes: outras.map((x) => ({ v: x.id, nome: x.nome })), aoMudar: (x) => { com = outras.find((y) => y.id === x)!; pintar() } }), seletor({ rotulo: 'Ano', icone: 'calendario', valor: String(ano), opcoes: anos.map((a) => ({ v: String(a), nome: String(a) })), aoMudar: (a) => { ano = Number(a); pintar() } }))
+      const base = ponteVersoes(calcularPlano(com.premissas), c.plano, ano, com.nome, v.nome).map((e) => (e.total ? { ...e, natureza: 'orcado' as const } : e)), d = base.at(-1)!.valor - base[0].valor, difs = diferencasPremissas(com.premissas, v.premissas)
+      const ponte = ponteQueAbre({ pergunta: `O que muda no EBITDA de ${ano}?`, resposta: Math.abs(d) < 0.5 ? 'Nada: as duas dão o mesmo EBITDA.' : semQuebra(`${v.nome} dá ${reais(Math.abs(d))} a ${d > 0 ? 'mais' : 'menos'}.`), base, voltar: 'EBITDA', titulo: 'Ponte entre versões', abrir: () => null })
+      const lista = el(`<div class="rm-painel rm-cartao"><header><div><h3>Quais premissas são diferentes?</h3><p class="resposta">${difs.length ? `${difs.length} ${difs.length === 1 ? 'premissa' : 'premissas'}` : 'Nenhuma'}</p></div></header>${difs.length ? `<div class="rm-rola baixa">${tabelaHtml({ cab: ['Premissa', com.nome, v.nome], linhas: difs.slice(0, 300).map((x) => [x.rotulo, x.antes, x.depois]) })}</div>` : ''}${difs.length > 300 ? `<p class="t-legenda t-2">Mostrando 300 de ${fmt(difs.length)}</p>` : ''}</div>`)
+      corpo.replaceChildren(ponte.raiz, lista); ponte.pintar()
+    }
+    q.append(filtros, corpo); s.append(q); pintar()
+  }
+
+  const regs = auditoriaVisivel(app.e, v.id, u), contas = new Map(c.plano.detalheCustos.map((d) => [d.rubrica === 'DRE211' ? `${d.conta}/${d.cc}` : d.conta, d.nome])); let quantos = POR_PAGINA
+  const h = el('<div class="rm-painel"><h2 class="t-destaque">Histórico</h2><div></div></div>'), pintarH = () => {
+    h.lastElementChild!.innerHTML = regs.length ? `<div class="rm-rola">${tabelaHtml({ cab: ['Quando', 'Quem', 'O quê', 'Antes', 'Depois'], linhas: regs.slice(0, quantos).map((r) => [dataHora(r.em), nomeU(r.usuario), descreverRegistro(r, (k) => contas.get(k) ?? nomeDe(k)), r.anterior, r.novo]) }).replace('rm-tabela', 'rm-tabela textos')}</div>` : '<p class="t-2" style="margin-top:8px">Nenhuma mudança registrada nesta versão.</p>'
+    if (regs.length > quantos) { const b = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro pequeno" style="margin-top:12px">Mostrar mais ${Math.min(POR_PAGINA, regs.length - quantos)}</button>`); b.onclick = () => { quantos += POR_PAGINA; pintarH() }; h.lastElementChild!.append(b) }
+  }
+  pintarH(); s.append(h)
+}

@@ -4,8 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "dev": "vite",
     "test": "vitest run",
-    "build": "tsc -b",
+    "build": "tsc -b && vite build",
     "catalogo": "vite design-system",
     "catalogo:arquivo": "vite build design-system",
     "lint": "oxlint"

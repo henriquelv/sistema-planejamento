@@ -155,3 +155,37 @@ export const variacao = (texto: string, subiu: boolean, bom: boolean) => `<span 
 
 /** Realizado e orçado na mesma régua, do zero ao maior dos dois. */
 export const par = (real: number, orcado: number, fmt: (v: number) => string) => { const m = Math.max(real, orcado, 1), b = (v: number) => `${Math.max(0, (v / m) * 100).toFixed(1)}%`; return `<div class="rm-par"><span>Realizado</span><i class="real" style="width:${b(real)}"></i><b>${esc(fmt(real))}</b><span>Orçado</span><i class="orcado" style="width:${b(orcado)}"></i><b>${esc(fmt(orcado))}</b></div>` }
+
+/**
+ * Campo de texto ou número. Grava ao sair ou com Enter; Esc devolve o valor anterior. `aoMudar` devolve o motivo da recusa:
+ * o texto digitado fica na tela, com o erro embaixo, para a pessoa corrigir em vez de redigitar.
+ */
+export function campo({ rotulo, valor = '', unidade, antes, numero, linhas, travado, dica, aoMudar }: { rotulo: string; valor?: string; unidade?: string; /** Unidade que vem na frente, como R$. */ antes?: string; numero?: boolean; /** Com linhas vira campo de texto longo. */ linhas?: number; travado?: boolean; dica?: string; aoMudar?: (texto: string) => string | void }) {
+  const id = `cp${++seq}`, attr = `id="${id}" aria-describedby="${id}e" autocomplete="off"${dica ? ` placeholder="${esc(dica)}"` : ''}${travado ? ' readonly' : ''}`
+  const r = el(`<div class="rm-campo${numero ? ' numero' : ''}"><label for="${id}">${esc(rotulo)}</label><span class="caixa">${antes ? `<span>${esc(antes)}</span>` : ''}${linhas ? `<textarea ${attr} rows="${linhas}"></textarea>` : `<input type="text" ${attr}${numero ? ' inputmode="decimal"' : ''}>`}${unidade ? `<span>${esc(unidade)}</span>` : ''}</span><p class="erro" id="${id}e" role="alert" hidden></p></div>`)
+  const i = r.querySelector<HTMLInputElement>('input, textarea')!, e = r.querySelector<HTMLElement>('.erro')!
+  let atual = valor
+  i.value = valor
+  const erro = (t = '') => { e.hidden = !t; e.innerHTML = t ? ic('recusado', 16) + esc(t) : ''; if (t) i.setAttribute('aria-invalid', 'true'); else i.removeAttribute('aria-invalid') }
+  const por = (t: string) => { atual = t; i.value = t; erro() }
+  const gravar = () => { if (i.value.trim() === atual.trim()) return por(atual); const m = aoMudar?.(i.value); if (m) erro(m); else { atual = i.value; erro() } }
+  if (aoMudar) i.onchange = gravar
+  i.onkeydown = (k) => { if (k.key === 'Enter' && !linhas) { k.preventDefault(); if (aoMudar) gravar(); i.select() } else if (k.key === 'Escape' && i.value !== atual) { k.preventDefault(); k.stopPropagation(); por(atual) } }
+  if (numero) i.onfocus = () => i.select()
+  return { raiz: r, entrada: i, erro, por, texto: () => i.value.trim() }
+}
+
+/** Resposta curta a uma ação, na base da tela, com o caminho de volta quando existe. Erro fica até fechar; o resto sai em 9 segundos. */
+export function recado(texto: string, raiz: HTMLElement, { acao, erro }: { acao?: { nome: string; feito: () => void }; erro?: boolean } = {}) {
+  raiz.querySelector('.rm-recado')?.remove()
+  const r = el(`<div class="rm-recado" popover="manual" role="${erro ? 'alert' : 'status'}">${ic(erro ? 'alerta' : 'aprovado', 22)}<span>${esc(texto)}</span>${acao ? `<button type="button" class="acao">${ic('desfazer', 16)}${esc(acao.nome)}</button>` : ''}<button type="button" class="fecha" aria-label="Fechar aviso">${ic('fechar', 16)}</button></div>`)
+  let t = 0
+  const some = () => r.remove(), contar = () => { clearTimeout(t); if (!erro) t = window.setTimeout(some, 9000) }
+  r.querySelector<HTMLElement>('.fecha')!.onclick = some
+  r.querySelector<HTMLElement>('.acao')?.addEventListener('click', () => { some(); acao!.feito() })
+  r.onpointerenter = () => clearTimeout(t); r.onpointerleave = contar; r.addEventListener('focusin', () => clearTimeout(t)); r.addEventListener('focusout', contar)
+  raiz.append(r); r.showPopover(); contar()
+}
+
+/** Caminho de uma versão: o que já passou, onde está e o que falta. */
+export const etapas = (nomes: string[], atual: number) => `<ol class="rm-etapas" style="--n:${nomes.length}">${nomes.map((n, i) => `<li class="${i < atual || atual === nomes.length - 1 ? 'feita' : i === atual ? 'atual' : 'falta'}"${i === atual ? ' aria-current="step"' : ''}><i>${i < atual || atual === nomes.length - 1 ? ic('certo', 16) : ''}</i><span>${esc(n)}</span></li>`).join('')}</ol>`

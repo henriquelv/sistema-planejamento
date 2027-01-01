@@ -10,22 +10,23 @@ const ROTULOS: Record<string, string> = {
   payoutDividendos: 'Payout de dividendos', dividendoMensal: 'Dividendo mensal', caixaMinimo: 'Caixa mínimo', depreciacaoExistente: 'Depreciação dos bens existentes',
   cdiMensal: 'CDI por mês', percentualCDI: '% do CDI', percentualAplicado: '% do caixa aplicado', limiteDesvioOpex: 'Limite de desvio do Opex',
   anoInicial: 'Primeiro ano', meses: 'Meses do plano', encargos: 'Encargos', provisaoFeriasDecimo: 'Provisão de férias e 13º',
-  crescimentoQuantidade: 'Crescimento do quadro', vdm: 'VDM', issAliquota: 'ISS', aliquotaIR: 'Alíquota de IR', aliquotaCSLL: 'Alíquota da CSLL',
+  crescimentoQuantidade: 'Crescimento do quadro', vdm: 'Veículos por dia', issAliquota: 'ISS', aliquotaIR: 'Alíquota de IR', aliquotaCSLL: 'Alíquota da CSLL',
   aliquotaAdicional: 'Adicional de IR', manual: 'Prazo manual', avi: 'Prazo AVI', acessoria: 'Prazo acessório', fimConcessao: 'Fim da concessão',
   realizadoNoPeriodo: 'Realizado do período', indice: 'Índice', principal: 'Principal', taxaAnual: 'Taxa anual', prazoMeses: 'Prazo (meses)',
   carenciaMeses: 'Carência (meses)', valor: 'Valor', inicio: 'Início', fim: 'Fim', percentual: 'Dissídio', mesDataBase: 'Mês da data-base',
   indiceAno2: 'Índice do 2º ano', pagamentoFracionado: 'Prazo de pagamento', porAno: 'Por ano', quantidadeMes: 'Quantitativo por mês', crescimentoQuadro: 'Crescimento do quadro',
-  quantidade: 'Quantidade', salario: 'Salário', beneficios: 'Benefícios', aliquota: 'Alíquota',
+  quantidade: 'Quantidade', salario: 'Salário', beneficios: 'Benefícios', aliquota: 'Alíquota', indiceAcessoria: 'Reajuste da receita acessória', pct: 'Parte da receita', justificativa: 'Justificativa',
 }
 const GRUPOS: Record<string, string> = {
   pracas: 'Praça', contratos: 'Contrato', opex: 'Opex', investimentos: 'Investimento', sindicatos: 'Sindicato', linhas: 'Folha',
-  ajustesPrazo: 'Ajuste de prazo', indicadores: 'Indicador', ajustesVdm: 'Ajuste de VDM', vigencias: 'Vigência', sazonalidade: 'Sazonalidade',
+  ajustesPrazo: 'Ajuste de prazo', indicadores: 'Indicador', ajustesVdm: 'Ajuste de tráfego', vigencias: 'Vigência', sazonalidade: 'Sazonalidade',
 }
 
 const humanizar = (k: string) => ROTULOS[k] ?? (k.includes(' ') ? k : k.replace(/([A-Z])/g, ' $1').toLowerCase().replace(/^./, (c) => c.toUpperCase()))
 const SEM_MILHAR = new Set(['anoInicial', 'mesReajuste', 'mesDataBase', 'meses', 'prazoMeses', 'carenciaMeses'])
 const EM_REAIS = new Set(['tarifaLeve']) // valores em R$ por passagem: sempre duas casas, como no resto do sistema
-const texto = (v: unknown, k = '') => (typeof v === 'number' ? v.toLocaleString('pt-BR', { maximumFractionDigits: 6, minimumFractionDigits: EM_REAIS.has(k) ? 2 : 0, useGrouping: !SEM_MILHAR.has(k) }) : v === undefined || v === null ? '-' : String(v))
+const EM_PCT = new Set(['indiceTarifa', 'participacaoPesado', 'crescimentoVegetativo', 'participacaoManual', 'descontoAVI', 'indiceAcessoria', 'payoutDividendos', 'cdiMensal', 'percentualCDI', 'percentualAplicado', 'limiteDesvioOpex', 'encargos', 'provisaoFeriasDecimo', 'crescimentoQuantidade', 'issAliquota', 'aliquotaIR', 'aliquotaCSLL', 'aliquotaAdicional', 'indice', 'indiceAno2', 'taxaAnual', 'percentual', 'pct'])
+const texto = (v: unknown, k = '') => (typeof v === 'number' && EM_PCT.has(k) ? `${(v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 4 })}%` : typeof v === 'number' ? v.toLocaleString('pt-BR', { maximumFractionDigits: 6, minimumFractionDigits: EM_REAIS.has(k) ? 2 : 0, useGrouping: !SEM_MILHAR.has(k) }) : v === undefined || v === null ? '-' : String(v))
 const chaveDe = (item: unknown, i: number): string => {
   if (item && typeof item === 'object') { const o = item as Record<string, unknown>; return String(o.id ?? o.classe ?? o.conta ?? o.funcao ?? o.inicio ?? i) }
   return String(i)

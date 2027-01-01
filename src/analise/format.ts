@@ -30,11 +30,11 @@ const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'o
 export const mesCurto = (i: number, anoInicial: number) => `${MESES[i % 12]}/${String((anoInicial + Math.floor(i / 12)) % 100).padStart(2, '0')}`
 export const mesLongo = (i: number, anoInicial: number) => `${MESES[i % 12]} de ${anoInicial + Math.floor(i / 12)}`
 export const nomeMes = (m: number) => MESES[m]
-/** Lê "1.234,56" ou "1234.56" digitado pelo usuário. Devolve null se inválido. */
+/** Lê "1.234,56", "12.000" (doze mil) ou "1234.56" digitado pelo usuário. Devolve null se inválido. */
 export function lerNumero(txt: string): number | null {
   const t = txt.trim().replace(/\s/g, '').replace('−', '-')
   if (!t) return null
-  const n = t.includes(',') ? Number(t.replace(/\./g, '').replace(',', '.')) : Number(t)
+  const n = t.includes(',') || /^-?[1-9]\d{0,2}(\.\d{3})+$/.test(t) ? Number(t.replace(/\./g, '').replace(',', '.')) : Number(t)
   return Number.isFinite(n) ? n : null
 }
 export const csvEscapar = (s: string | number) => `"${String(s).replace(/"/g, '""')}"`

@@ -1,0 +1,176 @@
+// O que cada pessoa vê e pode fazer nas telas. Funções puras, sem desenho; os códigos TL estão em docs/telas.md.
+import { calcularPlano, type Plano } from '../src/dominio/plano'
+import type { Premissas } from '../src/dominio/premissas'
+import { NOME_CC } from '../src/dominio/usuarios'
+import { exigeJustificativa } from '../src/engine/opex'
+import { fmt, lerNumero, nomeMes } from '../src/analise/format'
+import { ponteEbitda } from '../src/analise/pontes'
+import { alterarPremissas, lancar, pode, type AcaoEtapa, type Estado, type Perfil, type RegistroAuditoria, type Usuario, type Versao } from '../src/gestao/gestao'
+import type { Degrau } from '../design-system/graficos'
+
+/* ---------- Abas ---------- */
+export type IdAba = 'painel' | 'resultado' | 'custos' | 'simular' | 'premissas' | 'versoes' | 'dados'
+export const ABAS: { v: IdAba; nome: string }[] = [{ v: 'painel', nome: 'Painel' }, { v: 'resultado', nome: 'Resultado' }, { v: 'custos', nome: 'Custos' }, { v: 'simular', nome: 'Simular' }, { v: 'premissas', nome: 'Premissas' }, { v: 'versoes', nome: 'Versões' }, { v: 'dados', nome: 'Dados' }]
+export const abasDe = (p: Perfil) => (pode(p, 'consultarDemonstrativos') ? ABAS : p === 'areas' ? ABAS.filter((a) => ['custos', 'premissas', 'versoes'].includes(a.v)) : [])
+
+/** Erro do núcleo em frase de tela: maiúscula, ponto final e data do Brasil. */
+export const frase = (e: unknown) => { const t = (e instanceof Error ? e.message : String(e)).replace(/(\d{4})-(\d{2})-(\d{2})/g, '$3/$2/$1'); return `${t[0].toUpperCase()}${t.slice(1)}${/[.?!]$/.test(t) ? '' : '.'}` }
+
+/* ---------- Premissas editáveis ---------- */
+export type Grupo = 'receita' | 'pessoas' | 'custos' | 'obras' | 'divida'
+export const GRUPOS: Record<Grupo, string> = { receita: 'Receita', pessoas: 'Pessoas', custos: 'Custos', obras: 'Obras', divida: 'Dívida e caixa' }
+export interface Campo {
+  id: string; grupo: Grupo; bloco: string; nome: string
+  /** `%` é guardado como fração e mostrado de 0 a 100. */
+  un: string; dec: number; min: number; max: number; inteiro?: boolean
+  /** Centro de custo dono do valor: fora dele a área não vê. */
+  cc?: string
+  /** A área dona também lança. Salário e benefício ficam com a Controladoria. */
+  lanca?: boolean
+  ler: (p: Premissas) => number; por: (p: Premissas, v: number) => void
+}
+type Chaves<T> = { [K in keyof T]-?: T[K] extends number | undefined ? K : never }[keyof T]
+/** Campo que mora numa propriedade: `onde` acha o dono dela em qualquer cópia das premissas. */
+const em = <T>(onde: (p: Premissas) => T, k: Chaves<T>) => ({ ler: (p: Premissas) => (onde(p)[k] as number | undefined) ?? 0, por: (p: Premissas, v: number) => { (onde(p)[k] as number) = v } })
+const pct = (min = -50, max = 100, dec = 1) => ({ un: '%', dec, min, max }), mil = { un: 'R$ mil', dec: 0, min: 0, max: 1e7 }, inteiro = (un: string, min: number, max: number) => ({ un, dec: 0, min, max, inteiro: true })
+
+export function camposDe(p: Premissas): Campo[] {
+  const r = (bloco: string) => ({ grupo: 'receita' as const, bloco }), d = (bloco: string) => ({ grupo: 'divida' as const, bloco }), eu = (q: Premissas) => q
+  return [
+    { ...r('Tarifa'), id: 'tarifaLeve', nome: 'Veículo leve', un: 'R$', dec: 2, min: 0.01, max: 1000, ...em(eu, 'tarifaLeve') },
+    { ...r('Tarifa'), id: 'multiplicadorPesado', nome: 'Veículo pesado paga', un: 'vezes', dec: 1, min: 0, max: 20, ...em(eu, 'multiplicadorPesado') },
+    { ...r('Tarifa'), id: 'indiceTarifa', nome: 'Reajuste por ano', ...pct(), ...em(eu, 'indiceTarifa') },
+    { ...r('Tarifa'), id: 'mesReajuste', nome: 'Mês do reajuste', ...inteiro('mês', 1, 12), ...em(eu, 'mesReajuste') },
+    { ...r('Tarifa'), id: 'descontoAVI', nome: 'Desconto na cobrança automática', ...pct(0), ...em(eu, 'descontoAVI') },
+    ...p.pracas.map((x, i): Campo => ({ ...r('Tráfego'), id: `vdm:${x.id}`, nome: `${x.municipio}, veículos`, ...inteiro('por dia', 1, 1e6), ...em((q) => q.pracas[i], 'vdm') })),
+    { ...r('Tráfego'), id: 'crescimentoVegetativo', nome: 'Crescimento por ano', ...pct(), ...em(eu, 'crescimentoVegetativo') },
+    { ...r('Tráfego'), id: 'participacaoPesado', nome: 'Parte de veículos pesados', ...pct(0), ...em(eu, 'participacaoPesado') },
+    { ...r('Recebimento'), id: 'participacaoManual', nome: 'Parte da cobrança manual', ...pct(0), ...em(eu, 'participacaoManual') },
+    { ...r('Recebimento'), id: 'prazos.manual', nome: 'Manual cai em', ...inteiro('dias', 0, 120), ...em((q) => q.prazos, 'manual') },
+    { ...r('Recebimento'), id: 'prazos.avi', nome: 'Automática cai em', ...inteiro('dias', 0, 120), ...em((q) => q.prazos, 'avi') },
+    { ...r('Recebimento'), id: 'receitaAcessoriaMensal', nome: 'Receita acessória por mês', ...mil, ...em(eu, 'receitaAcessoriaMensal') },
+    { ...r('Recebimento'), id: 'indiceAcessoria', nome: 'Reajuste da acessória por ano', ...pct(), ...em(eu, 'indiceAcessoria') },
+
+    ...p.folha.linhas.flatMap((l, i): Campo[] => {
+      const base = { grupo: 'pessoas' as const, bloco: 'Equipe', cc: l.cc }, onde = (q: Premissas) => q.folha.linhas[i], id = `equipe:${i}`
+      return [{ ...base, id: `${id}:quantidade`, nome: `${l.funcao}, pessoas`, ...inteiro('pessoas', 0, 1e5), lanca: true, ler: (q) => onde(q).quantidade, por: (q, v) => { const x = onde(q); x.quantidade = v; delete x.quantidadeMes } },
+        { ...base, id: `${id}:salario`, nome: `${l.funcao}, salário`, un: 'R$', dec: 0, min: 0, max: 1e6, ...em(onde, 'salario') }, { ...base, id: `${id}:beneficios`, nome: `${l.funcao}, benefícios`, un: 'R$', dec: 0, min: 0, max: 1e6, ...em(onde, 'beneficios') }]
+    }),
+    ...p.folha.sindicatos.map((s, i): Campo => ({ grupo: 'pessoas', bloco: 'Regras da folha', id: `dissidio:${s.id}`, nome: `Dissídio em ${nomeMes(s.mesDataBase - 1)}, ${s.nome.replace('Sindicato dos ', '')}`, ...pct(), ...em((q) => q.folha.sindicatos[i], 'percentual') })),
+    { grupo: 'pessoas', bloco: 'Regras da folha', id: 'encargos', nome: 'Encargos', ...pct(0, 200), ...em((q) => q.folha, 'encargos') },
+    { grupo: 'pessoas', bloco: 'Regras da folha', id: 'provisaoFeriasDecimo', nome: 'Provisão de férias e 13º', ...pct(0), ...em((q) => q.folha, 'provisaoFeriasDecimo') },
+    { grupo: 'pessoas', bloco: 'Regras da folha', id: 'crescimentoQuantidade', nome: 'Crescimento da equipe por ano', ...pct(), ...em((q) => q.folha, 'crescimentoQuantidade') },
+
+    ...p.opex.map((l, i): Campo => l.regra ? { grupo: 'custos', bloco: 'Contas', id: `regra:${l.id}`, nome: `${l.nome}, parte da receita`, ...pct(0), ler: (q) => q.opex[i].regra!.pct, por: (q, v) => { q.opex[i].regra!.pct = v } } : { grupo: 'custos', bloco: 'Contas', id: `indice:${l.id}`, nome: `${l.nome}, reajuste`, ...pct(), ...em((q) => q.opex[i], 'indice') }),
+
+    ...p.investimentos.flatMap((x, i): Campo[] => [
+      // As parcelas acompanham o valor total, como no simulador.
+      { grupo: 'obras', bloco: 'Investimentos', id: `obra:${x.classe}`, nome: x.classe, ...mil, min: 1, ler: (q) => q.investimentos[i].valor, por: (q, v) => { const y = q.investimentos[i], k = v / y.valor; y.valor = v; y.cronograma = y.cronograma.map((c) => ({ ...c, valor: c.valor * k })) } },
+      { grupo: 'obras', bloco: 'Investimentos', id: `taxa:${x.classe}`, nome: `${x.classe}, depreciação por ano`, ...pct(0), ...em((q) => q.investimentos[i], 'taxaAnual') }]),
+    { grupo: 'obras', bloco: 'Bens existentes', id: 'depreciacaoExistente', nome: 'Depreciação por mês', ...mil, ...em(eu, 'depreciacaoExistente') },
+
+    ...p.contratos.flatMap((x, i): Campo[] => { const b = d(x.nome), onde = (q: Premissas) => q.contratos[i], id = `contrato:${x.id}`; return [{ ...b, id: `${id}:principal`, nome: 'Saldo', ...mil, min: 1, ...em(onde, 'principal') }, { ...b, id: `${id}:taxaAnual`, nome: 'Juros por ano', ...pct(0), ...em(onde, 'taxaAnual') }, { ...b, id: `${id}:prazoMeses`, nome: 'Prazo', ...inteiro('meses', 2, 600), ...em(onde, 'prazoMeses') }, { ...b, id: `${id}:carenciaMeses`, nome: 'Carência', ...inteiro('meses', 0, 599), ...em(onde, 'carenciaMeses') }] }),
+    { ...d('Caixa'), id: 'caixaMinimo', nome: 'Caixa mínimo', ...mil, ...em(eu, 'caixaMinimo') },
+    { ...d('Caixa'), id: 'cdiMensal', nome: 'CDI por mês', ...pct(0, 10, 2), ...em(eu, 'cdiMensal') },
+    { ...d('Caixa'), id: 'percentualCDI', nome: 'Aplicação rende do CDI', ...pct(0, 200), ...em(eu, 'percentualCDI') },
+    { ...d('Caixa'), id: 'percentualAplicado', nome: 'Parte do caixa aplicada', ...pct(0), ...em(eu, 'percentualAplicado') },
+    p.payoutDividendos === undefined ? { ...d('Caixa'), id: 'dividendoMensal', nome: 'Dividendos por mês', ...mil, ...em(eu, 'dividendoMensal') } : { ...d('Caixa'), id: 'payoutDividendos', nome: 'Lucro distribuído em dividendos', ...pct(0), ...em(eu, 'payoutDividendos') },
+    { ...d('Impostos sobre o lucro'), id: 'aliquotaIR', nome: 'Imposto de renda', ...pct(0), ...em((q) => q.lalur, 'aliquotaIR') },
+    { ...d('Impostos sobre o lucro'), id: 'aliquotaAdicional', nome: 'Adicional do imposto de renda', ...pct(0), ...em((q) => q.lalur, 'aliquotaAdicional') },
+    { ...d('Impostos sobre o lucro'), id: 'aliquotaCSLL', nome: 'Contribuição social (CSLL)', ...pct(0), ...em((q) => q.lalur, 'aliquotaCSLL') },
+  ]
+}
+/** Como o valor aparece no campo, sem a unidade. */
+export const textoDo = (c: Campo, p: Premissas) => fmt(c.ler(p) * (c.un === '%' ? 100 : 1), c.dec)
+const comUnidade = (c: Campo, p: Premissas) => (c.un === '%' ? `${textoDo(c, p)}%` : c.un === 'R$' ? `R$ ${textoDo(c, p)}` : `${textoDo(c, p)} ${c.un}`)
+
+/** Valida, grava numa cópia e recalcula antes de aceitar (TL-03). Lança o motivo da recusa. */
+export function mudarCampo(p: Premissas, c: Campo, texto: string): { premissas: Premissas; plano: Plano; antes: string; depois: string } {
+  const v = lerNumero(texto.replace(/%|R\$/g, ''))
+  if (v === null) throw new Error('digite um número')
+  if (v < c.min || v > c.max) throw new Error(`use um número de ${fmt(c.min, c.min % 1 ? 2 : 0)} a ${fmt(c.max)}`)
+  if (c.inteiro && !Number.isInteger(v)) throw new Error('use um número inteiro')
+  const n = structuredClone(p); c.por(n, c.un === '%' ? v / 100 : v)
+  const plano = calcularPlano(n)
+  if (!plano.resultado.dre.DRE910.every(Number.isFinite) || !plano.resultado.fluxo.saldoFinal.every(Number.isFinite)) throw new Error('com esse valor o plano não fecha')
+  return { premissas: n, plano, antes: comUnidade(c, p), depois: comUnidade(c, n) }
+}
+
+/** Média mensal que a conta teria no 1º ano sem nada digitado (RN-OPX-01 e 02). */
+export const mediaDaConta = (l: Premissas['opex'][number]) => (l.realizadoNoPeriodo / l.mesesDoPeriodo) * (1 + l.indice)
+/** Troca os 12 meses do 1º ano de uma conta. Mês vazio volta para a média; o 2º ano não muda (TL-06). */
+export function orcarConta(p: Premissas, id: string, meses: (number | null)[], justificativa: string): Premissas {
+  const n = structuredClone(p), l = n.opex.find((x) => x.id === id)
+  if (!l) throw new Error('conta não encontrada')
+  if (l.regra) throw new Error('conta calculada por regra própria: não aceita valor digitado')
+  if (meses.some((v) => v !== null && v < 0)) throw new Error('o valor não pode ser negativo')
+  const media = mediaDaConta(l), limite = p.limiteDesvioOpex ?? 0.2, fora = meses.findIndex((v) => v !== null && exigeJustificativa(v, media, limite))
+  if (fora >= 0 && !justificativa.trim()) throw new Error(`${nomeMes(fora)} está mais de ${fmt(limite * 100)}% longe da média: escreva a justificativa`)
+  l.manual = [...meses.map((v) => v ?? undefined), ...Array.from({ length: 12 }, (_, i) => l.manual?.[i + 12] ?? undefined)]
+  l.justificativa = justificativa.trim() || undefined
+  return n
+}
+
+/** "28/02/2027" vira "2027-02-28"; data que não existe é recusada. */
+export function lerData(t: string): string {
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t.trim()), d = m && new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]))
+  if (!m || !d || d.getDate() !== Number(m[1]) || d.getMonth() !== Number(m[2]) - 1) throw new Error('use uma data que exista, como 28/02/2027')
+  return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`
+}
+
+/* ---------- Travas ---------- */
+/** Grava premissas pelo caminho certo de cada perfil: a Controladoria altera, a área lança no seu centro de custo. */
+export function gravarPremissas(e: Estado, v: Versao, u: Usuario, cc: string | undefined, o: { agora: string; premissas: Premissas; descricao: string; antes: string; depois: string }): Estado {
+  const d = { agora: o.agora, premissas: o.premissas, anterior: o.antes, novo: o.depois }
+  return u.perfil === 'areas' && cc ? lancar(e, v.id, u, cc, { ...d, registro: `lancamento:${v.id}:${o.descricao}` }) : alterarPremissas(e, v.id, u, { ...d, descricao: o.descricao })
+}
+/** Motivo que impede a mudança, ou nulo se ela é permitida (TL-05). Ensaia a gravação para usar as regras do núcleo. */
+export function trava(e: Estado, v: Versao, u: Usuario, { grupo, cc }: { grupo: Grupo; cc?: string }, agora: string): string | null {
+  if (!pode(u.perfil, 'cadastrarPremissas') && !(u.perfil === 'areas' && cc)) return 'Só a Controladoria altera.'
+  if (u.perfil === 'areas' && v.situacao !== 'Aberta' && v.situacao !== 'Aprovada') return `A versão está em "${v.situacao}". A área lança só enquanto ela está aberta.`
+  if (v.situacao === 'Aberta' && v.modulosReabertos?.length && !v.modulosReabertos.includes(GRUPOS[grupo])) return `A Gerência reabriu só ${v.modulosReabertos.join(', ')}.`
+  try { gravarPremissas(e, v, u, cc, { agora, premissas: v.premissas, descricao: '', antes: '', depois: '' }); return null } catch (x) { return frase(x) }
+}
+
+/* ---------- Etapas ---------- */
+/** "Em aprovação da Gerência" vira "Com a Gerência". */
+export const situacaoCurta = (s: string) => s.replace(/^Em aprovação d([ao]) /, 'Com $1 ')
+export type Passo = { acao: AcaoEtapa | 'decidir'; nome: string } | { espera: string } | null
+const PASSOS: Partial<Record<Versao['situacao'], { donos: Perfil[]; quem: string; acao: AcaoEtapa | 'decidir'; nome: string }>> = {
+  'Em preparação': { donos: ['controladoria'], quem: 'a Controladoria', acao: 'liberar', nome: 'Liberar às áreas' },
+  Aberta: { donos: ['controladoria', 'areas'], quem: 'as áreas e a Controladoria', acao: 'liberarParaControladoria', nome: 'Liberar à Controladoria' },
+  'Em consolidação': { donos: ['controladoria'], quem: 'a Controladoria', acao: 'enviarParaAprovacao', nome: 'Enviar à Gerência' },
+  'Em demonstrativos': { donos: ['controladoria'], quem: 'a Controladoria', acao: 'enviarParaAprovacao', nome: 'Enviar à Diretoria' },
+  'Em aprovação da Gerência': { donos: ['gerencia'], quem: 'a Gerência', acao: 'decidir', nome: 'Aprovar' },
+  'Em aprovação da Diretoria': { donos: ['diretoria'], quem: 'a Diretoria', acao: 'decidir', nome: 'Aprovar' },
+  'Em aprovação do Conselho': { donos: ['conselho'], quem: 'o Conselho', acao: 'decidir', nome: 'Aprovar' },
+}
+/** O que o perfil faz agora na versão, ou de quem é a vez (TL-07). Nulo quando a versão já foi aprovada. */
+export function proximoPasso(v: Versao, perfil: Perfil): Passo {
+  const p = PASSOS[v.situacao]
+  return !p ? null : p.donos.includes(perfil) ? { acao: p.acao, nome: p.nome } : { espera: p.quem }
+}
+export const ETAPAS_DE = (v: Versao): Versao['situacao'][] => ['Em preparação', 'Aberta', 'Em consolidação', 'Em aprovação da Gerência', ...(v.tipo === 'orcamento' ? ['Em demonstrativos'] as const : []), 'Em aprovação da Diretoria', ...(v.tipo === 'orcamento' ? ['Em aprovação do Conselho'] as const : []), 'Aprovada']
+export const novoId = (e: Estado) => `v${Math.max(0, ...e.versoes.map((v) => Number(v.id.replace(/\D/g, '')) || 0)) + 1}`
+
+/* ---------- Justificativa e histórico ---------- */
+export const chaveDesvio = (versaoId: string, chave: string, ano: number, corte: number) => `desvio:${versaoId}:${chave}:${ano}-${String(corte).padStart(2, '0')}`
+export const justificativaDe = (e: Estado, registro: string) => e.auditoria.findLast((r) => r.registro === registro)
+
+/** Registros da versão, do mais novo ao mais antigo. A área só lê o que fez e as mudanças de etapa (TL-10). */
+export const auditoriaVisivel = (e: Estado, versaoId: string, u: Usuario): RegistroAuditoria[] =>
+  e.auditoria.filter((r) => r.registro.split(':')[1] === versaoId && (u.perfil !== 'areas' || r.usuario === u.id || r.registro === `versao:${versaoId}`)).reverse()
+const TIPOS: Record<string, string> = { premissa: 'Premissa', lancamento: 'Lançamento', desfazer: 'Desfeito', desvio: 'Justificativa', versao: 'Etapa' }
+export function descreverRegistro(r: RegistroAuditoria, nomeConta: (chave: string) => string): string {
+  const [tipo, , ...resto] = r.registro.split(':'), t = TIPOS[tipo] ?? tipo
+  return tipo === 'desvio' ? `${t}: ${nomeConta(resto[0])}` : resto.length ? `${t}: ${resto.join(':')}` : t
+}
+
+/* ---------- Comparação ---------- */
+/** Ponte do EBITDA entre duas versões no mesmo ano do calendário, ainda que elas comecem em anos diferentes (TL-09). */
+export function ponteVersoes(a: Plano, b: Plano, ano: number, rotA: string, rotB: string): Degrau[] {
+  const noAno = (p: Plano): Plano => { const i = (ano - p.premissas.anoInicial) * 12; return { ...p, resultado: { ...p.resultado, dre: Object.fromEntries(Object.entries(p.resultado.dre).map(([k, s]) => [k, s.slice(i, i + 12)])) as Plano['resultado']['dre'] } } }
+  return ponteEbitda(noAno(a), noAno(b), 0, 12, rotA, rotB)
+}
+export const anosComuns = (a: Premissas, b: Premissas) => { const de = Math.max(a.anoInicial, b.anoInicial), ate = Math.min(a.anoInicial + a.meses / 12, b.anoInicial + b.meses / 12); return Array.from({ length: Math.max(0, Math.floor(ate) - de) }, (_, i) => de + i) }
+export const nomeCC = (cc: string) => `${cc} ${NOME_CC[cc] ?? ''}`.trim()

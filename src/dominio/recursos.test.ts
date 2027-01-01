@@ -52,7 +52,7 @@ describe('O que mudou entre duas versões', () => {
     const d = diferencasPremissas(a, b)
     expect(d).toHaveLength(2)
     expect(d.find((x) => x.rotulo.includes('Tarifa leve'))).toMatchObject({ antes: '9,50', depois: '10,50' })
-    expect(d.find((x) => x.rotulo.includes('Encargos'))).toBeTruthy()
+    expect(d.find((x) => x.rotulo.includes('Encargos'))).toMatchObject({ antes: '34%', depois: '40%' })
   })
   it('mostra o ano sem separador de milhar e não repete o nome do grupo', () => {
     const b = structuredClone(a)

@@ -1,0 +1,59 @@
+// O conjunto de números que toda tela recebe: plano, realizado e previsão de uma versão até o mês de corte.
+import { calcularPlano, chaveCusto, gerarRealizado, type LinhaDetalhe, type Plano } from '../src/dominio/plano'
+import type { Premissas } from '../src/dominio/premissas'
+import { preverIntegrado } from '../src/dominio/projecao'
+import { MES_CORTE } from '../src/dominio/importar'
+import { NOME_CC } from '../src/dominio/usuarios'
+import { ALERTAS_EXEMPLO } from '../src/analise/tipos'
+import { BALANCO, DRE, FLUXO, PARTES, serieMensal } from '../src/analise/relatorio'
+import type { RegraAlerta } from '../src/gestao/gestao'
+import type { Degrau } from '../design-system/graficos'
+
+/** Desvio que pede justificativa: 5% sobre o orçado (resposta 20 de docs/duvidas.md). */
+/** Variação em relação à base; sobre o módulo, para uma despesa negativa que cresce não parecer melhora. */
+export const dif = (v: number, base: number) => (base ? (v - base) / Math.abs(base) : 0)
+export const LIMITE_DESVIO = 0.05
+export const TODOS_CCS = Object.keys(NOME_CC)
+export interface Contas { premissas: Premissas; plano: Plano; real: Plano; previsto: Plano; corte: number; ano0: number; regras: readonly RegraAlerta[]; ccs: readonly string[]; /** Vê os demonstrativos da empresa, não só os próprios centros de custo. */ macro: boolean }
+export function contasDe(premissas: Premissas, { corte = MES_CORTE, regras = ALERTAS_EXEMPLO, ccs = TODOS_CCS, macro = true }: Partial<Pick<Contas, 'corte' | 'regras' | 'ccs' | 'macro'>> = {}): Contas {
+  const plano = calcularPlano(premissas), real = gerarRealizado(premissas, 12, corte)
+  return { premissas, plano, real, previsto: preverIntegrado(plano, real, corte), corte, ano0: premissas.anoInicial, regras, ccs, macro }
+}
+
+const soma = (s: readonly number[]) => s.reduce((a, b) => a + b, 0)
+const LINHAS = new Map([...DRE, ...FLUXO, ...BALANCO].map((l) => [l.cod, l]))
+export const linhaDe = (cod: string) => LINHAS.get(cod)!
+export const nomeDe = (cod: string) => LINHAS.get(cod)?.rotulo ?? cod
+/** Valor de uma linha nos meses [de, fim): movimento soma, saldo pega a ponta e a margem é refeita sobre os totais. */
+export function valorDe(p: Plano, cod: string, de: number, fim: number): number {
+  const l = LINHAS.get(cod)!
+  if (l.anual === 'pct') { const liq = valorDe(p, 'DRE100', de, fim) - valorDe(p, 'DRE130', de, fim); return liq ? valorDe(p, 'DRE910', de, fim) / liq : NaN }
+  const s = serieMensal(p, l)
+  return l.anual === 'soma' ? soma(s.slice(de, fim)) : s[l.anual === 'primeiro' ? de : fim - 1]
+}
+/** Linhas que formam um total, com o sinal que entram nele e sem as zeradas. */
+export const partesNoPeriodo = (p: Plano, cod: string, de: number, fim: number) => (PARTES[cod] ?? []).map((c) => { const q = c.replace('-', ''); return { cod: q, nome: nomeDe(q), v: valorDe(p, q, de, fim) * (c[0] === '-' ? -1 : 1) } }).filter((x) => Math.abs(x.v) > 0.5)
+
+export const OPEX = ['DRE212', 'DRE213', 'DRE214', 'DRE215', 'DRE216']
+export const opexDe = (p: Plano, fim: number) => OPEX.reduce((t, c) => t + valorDe(p, c, 0, fim), 0)
+export const folhasDe = (cod: string): string[] => (PARTES[cod] ? PARTES[cod].flatMap((c) => folhasDe(c.replace('-', ''))) : [cod])
+
+/** Abre um degrau da ponte do EBITDA nas linhas que o formam. Custo que sobe tira resultado, por isso o sinal. */
+export function abrirDegrau(c: Contas, rotulo: string): Degrau[] | null {
+  const mapa: Record<string, [string[], 1 | -1]> = { Receita: [['DRE111', 'DRE112', 'DRE113'], 1], Tributos: [folhasDe('DRE130'), -1], Opex: [OPEX, -1], 'Custos contratuais': [folhasDe('DRE220'), -1] }
+  const m = mapa[rotulo]
+  if (!m) return null
+  const [cods, sinal] = m, total = (p: Plano) => cods.reduce((t, q) => t + valorDe(p, q, 0, c.corte), 0)
+  const partes = cods.map((q) => ({ rotulo: nomeDe(q).replace(/^Pedágio, (.)/, (_, l: string) => l.toUpperCase()), valor: valorDe(c.real, q, 0, c.corte) - valorDe(c.plano, q, 0, c.corte) })).filter((x) => Math.abs(x.valor) > 0.05)
+  return [{ rotulo: 'Orçado', valor: total(c.plano), total: true }, ...partes.map((x) => ({ ...x, ajuda: x.valor * sinal > 0 })), { rotulo: 'Realizado', valor: total(c.real), total: true }]
+}
+
+export interface Desvio { chave: string; conta: string; cc: string; nome: string; rubrica: string; orc: number; real: number; dif: number; /** Gastou mais de 5% acima do orçado. */ pede: boolean; linha: LinhaDetalhe; realizado: number[] }
+/** Cada conta dos centros de custo visíveis, orçado contra realizado até o corte, do maior estouro à maior economia. */
+export function desvios(c: Contas): Desvio[] {
+  const porConta = new Map(c.real.detalheCustos.map((d) => [chaveCusto(d), d.valores]))
+  return c.plano.detalheCustos.filter((d) => c.ccs.includes(d.cc)).map((d) => {
+    const chave = chaveCusto(d), realizado = porConta.get(chave) ?? [], orc = soma(d.valores.slice(0, c.corte)), real = soma(realizado.slice(0, c.corte))
+    return { chave, conta: d.conta, cc: d.cc, nome: d.nome, rubrica: d.rubrica, orc, real, dif: real - orc, pede: real > orc * (1 + LIMITE_DESVIO), linha: d, realizado }
+  }).sort((a, b) => b.dif - a.dif)
+}

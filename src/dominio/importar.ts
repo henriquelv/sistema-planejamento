@@ -34,7 +34,7 @@ export const LAYOUTS: Record<Layout, { grupo: string; rotulo: string; formato: s
     exemplo: 'conta;mes;valor;justificativa\n3.2.01;2027-03;550\n3.2.01;2028-02;600\n3.4.01;2027-07;1200;Recapeamento do km 12\n3.4.01;2027-08;1200',
   },
   trafego: {
-    grupo: 'Receita', rotulo: 'Tráfego real por praça (VDM)', formato: 'praca;vdm', sub: 'Volume diário médio real, que passa a ser a base da projeção de receita.',
+    grupo: 'Receita', rotulo: 'Tráfego real por praça', formato: 'praca;vdm', sub: 'Volume diário médio real (VDM), que passa a ser a base da projeção de receita.',
     exemplo: 'praca;vdm\nP1;18500\nP2;11800\nP9;5000\nP3;abc',
   },
   receitaReal: {
@@ -110,7 +110,7 @@ function lerRegistro(layout: Layout, c: string[], p: Premissas, saldo: Map<strin
     case 'trafego': {
       const praca = p.pracas.find((x) => x.id === c[0] || x.nome === c[0]), v = num(1)
       if (!praca) return 'praça sem cadastro'
-      return v === null || v <= 0 ? 'o VDM deve ser um número maior que zero' : { chave: praca.id, valor: v, campos: c }
+      return v === null || v <= 0 ? 'o tráfego deve ser um número maior que zero' : { chave: praca.id, valor: v, campos: c }
     }
     case 'receitaReal': {
       const praca = p.pracas.find((x) => x.id === c[0] || x.nome === c[0]), v = num(2)

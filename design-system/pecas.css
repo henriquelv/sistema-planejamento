@@ -83,6 +83,29 @@
 .rm-opcao[data-foco] > :is(.rm-ic, .t-2) { color: inherit; }
 .rm-opcao[aria-disabled="true"] { color: var(--texto-2); cursor: not-allowed; }
 
+/* Campo de texto e número */
+.rm-campo { display: grid; gap: 6px; align-content: start; min-width: 0; } .rm-campo > label { font: var(--t-rotulo); }
+.rm-campo .caixa { display: flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 18px; border: 1.5px solid var(--borda); border-radius: var(--r-pilula); background: var(--sup); cursor: text; }
+.rm-campo .caixa:focus-within { border-color: var(--foco); box-shadow: 0 0 0 1.5px var(--foco); } .rm-campo .caixa > span { font: var(--t-rotulo); color: var(--texto-2); white-space: nowrap; }
+.rm-campo :is(input, textarea) { flex: 1; width: 100%; min-width: 0; min-height: 44px; border: 0; padding: 0; background: none; color: inherit; font: var(--t-corpo); outline: none; } .rm-campo textarea { padding: 11px 0; resize: vertical; } .rm-campo :is(input, textarea):focus-visible { outline: none; } .rm-campo .caixa:has(textarea) { border-radius: var(--r-grupo); }
+.rm-campo ::placeholder { color: var(--texto-2); opacity: 1; } .rm-campo.numero input { font: 700 1.0625rem/1.4 var(--f-titulo); text-align: right; }
+.rm-campo .caixa:has([aria-invalid]) { border-color: var(--desfavor); box-shadow: 0 0 0 1.5px var(--desfavor); } .rm-campo .erro { display: flex; align-items: center; gap: 6px; font: var(--t-legenda); color: var(--dif-ruim); }
+.rm-campo .caixa:has([readonly]) { border-style: dashed; cursor: default; }
+/* Em linha: nome à esquerda, valor à direita, como numa lista de ajustes */
+.rm-campo.linha-campo { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 16px; min-height: 60px; padding: 6px 0; } .rm-campo.linha-campo > label { font: var(--t-corpo); } .linha-campo .caixa { width: 218px; min-height: 44px; } .linha-campo input { min-height: 40px; } .linha-campo .erro { grid-column: 1 / -1; justify-content: flex-end; padding-bottom: 4px; }
+
+/* Recado na base da tela */
+.rm-recado { position: fixed; inset: auto auto 24px 50%; transform: translateX(-50%); margin: 0; width: max-content; max-width: min(720px, calc(100vw - 24px)); align-items: center; gap: 12px; padding: 8px 8px 8px 20px; border: 0; border-radius: var(--r-painel); background: #021a54; color: #fff; font: var(--t-rotulo); box-shadow: 0 0 0 1px rgb(255 255 255 / .22), var(--sombra-3); transition: opacity var(--m-media), transform var(--m-media); }
+.rm-recado:popover-open { display: flex; } @starting-style { .rm-recado:popover-open { opacity: 0; transform: translate(-50%, 16px); } }
+.rm-recado > span { flex: 1; padding: 10px 0; } .rm-recado[role="alert"] > .rm-ic { color: var(--ambar); }
+.rm-recado button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; border: 0; border-radius: var(--r-pilula); background: none; color: #fff; cursor: pointer; } .rm-recado .acao { padding: 0 18px; background: var(--ciano); color: var(--marinho); } .rm-recado :focus-visible { outline-color: var(--ciano); }
+
+/* Caminho da versão */
+.rm-etapas { list-style: none; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); } .rm-etapas li { position: relative; display: grid; gap: 8px; justify-items: center; text-align: center; font: var(--t-legenda); color: var(--texto-2); }
+.rm-etapas i { z-index: 1; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--borda); background: var(--sup); } .rm-etapas li + li::before { content: ""; position: absolute; top: 15px; right: 50%; width: 100%; height: 3px; background: var(--linha); }
+.rm-etapas .feita { color: var(--texto); } .rm-etapas .feita i { background: var(--sel); color: var(--sel-texto); border-color: var(--sel); } .rm-etapas li.feita + li::before { background: var(--sel); }
+.rm-etapas .atual { color: var(--texto); font-weight: 800; } .rm-etapas .atual i { border: 10px solid var(--s-real); background: var(--sup); }
+
 /* Situação: ícone + palavra + cor cheia */
 .rm-estado { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px 0 8px; border-radius: var(--r-pilula); font: var(--t-legenda); white-space: nowrap; background: var(--sup-2); color: var(--texto); }
 .rm-estado.aprovado, .rm-estado.favoravel { background: var(--ok); color: var(--ok-texto); }
@@ -182,7 +205,8 @@
   .rm-folha { inset: auto 8px 8px 8px; width: auto; max-height: 86dvh; } @keyframes entra { from { transform: translateY(calc(100% + 8px)); } }
   .rm-busca { margin-top: 12px; }
   .rm-rola > table tr > :first-child { position: sticky; left: 0; z-index: 1; background: var(--sup); } .rm-rola > .rm-tabela tbody tr:hover > :first-child { background: var(--sup-2); }
-  .rm-painel { padding: 20px; } .rm-linha { padding-inline: 20px; }
+  .rm-painel { padding: 20px; } .rm-linha { padding-inline: 20px; } .linha-campo .caixa { width: 168px; padding: 0 14px; }
+  .rm-recado { bottom: 92px; } .rm-etapas { grid-template-columns: 1fr; gap: 14px; } .rm-etapas li { grid-template-columns: auto 1fr; align-items: center; justify-items: start; gap: 14px; text-align: left; font: var(--t-rotulo); } .rm-etapas li + li::before { top: auto; bottom: 50%; left: 15px; right: auto; width: 3px; height: 46px; }
   .so-largo { display: none !important; }
 }
 @media (prefers-reduced-motion: reduce) { .rm *, .rm *::before { transition-duration: 1ms !important; animation-duration: 1ms !important; } .rm-bt .gira { animation-duration: 2s !important; } }
