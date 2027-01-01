@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { abrirDegrau, contasDe, valorDe } from '../telas/contas'
 import { premissasDemo } from '../src/dominio/demo'
-import { escala } from './graficos'
+import { afastar, escala, pisoDaCascata, rotulosNoEixo } from './graficos'
 import { LIMITE_APROVAR, passouDoLimite, par } from './pecas'
 import { ponteEbitda } from '../src/analise/pontes'
 
@@ -16,6 +16,27 @@ it('deslizar antes de 85% volta; em 85% aprova', () => {
 
 it('a escala cobre o dado inteiro, também negativo e vazio', () => {
   for (const [a, b] of [[0, 7.4], [-3, 12], [0, 0], [-50, -10], [0, 173_587]]) { const e = escala(a, b); expect(e.min).toBeLessThanOrEqual(a); expect(e.max).toBeGreaterThanOrEqual(b); expect(e.marcas.length).toBeLessThan(12) }
+})
+
+it('o último ano do eixo sempre aparece e nenhum rótulo encosta no vizinho', () => {
+  for (const [n, cada] of [[30, 4], [30, 7], [12, 1], [10, 3], [2, 2], [1, 5]]) {
+    const r = [...rotulosNoEixo(n, cada)]
+    expect(r.at(-1)).toBe(n - 1)
+    for (let i = 1; i < r.length; i++) expect(r[i] - r[i - 1]).toBeGreaterThanOrEqual(cada)
+  }
+  expect([...rotulosNoEixo(30, 4)][0]).toBe(0)
+})
+
+it('a cascata só corta a escala quando ela começa acima de zero', () => {
+  expect(pisoDaCascata(66, 100)).toBe(0)
+  expect(pisoDaCascata(95, 100)).toBeGreaterThan(0)
+  expect(pisoDaCascata(95, 100)).toBeLessThan(95)
+  expect(pisoDaCascata(-5, 100)).toBe(-5)
+})
+
+it('rótulos na ponta do leque se afastam sem trocar de ordem', () => {
+  const r = afastar([100, 104, 300], 18)
+  expect(r[1] - r[0]).toBeGreaterThanOrEqual(18); expect(r[2]).toBe(300); expect(afastar([10, 50], 18)).toEqual([10, 50])
 })
 
 it('cada degrau da ponte abre em partes que somam o próprio degrau', () => {

@@ -9,7 +9,7 @@ export type Layout = 'realizado' | 'opex' | 'opexPlanejado' | 'trafego' | 'recei
 export interface Aceita { chave: string; valor: number; campos: string[] }
 export interface Carga { aceitas: Aceita[]; rejeitadas: { linha: number; texto: string; motivo: string }[] }
 
-const LINHAS_REAL = { DRE111: 'Pedágio, cobrança manual', DRE112: 'Pedágio, AVI e outros', DRE113: 'Receitas acessórias', DRE501: 'Rendimento do caixa', capex: 'Investimentos' }
+export const LINHAS_REAL = { DRE111: 'Pedágio, cobrança manual', DRE112: 'Pedágio, AVI e outros', DRE113: 'Receitas acessórias', DRE501: 'Rendimento do caixa', capex: 'Investimentos' }
 /** Quantos meses do 1º ano já têm realizado. */
 export const MES_CORTE = 6
 const MES = /^\d{4}-(0[1-9]|1[0-2])$/
@@ -17,20 +17,20 @@ const MES = /^\d{4}-(0[1-9]|1[0-2])$/
 export const LAYOUTS: Record<Layout, { grupo: string; rotulo: string; formato: string; exemplo: string; sub: string }> = {
   realizado: {
     grupo: 'Acompanhamento', rotulo: 'Realizado do ano por linha', formato: 'linha;mes;valor',
-    sub: `Alimenta Orçado x real e Previsão. A linha é a conta de Opex, a folha por centro de custo (3.1.01/2100) ou um destes códigos: ${Object.entries(LINHAS_REAL).map(([k, v]) => `${k} (${v})`).join(', ')}.`,
+    sub: 'O que já aconteceu no ano, em R$ mil por mês. A linha é o código de uma conta, da folha de um centro de custo ou de uma receita.',
     exemplo: 'linha;mes;valor\nDRE111;2027-01;5480,2\nDRE501;2027-01;102,6\n3.4.01;2027-01;655\n3.1.01/2100;2027-01;910\nDRE910;2027-01;5000',
   },
   historico: {
     grupo: 'Acompanhamento', rotulo: 'Histórico dos setores', formato: 'indicador;mes;valor',
-    sub: `Alimenta o Motor de dados, com meses anteriores ao plano. São precisos 48 meses para medir uma relação. Indicadores: ${INDICADORES.map((x) => `${x.id} (${x.nome}, ${x.unidade})`).join(', ')}.`,
+    sub: 'Meses anteriores ao plano, para conferir a coleta e medir o que anda junto. São precisos 48 meses para medir uma relação.',
     exemplo: 'indicador;mes;valor\ntrafego;2026-11;37900\nreceita;2026-11;14210,5\natendimentos;2026-11;4180\nchuva;2026-11;120\ntrafego;2027-03;38000',
   },
   opex: {
-    grupo: 'Opex', rotulo: 'Realizado de Opex (base)', formato: 'conta;mes;valor', sub: 'Valor por conta e mês do período-base. A média divide pelo número de meses do período.',
+    grupo: 'Custos', rotulo: 'Base da média das contas', formato: 'conta;mes;valor', sub: 'Valor por conta e mês do período-base. A média divide pelo número de meses do período.',
     exemplo: 'conta;mes;valor\n3.2.01;2026-01;510,5\n3.2.01;2026-02;498,0\n3.4.01;2026-01;640,2\n9.9.99;2026-01;100\n3.5.01;2026-13;80\n3.5.02;2026-01;abc',
   },
   opexPlanejado: {
-    grupo: 'Opex', rotulo: 'Opex planejado', formato: 'conta;mes;valor;justificativa', sub: 'Valor orçado por conta e mês do 1º ou do 2º ano: prevalece sobre a média. A justificativa é obrigatória quando o desvio passa do limite.',
+    grupo: 'Custos', rotulo: 'Contas orçadas por mês', formato: 'conta;mes;valor;justificativa', sub: 'Valor orçado por conta e mês do 1º ou do 2º ano: prevalece sobre a média. A justificativa é obrigatória quando o desvio passa do limite.',
     exemplo: 'conta;mes;valor;justificativa\n3.2.01;2027-03;550\n3.2.01;2028-02;600\n3.4.01;2027-07;1200;Recapeamento do km 12\n3.4.01;2027-08;1200',
   },
   trafego: {
@@ -75,20 +75,20 @@ function lerRegistro(layout: Layout, c: string[], p: Premissas, saldo: Map<strin
     case 'realizado': {
       const [linha, mes] = c, v = num(2)
       const conta = p.opex.some((l) => l.conta === linha), folha = p.folha.linhas.some((l) => `3.1.01/${l.cc}` === linha)
-      if (!conta && !folha && !(linha in LINHAS_REAL)) return 'linha sem de/para: use uma conta de Opex, 3.1.01/CC ou um dos códigos aceitos. Totais são sempre calculados'
+      if (!conta && !folha && !(linha in LINHAS_REAL)) return 'código desconhecido; veja os códigos aceitos. Totais são sempre calculados'
       if (!mesOk(1)) return erroMes
       if (mesDoPlano(p, mes) < 0 || mesDoPlano(p, mes) >= MES_CORTE) return `o realizado vai de janeiro a junho de ${p.anoInicial}, o mês de corte`
       return v === null ? 'valor inválido' : { chave: linha, valor: v, campos: c }
     }
     case 'opex': {
-      if (!p.opex.some((l) => l.conta === c[0])) return 'conta sem de/para: não existe no cadastro de contas do Opex'
+      if (!p.opex.some((l) => l.conta === c[0])) return 'conta desconhecida; veja os códigos aceitos'
       if (!mesOk(1)) return erroMes
       const v = num(2)
       return v === null ? 'valor inválido' : { chave: c[0], valor: v, campos: c }
     }
     case 'opexPlanejado': {
       const l = p.opex.find((x) => x.conta === c[0]), v = num(2)
-      if (!l) return 'conta sem de/para: não existe no cadastro de contas do Opex'
+      if (!l) return 'conta desconhecida; veja os códigos aceitos'
       if (l.regra) return 'conta calculada por regra própria: não aceita valor digitado'
       if (!mesOk(1)) return erroMes
       const m = mesDoPlano(p, c[1])

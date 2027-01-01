@@ -25,11 +25,12 @@ function pedir(app: App, titulo: string, texto: string, campos: ReturnType<typeo
 }
 
 const POR_PAGINA = 20
+const maisLinhas = (faltam: number, aoTocar: () => void) => { const b = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro pequeno" style="margin-top:12px;align-self:flex-start">Mostrar mais ${Math.min(POR_PAGINA, faltam)} de ${fmt(faltam)}</button>`); b.onclick = aoTocar; return b }
 export function telaVersoes(app: App, s: HTMLElement) {
   const { v, u } = app, macro = pode(u.perfil, 'consultarDemonstrativos'), dona = pode(u.perfil, 'abrirPlanejamento'), nomeU = (id: string) => (app.e.usuarios ?? USUARIOS_DEMO).find((x) => x.id === id)?.nome ?? id
-  s.append(app.cabeca('Versões'))
+  s.append(app.cabeca('Versões', { semVersao: true }))
 
-  const g = el(`<div class="g g410"><div class="g" style="align-content:start"><ul class="rm-lista versoes">${app.e.versoes.map((x) => `<li><button type="button" class="rm-linha" data-v="${esc(x.id)}"${x.id === v.id ? ' aria-current="true"' : ''}><span class="nome">${esc(x.nome)}${x.oficial ? '<small class="t-legenda">Oficial</small>' : ''}</span>${selo(x)}</button></li>`).join('')}</ul>
+  const g = el(`<div class="g g410"><div class="g pilha"><ul class="rm-lista versoes">${app.e.versoes.map((x) => `<li><button type="button" class="rm-linha" data-v="${esc(x.id)}"${x.id === v.id ? ' aria-current="true"' : ''}><span class="nome">${esc(x.nome)}${x.oficial ? '<small class="t-legenda">Oficial</small>' : ''}</span>${selo(x)}</button></li>`).join('')}</ul>
     <div class="rm-painel"><h2 class="t-rotulo t-2">Calendário de planejamento</h2><p class="t-destaque" style="margin:4px 0 0">${br(app.e.calendario.inicio)} a ${br(app.e.calendario.fim)}</p><div id="v-cal"></div></div></div>
     <div class="rm-painel detalhe"><div class="sub"><h2 class="t-titulo">${esc(v.nome)}</h2>${selo(v)}</div>${etapas(ETAPAS_DE(v).map((x) => CURTO[x]), ETAPAS_DE(v).indexOf(v.situacao))}<div id="v-nums"></div><div class="acoes"><div id="v-passo"></div><div class="linha" id="v-mais"></div></div></div></div>`)
   s.append(g)
@@ -64,7 +65,7 @@ export function telaVersoes(app: App, s: HTMLElement) {
       // O segundo toque só vale depois de dar tempo de ler: um clique duplo não aprova.
       b.onclick = (e) => { if (b.dataset.certo && e.timeStamp - Number(b.dataset.certo) < 600) return; if (b.dataset.certo) { b.disabled = nao.disabled = true; d.aprovar() } else { b.dataset.certo = String(e.timeStamp); b.textContent = 'Confirmar aprovação' } }; b.onblur = () => { if (!b.disabled) { delete b.dataset.certo; b.textContent = 'Aprovar' } }
       nao.onclick = () => {
-        const m = campo({ rotulo: 'Motivo', linhas: 3 }), gerencia = u.perfil === 'gerencia', mods = el(`<fieldset class="marcas"><legend class="t-rotulo">O que reabre</legend>${Object.values(GRUPOS).map((x) => `<button type="button" class="rm-bt neutro pequeno" aria-pressed="false">${x}</button>`).join('')}</fieldset>`)
+        const m = campo({ rotulo: 'Motivo', linhas: 3 }), gerencia = u.perfil === 'gerencia', mods = el(`<fieldset class="marcas"><legend class="t-rotulo">O que reabre</legend>${Object.values(GRUPOS).map((x) => `<button type="button" class="rm-bt neutro pequeno" aria-pressed="false">${ic('certo', 16)}${x}</button>`).join('')}</fieldset>`)
         mods.onclick = (e) => { const q = (e.target as Element).closest('button'); q?.setAttribute('aria-pressed', String(q.getAttribute('aria-pressed') !== 'true')) }
         pedir(app, `Devolver ${v.nome}`, gerencia ? 'A versão volta para as áreas só nos módulos marcados.' : 'A versão volta para a Gerência.', [m], `<button type="button" class="rm-bt perigo" style="justify-self:start">${ic('voltar', 18)}Devolver</button>`, () => mudar(reprovar(app.e, v.id, u, { agora: app.agora(), motivo: m.texto(), ...(gerencia ? { modulosReabertos: [...mods.querySelectorAll('[aria-pressed="true"]')].map((x) => x.textContent!) } : {}) }), `${v.nome} devolvida.`), gerencia ? mods : undefined)
       }
@@ -82,14 +83,15 @@ export function telaVersoes(app: App, s: HTMLElement) {
   // Comparação com outra versão, no mesmo ano do calendário
   const outras = app.e.versoes.filter((x) => x.id !== v.id && anosComuns(x.premissas, v.premissas).length)
   if (macro && outras.length) {
-    const q = el('<div class="g"></div>'), filtros = el('<div class="sub"><h2 class="t-destaque">Comparar com</h2></div>'), corpo = el('<div class="g g2"></div>'); let com = outras.find((x) => x.id === v.origemId) ?? outras[0], ano = 0
+    const q = el('<div class="g"></div>'), filtros = el('<div class="sub"><h2 class="t-destaque">Comparar com</h2></div>'), corpo = el('<div class="g g2"></div>'); let com = outras.find((x) => x.id === v.origemId) ?? outras[0], ano = 0, vistas = POR_PAGINA
     const pintar = () => {
       const anos = anosComuns(com.premissas, v.premissas); if (!anos.includes(ano)) ano = anos[0]
-      filtros.replaceChildren(filtros.firstElementChild!, seletor({ rotulo: 'Outra versão', icone: 'planilha', valor: com.id, opcoes: outras.map((x) => ({ v: x.id, nome: x.nome })), aoMudar: (x) => { com = outras.find((y) => y.id === x)!; pintar() } }), seletor({ rotulo: 'Ano', icone: 'calendario', valor: String(ano), opcoes: anos.map((a) => ({ v: String(a), nome: String(a) })), aoMudar: (a) => { ano = Number(a); pintar() } }))
+      filtros.replaceChildren(filtros.firstElementChild!, seletor({ rotulo: 'Outra versão', icone: 'planilha', valor: com.id, opcoes: outras.map((x) => ({ v: x.id, nome: x.nome })), aoMudar: (x) => { com = outras.find((y) => y.id === x)!; vistas = POR_PAGINA; pintar() } }), seletor({ rotulo: 'Ano', icone: 'calendario', valor: String(ano), opcoes: anos.map((a) => ({ v: String(a), nome: String(a) })), aoMudar: (a) => { ano = Number(a); pintar() } }))
       const base = ponteVersoes(calcularPlano(com.premissas), c.plano, ano, com.nome, v.nome).map((e) => (e.total ? { ...e, natureza: 'orcado' as const } : e)), d = base.at(-1)!.valor - base[0].valor, difs = diferencasPremissas(com.premissas, v.premissas)
       const zero = base.every((e) => e.total || Math.abs(e.valor) < 0.5)
       const ponte = ponteQueAbre({ pergunta: `O que muda no EBITDA de ${ano}?`, resposta: Math.abs(d) < 0.5 ? 'Nada: as duas dão o mesmo EBITDA.' : semQuebra(`${v.nome} dá ${reais(Math.abs(d))} a ${d > 0 ? 'mais' : 'menos'}.`), base, voltar: 'EBITDA', titulo: 'Ponte entre versões', abrir: () => null })
-      const lista = el(`<div class="rm-painel rm-cartao"><header><div><h3>Quais premissas são diferentes?</h3><p class="resposta">${zero ? `As duas dão o mesmo EBITDA em ${ano}. ` : ''}${difs.length ? `${difs.length} ${difs.length === 1 ? 'premissa muda' : 'premissas mudam'}.` : 'Nenhuma premissa muda.'}</p></div></header>${difs.length ? `<div class="rm-rola baixa">${tabelaHtml({ cab: ['Premissa', com.nome, v.nome], linhas: difs.slice(0, 300).map((x) => [x.rotulo, x.antes, x.depois]) }).replace('rm-tabela', 'rm-tabela empilha')}</div>` : ''}${difs.length > 300 ? `<p class="t-legenda t-2">Mostrando 300 de ${fmt(difs.length)}</p>` : ''}</div>`)
+      const lista = el(`<div class="rm-painel rm-cartao"><header><div><h3>Quais premissas são diferentes?</h3><p class="resposta">${zero ? `As duas dão o mesmo EBITDA em ${ano}. ` : ''}${difs.length ? `${difs.length} ${difs.length === 1 ? 'premissa muda' : 'premissas mudam'}.` : 'Nenhuma premissa muda.'}</p></div></header>${difs.length ? `<div class="rm-rola baixa">${tabelaHtml({ cab: ['Premissa', com.nome, v.nome], linhas: difs.slice(0, vistas).map((x) => [x.rotulo, x.antes, x.depois]) }).replace('rm-tabela', 'rm-tabela empilha')}</div>` : ''}</div>`)
+      if (difs.length > vistas) lista.append(maisLinhas(difs.length - vistas, () => { vistas += POR_PAGINA; pintar() }))
       corpo.className = zero ? 'g' : 'g g2'; if (zero) corpo.replaceChildren(lista); else { corpo.replaceChildren(ponte.raiz, lista); ponte.pintar() }
     }
     q.append(filtros, corpo); s.append(q); pintar()
@@ -98,7 +100,10 @@ export function telaVersoes(app: App, s: HTMLElement) {
   const regs = auditoriaVisivel(app.e, v.id, u), contas = new Map(c.plano.detalheCustos.map((d) => [d.rubrica === 'DRE211' ? `${d.conta}/${d.cc}` : d.conta, d.nome])); let quantos = POR_PAGINA
   const h = el('<div class="rm-painel"><h2 class="t-destaque">Histórico</h2><div></div></div>'), pintarH = () => {
     h.lastElementChild!.innerHTML = regs.length ? `<div class="rm-rola">${tabelaHtml({ cab: ['Quando', 'Quem', 'O quê', 'Antes', 'Depois'], linhas: regs.slice(0, quantos).map((r) => [dataHora(r.em), nomeU(r.usuario), descreverRegistro(r, (k) => contas.get(k) ?? nomeDe(k)), r.anterior, r.novo]) }).replace('rm-tabela', 'rm-tabela textos empilha')}</div>` : `<p class="t-2" style="margin-top:8px">Nenhuma mudança registrada nesta versão.${ETAPAS_DE(v).indexOf(v.situacao) > 0 ? ' As etapas já concluídas aconteceram antes de o registro começar.' : ''}</p>`
-    if (regs.length > quantos) { const b = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro pequeno" style="margin-top:12px">Mostrar mais ${Math.min(POR_PAGINA, regs.length - quantos)}</button>`); b.onclick = () => { quantos += POR_PAGINA; pintarH() }; h.lastElementChild!.append(b) }
+    // Enquanto a página está aberta, a última mudança de premissa pode ser desfeita daqui, mesmo depois de o aviso sumir.
+    const volta = app.volta, linha = volta ? regs.indexOf(volta.registro) : -1
+    if (volta && linha >= 0 && linha < quantos) { const b = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro pequeno">${ic('desfazer', 16)}Desfazer</button>`); b.onclick = volta.desfazer; h.querySelectorAll('tbody tr')[linha].lastElementChild!.append(b) }
+    if (regs.length > quantos) h.lastElementChild!.append(maisLinhas(regs.length - quantos, () => { quantos += POR_PAGINA; pintarH() }))
   }
   pintarH(); s.append(h)
 }

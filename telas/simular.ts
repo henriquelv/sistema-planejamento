@@ -2,6 +2,7 @@
 import { ALAVANCAS, aplicarCenario, buscarMeta, NEUTRO, type Alavanca, type Cenario, type Metrica } from '../src/dominio/cenario'
 import { INCERTEZA_INICIAL, type ResultadoRisco } from '../src/dominio/risco'
 import type { Plano } from '../src/dominio/plano'
+import type { Premissas } from '../src/dominio/premissas'
 import { reais } from '../src/analise/alertas'
 import { fmt, lerNumero, semQuebra } from '../src/analise/format'
 import { pode, versaoDeSimulacao } from '../src/gestao/gestao'
@@ -19,6 +20,8 @@ const METRICAS: { v: Metrica; nome: string }[] = [{ v: 'DRE910', nome: 'EBITDA' 
 const sufixo = (a: Alavanca) => (ALAVANCAS.find((x) => x.id === a)!.pontos ? ' pontos' : '%')
 const comSinal = (v: number, a: Alavanca, dec: number) => `${v > 0 ? '+' : ''}${fmt(v * 100, dec)}${sufixo(a)}`
 
+/** O mesmo plano dá sempre a mesma faixa: voltar à tela não recalcula. */
+const riscos = new WeakMap<Premissas, Promise<ResultadoRisco>>()
 /** Risco em segundo plano: mil recálculos não podem travar a tela. */
 const emSegundoPlano = (premissas: unknown, anos: number, aoAvancar: (feitas: number) => void) => new Promise<ResultadoRisco>((ok, erro) => {
   const w = new Worker(new URL('../src/dominio/risco.worker.ts', import.meta.url), { type: 'module' }), fim = (f: () => void) => { w.terminate(); f() }
@@ -41,7 +44,7 @@ export function telaSimular(app: App, s: HTMLElement) {
     const c = cenario(), mudou = Object.values(c).some(Boolean); volta.disabled = !mudou; if (salva) salva.disabled = !mudou
     const sim = mudou ? calcularAte(aplicarCenario(p, c), ano) : base, de = ano * 12
     app.simulado = sim; desenho.mudar(sim, base, ano)
-    $('.efeito', q).innerHTML = (['DRE910', 'DRE900', 'saldoFinal'] as const).map((cod, i) => { const v = valorDe(sim, cod, de, de + 12), o = valorDe(base, cod, de, de + 12); return `<div class="rm-grupo${mudou && Math.abs(v - o) >= 0.5 ? ' mexeu' : ''}"><h3 class="t-rotulo t-2">${['EBITDA', 'Resultado líquido', 'Caixa em dezembro'][i]} de ${ano0 + ano}</h3><button type="button" class="rm-numero t-titulo" data-origem="${cod}" data-tipo="${mudou ? 'simulado' : 'orcado'}" data-de="${de}" data-fim="${de + 12}" aria-haspopup="dialog">${num(v)}</button>${mudou ? (Math.abs(v - o) < 0.5 ? '<p class="linha t-rotulo t-2">não muda</p>' : `<p class="linha">${Math.abs(dif(v, o)) >= 0.0005 && o > 0 ? difTexto(dif(v, o), true) : ''}<span class="t-rotulo t-2">${v > o ? '+' : '−'}${semQuebra(reais(Math.abs(v - o)))}</span></p>`) : '<p class="linha t-rotulo t-2">orçado, sem mudança</p>'}</div>` }).join('')
+    $('.efeito', q).innerHTML = (['DRE910', 'DRE900', 'saldoFinal'] as const).map((cod, i) => { const v = valorDe(sim, cod, de, de + 12), o = valorDe(base, cod, de, de + 12); return `<div class="rm-grupo${mudou && Math.abs(v - o) >= 0.5 ? ' mexeu' : ''}"><h3 class="t-rotulo t-2">${['EBITDA', 'Resultado líquido', 'Caixa em dezembro'][i]}<span class="so-largo"> de ${ano0 + ano}</span></h3><button type="button" class="rm-numero t-titulo" data-origem="${cod}" data-tipo="${mudou ? 'simulado' : 'orcado'}" data-de="${de}" data-fim="${de + 12}" aria-haspopup="dialog">${num(v)}</button>${mudou ? (Math.abs(v - o) < 0.5 ? '<p class="linha t-rotulo t-2">não muda</p>' : `<p class="linha">${Math.abs(dif(v, o)) >= 0.0005 && o > 0 ? difTexto(dif(v, o), true) : ''}<span class="t-rotulo t-2">${v > o ? '+' : '−'}${semQuebra(reais(Math.abs(v - o)))}</span></p>`) : '<p class="linha t-rotulo t-2"><span>orçado<span class="so-largo">, sem mudança</span></span></p>'}</div>` }).join('')
   }
   const regs = ALAVANCAS.map((a) => [a.id, regulador({ id: a.id, nome: a.rotulo, min: -ALCANCE[a.id][0], max: ALCANCE[a.id][0], passo: ALCANCE[a.id][1], sufixo: sufixo(a.id), aoMudar: simular })] as const)
   $('.regs', q).append(...regs.map(([, r]) => r.raiz))
@@ -76,7 +79,7 @@ export function telaSimular(app: App, s: HTMLElement) {
   const calor = el('<div class="casca"></div>')
   const doAno = () => { base = calcularAte(p, ano); simular(); alvo.por(redondo()); achar(); const t = oQueMexe(p, ano); mexe.replaceChildren(t.raiz); t.pintar(); calor.replaceChildren(impacto(p, ano)) }
   if (anos > 1) $('#s-ano', q).append(seletor({ rotulo: 'Ano da simulação', icone: 'calendario', valor: '0', opcoes: Array.from({ length: anos }, (_, i) => ({ v: String(i), nome: String(ano0 + i) })), aoMudar: (v) => { ano = Number(v); doAno() } }))
-  s.append(lado)
-  if (anos > 1) s.append(faixaDeRisco(ano0, 1000, (avanco) => emSegundoPlano(p, Math.min(10, anos), avanco)))
+  s.append(el('<div class="sub separa"><h2 class="t-destaque">Com o plano como está</h2><p class="t-2">A mudança feita acima não entra daqui para baixo.</p></div>'), lado)
+  if (anos > 1) s.append(faixaDeRisco(ano0, 1000, (avanco) => { const r = riscos.get(p) ?? emSegundoPlano(p, Math.min(10, anos), avanco); riscos.set(p, r); r.catch(() => riscos.delete(p)); return r }))
   s.append(calor); doAno()
 }

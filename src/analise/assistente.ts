@@ -53,7 +53,7 @@ const MEDIDAS: Medida[] = [
   { nome: 'tributo sobre a receita', padrao: /tributos?|impostos?|\biss\b|\bcbs\b/, formato: 'moeda', tela: 'dre', serie: linha('DRE130') },
   { nome: 'juros e amortização', padrao: /\bjuros\b|amortizacao|servico da divida/, formato: 'moeda', tela: 'divida', serie: (p) => resumoAnual(p).servico },
   { nome: 'Opex', padrao: /\bopex\b|operacao e manutencao/, formato: 'moeda', tela: 'opex', serie: (p) => resumoAnual(p).operacao },
-  { nome: 'custo total', padrao: /\bcustos?\b|\bgastos?\b|despesas?/, formato: 'moeda', tela: 'mapa', serie: linha('DRE200') },
+  { nome: 'custo total', padrao: /\bcustos?\b|\bgastos?\b|despesas?/, formato: 'moeda', tela: 'opex', serie: linha('DRE200') },
   { nome: 'tarifa leve', padrao: /\btarifas?\b|pedagio/, formato: 'tarifa', tela: 'receita', serie: (p) => anosDe(p.tarifaLeve, 'ultimo'), genero: 'a', estoque: true },
   { nome: 'tráfego', padrao: /trafego|veiculos?|\bvdm\b|movimento/, formato: 'veiculos', tela: 'receita', serie: (p) => resumoAnual(p).vdm, estoque: true },
 ]
@@ -148,7 +148,7 @@ export function responder(pergunta: string, c: ContextoAssistente): Resposta {
     const ls = doPerfil.map((d) => ({ d, v: d.valores.slice(i0 * 12, i0 * 12 + 12).reduce((x, y) => x + y, 0) })).sort((x, y) => y.v - x.v), tot = ls.reduce((s, x) => s + x.v, 0)
     if (!ls.length) return { texto: 'Não há contas nos seus centros de custo.', sugestoes }
     const top = ls.slice(0, 6), parte = tot ? top.slice(0, 3).reduce((s, x) => s + x.v, 0) / tot : 0
-    return { texto: `Em ${a0 + i0}, ${top[0].d.nome} é o maior custo: ${reais(top[0].v)}. ${top.length > 2 ? `Os três primeiros somam ${fmtPct(parte, 0)} do total de ${reais(tot)}.` : ''}`.trim(), tabela: { cab: ['Conta', 'Centro de custo', String(a0 + i0), 'Parte do total'], linhas: top.map((x) => [x.d.nome, NOME_CC[x.d.cc] ?? x.d.cc, reais(x.v), fmtPct(tot ? x.v / tot : 0)]) }, tela: 'mapa', sugestoes }
+    return { texto: `Em ${a0 + i0}, ${top[0].d.nome} é o maior custo: ${reais(top[0].v)}. ${top.length > 2 ? `Os três primeiros somam ${fmtPct(parte, 0)} do total de ${reais(tot)}.` : ''}`.trim(), tabela: { cab: ['Conta', 'Centro de custo', String(a0 + i0), 'Parte do total'], linhas: top.map((x) => [x.d.nome, NOME_CC[x.d.cc] ?? x.d.cc, reais(x.v), fmtPct(tot ? x.v / tot : 0)]) }, tela: 'opex', sugestoes }
   }
 
   if (!c.macro) return medida ? barrado() : naoSei(sugestoes)

@@ -4,9 +4,9 @@ import { anoMesLegivel, dataHora, lerNumero } from '../src/analise/format'
 import { premissasDemo } from '../src/dominio/demo'
 import { calcularPlano } from '../src/dominio/plano'
 import { USUARIOS_DEMO } from '../src/dominio/usuarios'
-import { aprovar, avancar, justificar, lancar, reprovar } from '../src/gestao/gestao'
-import { contasDe, abrirDegrau, desvios, dif, partesNoPeriodo, valorDe } from './contas'
-import { abasDe, adiarObra, analisar, auditoriaVisivel, grupoDe, lerMes, mudarAliquota, mudarAnos, tirarVigencia, camposDe, chaveDesvio, justificativaDe, lerData, mudarCampo, orcarConta, ponteVersoes, proximoPasso, trava } from './regras'
+import { alterarPremissas, aprovar, avancar, comentar, desfazerAlteracao, justificar, lancar, reprovar } from '../src/gestao/gestao'
+import { contasDe, abrirDegrau, desvios, dif, naFaixa, partesNoPeriodo, valorDe } from './contas'
+import { abasDe, adiarObra, mudancaRegistrada, analisar, auditoriaVisivel, grupoDe, lerMes, mudarAliquota, mudarAnos, tirarVigencia, camposDe, chaveDesvio, justificativaDe, lerData, mudarCampo, orcarConta, ponteVersoes, proximoPasso, trava } from './regras'
 
 const agora = '2027-01-10T10:00:00', u = (id: string) => USUARIOS_DEMO.find((x) => x.id === id)!
 const e0 = estadoInicial(new Date(2027, 0, 10)), v1 = e0.versoes[0]
@@ -18,6 +18,17 @@ describe('abas por perfil (TL-01)', () => {
   it('o Administrador não vê número nenhum', () => expect(abasDe('administrador').map((a) => a.v)).toEqual(['acessos']))
 })
 
+describe('volta pelo histórico (TL-04)', () => {
+  const c = u('u1'), troca = (e: typeof e0, tarifaLeve: number) => alterarPremissas(e, v1.id, c, { agora, premissas: { ...e.versoes[0].premissas, tarifaLeve }, descricao: 'Veículo leve' })
+  it('liga o registro à mudança de premissa da versão', () => { const e = troca(e0, 9); expect(mudancaRegistrada(e0, e, v1.id)).toBe(e.auditoria.at(-1)) })
+  it('comentário, etapa e mudança em outra versão não têm volta', () => {
+    const e = troca(e0, 9)
+    expect(mudancaRegistrada(e, comentar(e, v1.id, c, { alvo: 'x', cc: '1100', texto: 'oi' }, { agora }), v1.id)).toBeNull()
+    expect(mudancaRegistrada(e0, e, 'outra')).toBeNull()
+  })
+  it('desfazer não vira uma mudança a desfazer', () => { const e = troca(e0, 9); expect(mudancaRegistrada(e, desfazerAlteracao(e, v1.id, c, { agora, premissas: v1.premissas, autorId: c.id, descricao: 'Veículo leve' }), v1.id)).toBeNull() })
+})
+
 describe('contas do período', () => {
   it('despesa negativa que cresce cai, não sobe', () => expect([dif(-3557, -3541) < 0, dif(110, 100) > 0, dif(5, 0)]).toEqual([true, true, 0]))
   const c = contasDe(premissasDemo())
@@ -27,8 +38,14 @@ describe('contas do período', () => {
     expect(valorDe(c.plano, 'saldoFinal', 0, 6)).toBe(c.plano.resultado.fluxo.saldoFinal[5])
     expect(valorDe(c.plano, 'DRE920', 0, 12)).toBeCloseTo(valorDe(c.plano, 'DRE910', 0, 12) / (valorDe(c.plano, 'DRE100', 0, 12) - valorDe(c.plano, 'DRE130', 0, 12)))
   })
+  it('a faixa de vários anos soma o 1º ano previsto e os seguintes do plano, e as partes fecham com o total', () => {
+    const f = naFaixa(c, 'DRE910', 60)
+    expect(f.v).toBeCloseTo(valorDe(c.previsto, 'DRE910', 0, 12) + valorDe(c.plano, 'DRE910', 12, 60), 6)
+    expect(soma(f.partes.map((q) => q.v))).toBeCloseTo(f.v, 4)
+    expect(naFaixa(c, 'DRE100', 12).v).toBeCloseTo(valorDe(c.previsto, 'DRE100', 0, 12), 6)
+  })
   it('o degrau aberto soma a diferença da linha', () => {
-    for (const r of ['Receita', 'Tributos', 'Opex', 'Custos contratuais']) { const d = abrirDegrau(c, r)!, meio = d.filter((x) => !x.total).reduce((t, x) => t + x.valor, 0); expect(Math.abs(d[0].valor + meio - d.at(-1)!.valor)).toBeLessThan(0.5) }
+    for (const r of ['Receita', 'Tributos', 'Operação', 'Custos contratuais']) { const d = abrirDegrau(c, r)!, meio = d.filter((x) => !x.total).reduce((t, x) => t + x.valor, 0); expect(Math.abs(d[0].valor + meio - d.at(-1)!.valor)).toBeLessThan(0.5) }
     expect(abrirDegrau(c, 'Folha')).toBeNull()
   })
   it('só gasto acima de 5% pede justificativa (TL-02)', () => {

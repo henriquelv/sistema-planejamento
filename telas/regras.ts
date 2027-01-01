@@ -214,6 +214,11 @@ export const novoId = (e: Estado) => `v${Math.max(0, ...e.versoes.map((v) => Num
 export const chaveDesvio = (versaoId: string, chave: string, ano: number, corte: number) => `desvio:${versaoId}:${chave}:${ano}-${String(corte).padStart(2, '0')}`
 export const justificativaDe = (e: Estado, registro: string) => e.auditoria.findLast((r) => r.registro === registro)
 
+/** O registro da mudança de premissa que levou de um estado ao outro, para o histórico oferecer a volta dela (TL-04). Nulo se as premissas da versão não mudaram ou se foi uma volta. */
+export function mudancaRegistrada(antes: Estado, depois: Estado, versaoId: string): RegistroAuditoria | null {
+  const p = (e: Estado) => e.versoes.find((v) => v.id === versaoId)?.premissas, r = depois.auditoria.at(-1)
+  return r && p(antes) !== p(depois) && /^(premissa|lancamento):/.test(r.registro) && r.registro.split(':')[1] === versaoId ? r : null
+}
 /** Registros da versão, do mais novo ao mais antigo. A área só lê o que fez e as mudanças de etapa (TL-10). */
 export const auditoriaVisivel = (e: Estado, versaoId: string, u: Usuario): RegistroAuditoria[] =>
   e.auditoria.filter((r) => r.registro.split(':')[1] === versaoId && (u.perfil !== 'areas' || r.usuario === u.id || r.registro === `versao:${versaoId}`)).reverse()

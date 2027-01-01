@@ -9,9 +9,9 @@ import { BALANCO, DRE, FLUXO, PARTES, serieMensal } from '../src/analise/relator
 import type { RegraAlerta } from '../src/gestao/gestao'
 import type { Degrau } from '../design-system/graficos'
 
-/** Desvio que pede justificativa: 5% sobre o orçado (resposta 20 de docs/duvidas.md). */
 /** Variação em relação à base; sobre o módulo, para uma despesa negativa que cresce não parecer melhora. */
 export const dif = (v: number, base: number) => (base ? (v - base) / Math.abs(base) : 0)
+/** Desvio que pede justificativa: 5% sobre o orçado (resposta 20 de docs/duvidas.md). */
 export const LIMITE_DESVIO = 0.05
 export const TODOS_CCS = Object.keys(NOME_CC)
 export interface Contas { premissas: Premissas; plano: Plano; real: Plano; previsto: Plano; corte: number; ano0: number; regras: readonly RegraAlerta[]; ccs: readonly string[]; /** Vê os demonstrativos da empresa, não só os próprios centros de custo. */ macro: boolean }
@@ -35,13 +35,20 @@ export function valorDe(p: Plano, cod: string, de: number, fim: number): number 
 export const partesNoPeriodo = (p: Plano, cod: string, de: number, fim: number): { cod: string; nome: string; v: number }[] => { const q = partesDiretas(p, cod, de, fim); return q.length === 1 && PARTES[q[0].cod] ? partesNoPeriodo(p, q[0].cod, de, fim) : q }
 const partesDiretas = (p: Plano, cod: string, de: number, fim: number) => (PARTES[cod] ?? []).map((c) => { const q = c.replace('-', ''); return { cod: q, nome: nomeDe(q), v: valorDe(p, q, de, fim) * (c[0] === '-' ? -1 : 1) } }).filter((x) => Math.abs(x.v) > 0.5)
 
+/** Do início até `fim`, como no gráfico do Painel: o 1º ano é realizado e projetado, os seguintes são os do plano. */
+export function naFaixa(c: Contas, cod: string, fim: number) {
+  const trechos = [[c.previsto, 0, Math.min(12, fim)], ...(fim > 12 ? [[c.plano, 12, fim]] : [])] as [Plano, number, number][], m = new Map<string, { cod: string; nome: string; v: number }>()
+  for (const q of trechos.flatMap(([p, a, b]) => partesNoPeriodo(p, cod, a, b))) m.set(q.cod, { ...q, v: (m.get(q.cod)?.v ?? 0) + q.v })
+  return { v: soma(trechos.map(([p, a, b]) => valorDe(p, cod, a, b))), partes: [...m.values()] }
+}
+
 export const OPEX = ['DRE212', 'DRE213', 'DRE214', 'DRE215', 'DRE216']
 export const opexDe = (p: Plano, fim: number) => OPEX.reduce((t, c) => t + valorDe(p, c, 0, fim), 0)
 export const folhasDe = (cod: string): string[] => (PARTES[cod] ? PARTES[cod].flatMap((c) => folhasDe(c.replace('-', ''))) : [cod])
 
 /** Abre um degrau da ponte do EBITDA nas linhas que o formam. Custo que sobe tira resultado, por isso o sinal. */
 export function abrirDegrau(c: Contas, rotulo: string): Degrau[] | null {
-  const mapa: Record<string, [string[], 1 | -1]> = { Receita: [['DRE111', 'DRE112', 'DRE113'], 1], Tributos: [folhasDe('DRE130'), -1], Opex: [OPEX, -1], 'Custos contratuais': [folhasDe('DRE220'), -1] }
+  const mapa: Record<string, [string[], 1 | -1]> = { Receita: [['DRE111', 'DRE112', 'DRE113'], 1], Tributos: [folhasDe('DRE130'), -1], Operação: [OPEX, -1], 'Custos contratuais': [folhasDe('DRE220'), -1] }
   const m = mapa[rotulo]
   if (!m) return null
   const [cods, sinal] = m, total = (p: Plano) => cods.reduce((t, q) => t + valorDe(p, q, 0, c.corte), 0)

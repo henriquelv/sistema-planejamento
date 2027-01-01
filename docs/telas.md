@@ -23,6 +23,10 @@ Sem servidor e sem login: os dados ficam no navegador de quem usa. O botão do u
 
 O Administrador vê só a tela **Acessos**: quem entra, com que perfil e em que centros de custo. Ele não vê número nenhum.
 
+O **sino** separa o que é a vez da pessoa, o que merece atenção na versão aberta e o que está com os outros. Cada linha abre a tela, e a conta quando é o caso.
+
+Em **Dados**, "Códigos aceitos" lista os códigos que a carga reconhece, com o nome de cada um.
+
 A **apresentação** sai do botão Apresentar, no Painel: sete quadros em tela cheia, com setas do teclado. Imprimir gera um PDF com um quadro por página.
 
 A **busca** (Ctrl K) responde com número, tabela ou ida à tela. A pergunta "E se o tráfego cair 10%?" abre o Simular com a mudança já aplicada.
@@ -34,7 +38,7 @@ A **busca** (Ctrl K) responde com número, tabela ou ida à tela. A pergunta "E 
 | TL-01 | A aba sem permissão não aparece, e o endereço dela leva à primeira aba permitida | RN-GER-03 |
 | TL-02 | Gasto mais de 5% acima do orçado pede justificativa, por conta, centro de custo e mês de corte. Economia não pede | dúvida 20 |
 | TL-03 | Premissa alterada recalcula o plano antes de gravar. Se o plano não fecha, nada é gravado e o campo diz por quê | RF-01 |
-| TL-04 | Toda premissa gravada mostra o efeito no EBITDA e no caixa e pode ser desfeita por quem alterou | RF-01 |
+| TL-04 | Toda premissa gravada mostra o efeito no EBITDA e no caixa e pode ser desfeita por quem alterou: no aviso que aparece na hora ou na linha da última mudança do histórico da versão, enquanto a página não recarrega | RF-01 |
 | TL-05 | Versão aprovada, em aprovação, fora do calendário ou de módulo não reaberto fica travada e diz o motivo | RN-GER-01, 05, 09 e 10 |
 | TL-06 | Valor mensal de conta além do limite de desvio só grava com justificativa | RN-OPX-08 |
 | TL-07 | O próximo passo da versão aparece só para quem pode dar o passo; os outros leem de quem é a vez | tabela 4.1 |

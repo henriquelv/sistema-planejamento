@@ -180,7 +180,7 @@ export function recado(texto: string, raiz: HTMLElement, { acao, erro }: { acao?
   raiz.querySelector('.rm-recado')?.remove()
   const r = el(`<div class="rm-recado" popover="manual" role="${erro ? 'alert' : 'status'}">${ic(erro ? 'alerta' : 'aprovado', 22)}<span>${esc(texto)}</span>${acao ? `<button type="button" class="acao">${ic('desfazer', 16)}${esc(acao.nome)}</button>` : ''}<button type="button" class="fecha" aria-label="Fechar aviso">${ic('fechar', 16)}</button></div>`)
   let t = 0
-  const some = () => r.remove(), contar = () => { clearTimeout(t); if (!erro) t = window.setTimeout(some, 9000) }
+  const some = () => r.remove(), contar = () => { clearTimeout(t); if (!erro) t = window.setTimeout(some, acao ? 9000 : 5000) }
   r.querySelector<HTMLElement>('.fecha')!.onclick = some
   r.querySelector<HTMLElement>('.acao')?.addEventListener('click', () => { some(); acao!.feito() })
   r.onpointerenter = () => clearTimeout(t); r.onpointerleave = contar; r.addEventListener('focusin', () => clearTimeout(t)); r.addEventListener('focusout', contar)

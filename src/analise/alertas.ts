@@ -52,7 +52,7 @@ export function avaliarAlertas(plano: Plano, regras: readonly RegraAlerta[]): Av
   })
 }
 
-export interface Achado { tom: 'bom' | 'atencao'; titulo: string; texto: string; /** Tamanho do efeito em R$ mil: ordena a lista. */ impacto: number; tela: Tela; macro?: boolean }
+export interface Achado { tom: 'bom' | 'atencao'; titulo: string; texto: string; /** Tamanho do efeito em R$ mil: ordena a lista. */ impacto: number; tela: Tela; macro?: boolean; /** A conta de que fala, para a tela abrir direto nela. */ conta?: string }
 
 /** Lê orçado, realizado e horizonte e devolve o que mais pesa, do maior efeito ao menor. Quem não consulta os demonstrativos recebe só os seus centros de custo. */
 export function acompanhar(plano: Plano, real: Plano, mesCorte: number, op: { macro: boolean; ccs: readonly string[] }): Achado[] {
@@ -74,8 +74,8 @@ export function acompanhar(plano: Plano, real: Plano, mesCorte: number, op: { ma
   }
   const reaisPorConta = new Map(real.detalheCustos.map((d) => [chaveCusto(d), d.valores]))
   const contas = plano.detalheCustos.filter((d) => op.ccs.includes(d.cc)).map((d) => { const o = ac(d.valores), r = ac(reaisPorConta.get(chaveCusto(d)) ?? []); return { ...d, o, d: r - o } }).sort((x, y) => y.d - x.d)
-  for (const c of contas.slice(0, 3)) if (c.d >= 0.5) saida.push({ tom: 'atencao', titulo: `${c.nome} gastou ${reais(c.d)} a mais`, texto: `${NOME_CC[c.cc] ?? c.cc}, até ${ate}, contra ${reais(c.o)} orçados${pct(c.d, c.o)}.`, impacto: c.d, tela: 'orcadoreal' })
+  for (const c of contas.slice(0, 3)) if (c.d >= 0.5) saida.push({ tom: 'atencao', titulo: `${c.nome} gastou ${reais(c.d)} a mais`, texto: `${NOME_CC[c.cc] ?? c.cc}, até ${ate}, contra ${reais(c.o)} orçados${pct(c.d, c.o)}.`, impacto: c.d, tela: 'orcadoreal', conta: chaveCusto(c) })
   const eco = contas[contas.length - 1]
-  if (eco && eco.d <= -0.5) saida.push({ tom: 'bom', titulo: `${eco.nome} economizou ${reais(-eco.d)}`, texto: `${NOME_CC[eco.cc] ?? eco.cc}, até ${ate}, contra ${reais(eco.o)} orçados${pct(eco.d, eco.o)}.`, impacto: -eco.d, tela: 'orcadoreal' })
+  if (eco && eco.d <= -0.5) saida.push({ tom: 'bom', titulo: `${eco.nome} economizou ${reais(-eco.d)}`, texto: `${NOME_CC[eco.cc] ?? eco.cc}, até ${ate}, contra ${reais(eco.o)} orçados${pct(eco.d, eco.o)}.`, impacto: -eco.d, tela: 'orcadoreal', conta: chaveCusto(eco) })
   return saida.sort((x, y) => y.impacto - x.impacto)
 }

@@ -23,7 +23,7 @@ export function ponteEbitda(a: Plano, b: Plano, de: number, ate: number, rotA: s
   const dif = (cod: string) => trecho(b.resultado.dre[cod], de, ate) - trecho(a.resultado.dre[cod], de, ate)
   return fechar({ rotulo: rotA, valor: trecho(a.resultado.dre.DRE910, de, ate) }, [
     { rotulo: 'Receita', valor: dif('DRE100') }, { rotulo: 'Tributos', valor: -dif('DRE130') }, { rotulo: 'Folha', valor: -dif('DRE211') },
-    { rotulo: 'Opex', valor: -(dif('DRE210') - dif('DRE211')) }, { rotulo: 'Custos contratuais', valor: -dif('DRE220') },
+    { rotulo: 'Operação', valor: -(dif('DRE210') - dif('DRE211')) }, { rotulo: 'Custos contratuais', valor: -dif('DRE220') },
   ], { rotulo: rotB, valor: trecho(b.resultado.dre.DRE910, de, ate) })
 }
 
@@ -57,8 +57,8 @@ export function nosDoPlano(plano: Plano, ano: number, origem?: Plano): No[] {
     no('trafego', 'Tráfego por dia', 'vdm', 'premissas', 0, 0.5, 'receita', { valor: fmt(s.vdm[ano]), unidade: 'veíc.', grupo: 'Receita' }),
     no('tarifa', 'Tarifa leve, dez.', 'tarifa', 'premissas', 0, 1.5, 'receita', { valor: fmt(s.tarifa[ano], 2), unidade: 'R$', sinal: '×' }),
     no('receita', 'Receita bruta', 'receita', 'receita', 1, 1, 'ebitda', fecha), no('tributos', 'Tributos', 'tributos', 'dre', 1, 3, 'ebitda', saida),
-    no('pessoal', 'Folha', 'pessoal', 'folha', 0, 4, 'custos', { saida: true, grupo: 'Custos' }), no('operacao', 'Opex', 'operacao', 'opex', 0, 5, 'custos', soma), no('contratuais', 'Contratuais', 'contratuais', 'opex', 0, 6, 'custos', soma),
-    no('custos', 'Custos', 'custos', 'mapa', 1, 5, 'ebitda', { saida: true, ...fecha }),
+    no('pessoal', 'Folha', 'pessoal', 'folha', 0, 4, 'custos', { saida: true, grupo: 'Custos' }), no('operacao', 'Operação', 'operacao', 'opex', 0, 5, 'custos', soma), no('contratuais', 'Contratuais', 'contratuais', 'opex', 0, 6, 'custos', soma),
+    no('custos', 'Custos', 'custos', 'opex', 1, 5, 'ebitda', { saida: true, ...fecha }),
     no('ebitda', 'EBITDA', 'ebitda', 'dre', 2, 3, 'caixa', { resultado: true, sinal: '=', grupo: 'Receita menos tributos e custos' }),
     no('inicial', 'Caixa no início', 'inicial', 'fluxo', 3, 0, 'caixa', { sinal: '+', grupo: 'Do EBITDA ao caixa' }), no('captacao', 'Captação', 'captacao', 'divida', 3, 1, 'caixa', { sinal: '+' }),
     no('prazos', 'Prazos e rendimentos', 'prazos', 'fluxo', 3, 2, 'caixa', { saida: s.prazos[ano] < 0, valor: dinheiro(Math.abs(s.prazos[ano])).v, sinal: s.prazos[ano] < 0 ? '−' : '+' }),

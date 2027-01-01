@@ -18,9 +18,11 @@ const seta = (v: number, o: number) => (Math.abs(v) < 0.5 ? '<span class="t-2">0
 /** Uma conta aberta: mês a mês, justificativa e comentários. */
 function abrirConta(app: App, d: Desvio) {
   const { c, v, u } = app, reg = chaveDesvio(v.id, d.chave, c.ano0, c.corte), dada = justificativaDe(app.e, reg), falas = comentariosVisiveis(app.e, v.id, u).filter((x) => x.alvo === d.chave), ate = `até ${nomeMes(c.corte - 1)}`
-  const f = folha(d.nome, `<div><p class="t-indicador">${num(d.real)}</p><div class="linha" style="margin-top:12px">${natureza('real')}<span class="t-rotulo t-2">${esc(nomeCC(d.cc))}, ${ate}</span></div></div>${par(d.real, d.orc, mi)}
+  // Quem falta justificar escreve primeiro; o mês a mês vem depois.
+  const bloco = `<div class="bloco" id="j"><div class="sub"><h3 class="t-destaque">Justificativa</h3>${dada ? situacao('aprovado', 'Justificado') : d.pede ? situacao('pendente', 'Falta justificar') : ''}</div></div>`
+  const f = folha(d.nome, `<div><p class="t-indicador">${num(d.real)}</p><div class="linha" style="margin-top:12px">${natureza('real')}<span class="t-rotulo t-2">${esc(nomeCC(d.cc))}, ${ate}</span></div></div>${par(d.real, d.orc, mi)}${d.pede ? bloco : ''}
     <div class="rm-rola">${tabelaHtml({ cab: ['R$ mil', 'Orçado', 'Realizado', 'Diferença'], linhas: d.realizado.map((r, i) => [mesCurto(i, c.ano0), fmt(d.linha.valores[i]), fmt(r), `${r - d.linha.valores[i] > 0.5 ? '+' : ''}${fmt(r - d.linha.valores[i])}`]) })}</div>
-    <div class="bloco" id="j"><div class="sub"><h3 class="t-destaque">Justificativa</h3>${dada ? situacao('aprovado', 'Justificado') : d.pede ? situacao('pendente', 'Falta justificar') : ''}</div></div><div class="bloco" id="k"><h3 class="t-destaque">Comentários</h3></div>`, app.raiz)
+    ${d.pede ? '' : bloco}<div class="bloco" id="k"><h3 class="t-destaque">Comentários</h3></div>`, app.raiz)
   const j = $('#j', f), k = $('#k', f), fechar = () => f.close()
   if (dada) j.append(el(`<blockquote class="fala"><p>${esc(dada.novo)}</p><footer class="t-legenda t-2">${esc(quem(app, dada.usuario))}, ${dataHora(dada.em)}</footer></blockquote>`))
   // O ensaio usa a regra do núcleo: permissão, calendário, centro de custo e versão congelada.
@@ -31,7 +33,7 @@ function abrirConta(app: App, d: Desvio) {
   else {
     const t = campo({ rotulo: dada ? 'Trocar o texto' : `Por que gastou ${semQuebra(reais(d.dif))} a mais?`, linhas: 3 }), b = el<HTMLButtonElement>(`<button type="button" class="rm-bt" style="justify-self:start">${ic('salvar', 18)}Gravar justificativa</button>`)
     b.onclick = () => { if (!t.texto()) { t.erro('Escreva o motivo.'); t.entrada.focus(); return } try { const e = gravar(t.texto()); fechar(); app.gravar(e, { recado: `${d.nome}: justificativa gravada.` }) } catch (x) { t.erro(frase(x)) } }
-    j.append(t.raiz, b)
+    j.append(t.raiz, b); if (!dada) t.entrada.focus()
   }
   k.append(...falas.map((x) => el(`<blockquote class="fala"><p>${esc(x.texto)}</p><footer class="t-legenda t-2">${esc(quem(app, x.autor))}, ${dataHora(x.em)}</footer></blockquote>`)))
   const t = campo({ rotulo: 'Novo comentário', linhas: 2 }), b = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro" style="justify-self:start">${ic('comentario', 18)}Comentar</button>`)
@@ -78,4 +80,5 @@ export function telaCustos(app: App, s: HTMLElement) {
   $('#c-filtro', p).append(abas([{ v: 'todas', nome: 'Todas' }, { v: 'falta', nome: `Para justificar (${pendentes.length})` }], { rotulo: 'Contas', valor: filtro, escolha: true, aoMudar: (x) => { filtro = x; pintar() } }))
   lugar.onclick = (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-conta]'), d = b && ds.find((x) => x.chave === b.dataset.conta); if (d) abrirConta(app, d) }
   s.append(p); pintar()
+  const alvo = ds.find((d) => d.chave === app.conta); app.conta = undefined; if (alvo) abrirConta(app, alvo)
 }

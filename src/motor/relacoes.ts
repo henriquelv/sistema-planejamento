@@ -79,7 +79,7 @@ export function medirRelacoes(h: Historico, hipoteses: Hipotese[] = HIPOTESES): 
     return {
       hipotese: hip, estado: motivo ? 'reprovada' : 'aprovada', defasagem: k, treino: c, pAjustado: p, teste, pontos: tudo.xs.map((v, i) => [v, tudo.ys[i]]),
       frase: motivo ? (Math.abs(c.r) >= 0.5 ? `${de.nome} e ${para.nome} andam parecidos em 12 meses, mas a ligação não se confirma.` : `${de.nome} não ajuda a explicar ${para.nome}.`) : k === 0 && c.r > 0 ? `${de.nome} e ${para.nome} sobem no mesmo mês.` : `Alta em ${de.nome}, ${c.r > 0 ? 'alta' : 'queda'} em ${para.nome} ${quando}.`,
-      motivoEstado: motivo || `Ligação ${forca(c.r)}: r = ${dec(c.r)}, e ${dec(teste!)} nos últimos 12 meses.`, previsao: motivo ? null : preverCruzado(b, x, y, rnd),
+      motivoEstado: motivo || `Ligação ${forca(c.r)}: ${dec(Math.abs(c.r))} de 1 em todo o período e ${dec(Math.abs(teste!))} nos últimos 12 meses.`, previsao: motivo ? null : preverCruzado(b, x, y, rnd),
     }
   })
 }

@@ -111,7 +111,7 @@ export const EXPLICACOES: Record<string, Explicacao> = {
   DRE821: { formula: 'CSLL acumulada no ano menos a já reconhecida; base com compensação limitada a 30% do lucro ajustado', premissas: ['Alíquota da CSLL', 'Base negativa'], origem: 'RN-LAL-02 a 06' },
   DRE823: { formula: 'IR (15%) e adicional acumulados no ano menos o já reconhecido; compensação limitada a 30% do lucro ajustado', premissas: ['Alíquotas de IR', 'Prejuízo fiscal'], origem: 'RN-LAL-02 a 06' },
   DRE900: { formula: 'Resultado antes do IR - IR e CSLL', premissas: [], origem: 'RN-DRE-05' },
-  DRE910: { formula: 'Resultado operacional + depreciação e amortização', premissas: [], origem: 'RN-DRE-06' },
+  DRE910: { formula: 'Receita - tributos - custos. É o mesmo que o resultado operacional + depreciação e amortização', premissas: [], origem: 'RN-DRE-06' },
   DRE920: { formula: 'EBITDA / receita líquida; no ano, recalculada sobre os totais do ano', premissas: [], origem: 'RN-DRE-07, RN-LP' },
   recebimentos: { formula: 'Receita rateada pelos dias conforme o prazo D+N do canal, mais o que sobrou do mês anterior', premissas: ['Prazo de recebimento por canal'], origem: 'RN-FC-01' },
   tributosPagos: { formula: 'Tributos apurados no mês anterior (inclui os da receita financeira)', premissas: [], origem: 'RN-FC-03' },

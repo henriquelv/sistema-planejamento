@@ -129,7 +129,7 @@ Uma só no sistema inteiro: `seletor()`. Nunca o `<select>` do navegador.
 - Setas andam, Enter escolhe, Esc fecha e devolve o foco, letra pula para a opção.
 - Com mais de 8 opções ganha campo de busca, que ignora acento.
 - A opção pode ter nota à direita ("Aprovado", "Projetado") ou estar bloqueada.
-- No celular abre como folha na base da tela.
+- No celular abre como folha encostada na base da tela.
 
 ## 04 Peças
 
@@ -137,7 +137,7 @@ Uma só no sistema inteiro: `seletor()`. Nunca o `<select>` do navegador.
 
 **Listas** agrupadas, com divisória que começa no texto. A linha inteira é o botão.
 
-**Número que abre a origem** tem pontilhado embaixo, sempre visível, na tela e no gráfico. É o único sinal para essa ação; não precisa de dica nem de ícone.
+**Número que abre a origem** tem pontilhado embaixo, sempre visível, na tela e no gráfico. É o único sinal para essa ação; não precisa de dica nem de ícone. Exceção: o número que a própria tela abre no lugar (grupo de contas, tabela do Analisar, praça no mapa) não repete a folha.
 
 **Condição do dado** ("Concessão fictícia", "Limites de exemplo") é texto com ícone, sem fundo, para não parecer botão.
 
@@ -236,7 +236,8 @@ Todo cartão tem: pergunta, resposta em número, desenho e botão **Tabela**.
 - Vermelho e verde em gráfico significam contra e a favor. Sempre com sinal escrito.
 - Valor negativo desce abaixo do zero; a linha do zero fica visível. Efeito zero é traço neutro, nunca verde.
 - Controle que parte do plano (tráfego, reajuste) enche a barra a partir do zero, para o lado mexido.
-- No celular o resultado da simulação fica logo abaixo dos controles.
+- No celular o resultado da simulação acompanha a tela enquanto os controles estão à vista.
+- O último ponto do eixo sempre tem nome. No leque, os nomes ficam na ponta das faixas quando há largura; a legenda aparece só no celular.
 
 **Volume conferido:** lista com 360 opções, linha com 360 meses, cascata com 26 degraus, tornado com 40 variáveis e fluxo com 18 destinos, no computador e no celular. Tabela rola solta até 300 linhas; com 500 já perde quadros e com 2.000 trava visivelmente. Acima de 300, paginar ou abrir por grupo.
 

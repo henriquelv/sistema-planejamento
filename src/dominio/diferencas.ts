@@ -18,7 +18,7 @@ const ROTULOS: Record<string, string> = {
   quantidade: 'Quantidade', salario: 'Salário', beneficios: 'Benefícios', aliquota: 'Alíquota', indiceAcessoria: 'Reajuste da receita acessória', pct: 'Parte da receita', justificativa: 'Justificativa',
 }
 const GRUPOS: Record<string, string> = {
-  pracas: 'Praça', contratos: 'Contrato', opex: 'Opex', investimentos: 'Investimento', sindicatos: 'Sindicato', linhas: 'Folha',
+  pracas: 'Praça', contratos: 'Contrato', opex: 'Conta', investimentos: 'Investimento', sindicatos: 'Sindicato', linhas: 'Folha',
   ajustesPrazo: 'Ajuste de prazo', indicadores: 'Indicador', ajustesVdm: 'Ajuste de tráfego', vigencias: 'Vigência', sazonalidade: 'Sazonalidade',
 }
 

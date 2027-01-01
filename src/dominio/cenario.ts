@@ -12,7 +12,7 @@ export const NEUTRO: Cenario = { trafego: 0, tarifa: 0, cdi: 0, dissidio: 0, ope
 export const ALAVANCAS: { id: Alavanca; rotulo: string; passo: number; min: number; max: number; dec: number; pontos: boolean }[] = [
   { id: 'trafego', rotulo: 'Tráfego', passo: 0.05, min: -0.5, max: 1, dec: 0, pontos: false },
   { id: 'tarifa', rotulo: 'Reajuste anual da tarifa', passo: 0.01, min: -0.1, max: 0.3, dec: 0, pontos: true },
-  { id: 'opex', rotulo: 'Inflação do Opex', passo: 0.01, min: -0.3, max: 0.3, dec: 0, pontos: true },
+  { id: 'opex', rotulo: 'Inflação da operação', passo: 0.01, min: -0.3, max: 0.3, dec: 0, pontos: true },
   { id: 'dissidio', rotulo: 'Dissídio', passo: 0.01, min: -0.3, max: 0.3, dec: 0, pontos: true },
   { id: 'cdi', rotulo: 'CDI por mês', passo: 0.001, min: -0.02, max: 0.02, dec: 1, pontos: true },
   { id: 'capex', rotulo: 'Custo dos investimentos', passo: 0.1, min: -0.9, max: 2, dec: 0, pontos: false },

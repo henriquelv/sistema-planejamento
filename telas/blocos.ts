@@ -4,18 +4,19 @@ import type { Premissas } from '../src/dominio/premissas'
 import { sensibilidade, type Cenario } from '../src/dominio/cenario'
 import type { ResultadoRisco } from '../src/dominio/risco'
 import { anosDe } from '../src/engine/longoprazo'
-import { acompanhar, avaliarAlertas, formatarMetrica, reais } from '../src/analise/alertas'
+import { acompanhar, avaliarAlertas, formatarMetrica, METRICAS, reais, serieMetrica } from '../src/analise/alertas'
 import { responder, SUGESTOES_AREA, sugestoesDoPlano } from '../src/analise/assistente'
 import { fmt, fmtPct, mesLongo, nomeMes, semQuebra } from '../src/analise/format'
-import { dinheiro, nosDoPlano, ponteEbitda, reparteDaReceita } from '../src/analise/pontes'
+import { dinheiro, nosDoPlano, ponteEbitda, reparteDaReceita, resumoAnual } from '../src/analise/pontes'
 import { EXPLICACOES } from '../src/analise/relatorio'
 import { ALERTAS_EXEMPLO, type Tela } from '../src/analise/tipos'
+import type { MetricaAlerta } from '../src/gestao/gestao'
 import { ENTRADAS, medirElos, RESULTADOS } from '../src/motor/regras'
 import { cartao, cascata, colunasUso, fluxo, intervalo, leque, medidor, regua, tabelaHtml, tornado, type DadosIntervalo, type Degrau } from '../design-system/graficos'
 import { ic } from '../design-system/icones'
 import { mapa } from '../design-system/maquete'
 import { abas, el, esc, etiqueta, folha, natureza, par, seletor, situacao, variacao } from '../design-system/pecas'
-import { abrirDegrau, dif, linhaDe, nomeDe, opexDe, partesNoPeriodo, valorDe, type Contas } from './contas'
+import { abrirDegrau, dif, linhaDe, naFaixa, nomeDe, opexDe, partesNoPeriodo, valorDe, type Contas } from './contas'
 
 export const $ = <T extends HTMLElement = HTMLElement>(s: string, de: ParentNode = document) => de.querySelector<T>(s)!
 /** Dinheiro curto em uma linha só, com o sinal antes de tudo: −R$ 2,1 mi. */
@@ -25,7 +26,7 @@ export const num = (v: number) => { const d = dinheiro(v), u = d.u.replace('R$',
 export const pctSinal = (v: number) => `${v > 0 ? '+' : ''}${fmtPct(v)}`
 export const difTexto = (v: number, sobeBom: boolean) => Math.abs(v) < 0.0005 ? '<span class="rm-dif t-rotulo t-2">igual ao orçado</span>' : `<span class="rm-dif t-rotulo ${(v > 0) === sobeBom ? 'bom' : 'ruim'}">${ic(v > 0 ? 'sobe' : 'desce', 13)}${pctSinal(v)}</span>`
 export const logo = (alt: number) => `<svg height="${alt}" viewBox="0 0 404 176" role="img" aria-label="Rota Mogiana"><path fill="#fff" d="M0 50h54v125H0zM52 0c38 0 73 15 99 43-10 17-18 37-21 57C112 72 84 54 52 54z"/><path fill="#00d5fb" d="M141 175v-25C141 60 200 0 280 0v54c-50 0-85 36-85 96v25zM263 175v-25C263 60 322 0 402 0v54c-50 0-85 36-85 96v25z"/></svg>`
-export const ticks = (corte: number) => `<span class="linha t-rotulo"><span class="ticks" aria-hidden="true">${Array.from({ length: 12 }, (_, i) => `<i class="${i < corte ? '' : 'falta'}"></i>`).join('')}</span>${corte} de 12 meses realizados</span>`
+export const ticks = (corte: number) => `<span class="linha t-rotulo"><span class="ticks" aria-hidden="true">${Array.from({ length: 12 }, (_, i) => `<i class="${i < corte ? '' : 'falta'}"></i>`).join('')}</span>${corte} de 12 meses<span class="so-largo" style="margin-left:-8px">realizados</span></span>`
 export const rotuloPeriodo = (ano0: number, de: number, fim: number) => fim - de === 1 ? mesLongo(de, ano0) : de % 12 === 0 && fim - de === 12 ? String(ano0 + de / 12) : `${nomeMes(de % 12)} a ${mesLongo(fim - 1, ano0)}`
 
 export function botaoTema(aoTrocar?: (t: string) => void) {
@@ -39,16 +40,28 @@ export function botaoTema(aoTrocar?: (t: string) => void) {
 type TipoOrigem = 'real' | 'orcado' | 'projetado' | 'simulado'
 type ComSimulacao = Contas & { /** O plano recalculado que está na tela Simular. */ simulado?: Plano }
 function origem(c: ComSimulacao, cod: string, tipo: TipoOrigem, de: number, fim: number, raiz: HTMLElement) {
-  const p = { real: c.real, orcado: c.plano, projetado: c.previsto, simulado: c.simulado ?? c.plano }[tipo], x = EXPLICACOES[cod], v = valorDe(p, cod, de, fim), o = valorDe(c.plano, cod, de, fim), sinal = v < 0 && o < 0 ? -1 : 1
-  const partes = partesNoPeriodo(p, cod, de, fim), pct = cod === 'DRE920'
+  const p = { real: c.real, orcado: c.plano, projetado: c.previsto, simulado: c.simulado ?? c.plano }[tipo], x = EXPLICACOES[cod], varios = tipo === 'projetado' && de === 0 && fim > 12, v = varios ? naFaixa(c, cod, fim).v : valorDe(p, cod, de, fim), o = valorDe(c.plano, cod, de, fim), sinal = v < 0 && o < 0 ? -1 : 1
+  const partes = varios ? naFaixa(c, cod, fim).partes : partesNoPeriodo(p, cod, de, fim), pct = cod === 'DRE920'
   folha(nomeDe(cod), `<div><p class="t-indicador">${pct ? fmtPct(v) : num(v)}</p><div class="linha" style="margin-top:12px">${natureza(tipo)}<span class="t-rotulo t-2">${rotuloPeriodo(c.ano0, de, fim)}</span></div></div>
     ${tipo === 'real' && !pct ? par(v * sinal, o * sinal, (q) => mi(q * sinal)) : ''}
     ${partes.length ? `<div><h3 class="t-rotulo t-2">Composição</h3><dl class="partes">${partes.map((q) => `<div><dt>${esc(q.nome)}</dt><dd>${mi(q.v)}</dd></div>`).join('')}<div><dt>Total</dt><dd>${mi(v)}</dd></div></dl></div>` : ''}
     <div class="rm-grupo"><h3 class="t-rotulo t-2">Como é calculado</h3><p style="margin-top:6px">${esc(x.formula)}</p>${x.origem ? `<p class="t-legenda t-2" style="margin-top:8px">Regra ${esc(x.origem)}</p>` : ''}</div>`, raiz)
 }
+/** Os números que entram em cada indicador que é uma divisão, na ordem da conta. */
+const DIVISAO: Partial<Record<MetricaAlerta, (s: ReturnType<typeof resumoAnual>, p: Plano, i: number) => [string, number][]>> = {
+  margem: (s, _, i) => [['EBITDA', s.ebitda[i]], ['Receita líquida', s.liquida[i]]],
+  cobertura: (s, _, i) => [['EBITDA', s.ebitda[i]], ['IR e CSLL pagos', s.ir[i]], ['Juros e amortização', s.servico[i]]],
+  dividaEbitda: (s, p, i) => [['Dívida em dezembro', p.resultado.balanco.emprestimos[i * 12 + 11]], ['Caixa em dezembro', s.caixa[i]], ['EBITDA', s.ebitda[i]]],
+}
+function origemDoIndicador(c: Contas, m: MetricaAlerta, ano: number, raiz: HTMLElement) {
+  const nome = c.regras.find((r) => r.metrica === m)?.nome ?? METRICAS[m].rotulo, texto = formatarMetrica(m, serieMetrica(c.plano, m)[ano]), partes = DIVISAO[m]?.(resumoAnual(c.plano), c.plano, ano) ?? []
+  folha(nome, `<div><p class="t-indicador">${esc(semQuebra(texto))}</p><div class="linha" style="margin-top:12px">${natureza('orcado')}<span class="t-rotulo t-2">${c.ano0 + ano}</span></div></div>
+    ${partes.length ? `<dl class="partes">${partes.map(([n, v]) => `<div><dt>${n}</dt><dd>${mi(v)}</dd></div>`).join('')}<div><dt>${esc(nome)}</dt><dd>${esc(texto)}</dd></div></dl>` : ''}
+    <div class="rm-grupo"><h3 class="t-rotulo t-2">Como é calculado</h3><p style="margin-top:6px">${esc(METRICAS[m].como)}</p></div>`, raiz)
+}
 /** Todo número com data-origem abre a composição e a regra (princípio 5). */
 export function ligarOrigem(raiz: HTMLElement, contas: () => ComSimulacao | null) {
-  raiz.addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-origem]'), c = contas(); if (b && c) origem(c, b.dataset.origem!, (b.dataset.tipo ?? 'real') as TipoOrigem, Number(b.dataset.de ?? 0), Number(b.dataset.fim ?? c.corte), raiz) })
+  raiz.addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-origem]'), c = contas(), cod = b?.dataset.origem; if (!b || !c || !cod) return; if (cod in METRICAS) origemDoIndicador(c, cod as MetricaAlerta, Number(b.dataset.de ?? 0) / 12, raiz); else origem(c, cod, (b.dataset.tipo ?? 'real') as TipoOrigem, Number(b.dataset.de ?? 0), Number(b.dataset.fim ?? c.corte), raiz) })
 }
 
 /* ---------- Busca universal ---------- */
@@ -63,7 +76,7 @@ export function buscar(c: Contas, raiz: HTMLElement, { inicial = '', telas = [],
     campo.value = t
     const r = responder(t, ctx), tela = aoAbrir && r.tela && telas.find((x) => x.id === r.tela)
     cenario = r.cenario
-    saida.innerHTML = `<p class="t-destaque">${esc(semQuebra(r.texto))}</p>${r.tabela ? `<div class="rm-rola">${tabelaHtml({ cab: r.tabela.cab, linhas: r.tabela.linhas })}</div>` : ''}${r.como ? `<p class="t-rotulo t-2">${esc(r.como)}</p>` : ''}${tela ? `<button type="button" class="rm-bt secundario" data-ir="${tela.id}" style="justify-self:start">Abrir ${esc(tela.rotulo)}${ic('direita', 18)}</button>` : ''}${sugestoes(r.sugestoes.slice(0, 4))}`
+    saida.innerHTML = `<p class="t-destaque">${esc(semQuebra(r.texto))}</p>${r.tabela ? `<div class="rm-rola">${tabelaHtml({ cab: r.tabela.cab, linhas: r.tabela.linhas }).replace('rm-tabela', 'rm-tabela empilha')}</div>` : ''}${r.como ? `<p class="t-rotulo t-2">${esc(r.como)}</p>` : ''}${tela ? `<button type="button" class="rm-bt secundario" data-ir="${tela.id}" style="justify-self:start">Abrir ${esc(tela.rotulo)}${ic('direita', 18)}</button>` : ''}${sugestoes(r.sugestoes.slice(0, 4))}`
   }
   saida.innerHTML = sugestoes(c.macro ? sugestoesDoPlano(c.plano) : SUGESTOES_AREA)
   $('form', d).onsubmit = (e) => { e.preventDefault(); if (campo.value.trim()) perguntar(campo.value.trim()) }
@@ -78,16 +91,16 @@ export function painel(s: HTMLElement, c: Contas) {
   const eR = ate(real, 'DRE910'), eO = ate(plano, 'DRE910'), vE = dif(eR, eO)
   const quatro: [string, string, boolean][] = [['Receita', 'DRE100', true], ['Tributos', 'DRE130', false], ['Folha', 'DRE211', false], ['Custos', 'DRE200', false]]
   const obras = [soma(real.entrada.capex.slice(0, corte)), soma(plano.entrada.capex.slice(0, 12))]
-  const uso = ([['Receita', ate(real, 'DRE100'), ate(plano, 'DRE100', 0, 12), 1], ['Folha', ate(real, 'DRE211'), ate(plano, 'DRE211', 0, 12), 2], ['Opex', opexDe(real, corte), opexDe(plano, 12), 2], ['Obras', obras[0], obras[1], 2]] as const).filter((x) => x[2] > 0)
+  const uso = ([['Receita', ate(real, 'DRE100'), ate(plano, 'DRE100', 0, 12), 1], ['Folha', ate(real, 'DRE211'), ate(plano, 'DRE211', 0, 12), 2], ['Operação', opexDe(real, corte), opexDe(plano, 12), 2], ['Obras', obras[0], obras[1], 2]] as const).filter((x) => x[2] > 0)
   const achados = acompanhar(plano, real, corte, { macro: true, ccs: c.ccs }), cob = avaliarAlertas(plano, c.regras).find((a) => a.regra.metrica === 'cobertura' && a.serie[0] !== null)
-  const principal = achados.find((a) => a.titulo.startsWith('EBITDA')) ?? achados[0], outros = achados.filter((a) => a !== principal && !a.titulo.startsWith('Receita')).slice(0, 3)
+  const principal = achados.find((a) => a.titulo.startsWith('EBITDA')) ?? achados[0], outros = achados.filter((a) => a !== principal && !a.titulo.startsWith('Receita')).slice(0, 4)
   s.insertAdjacentHTML('beforeend', `<div class="rm-painel p-des"><div class="esq"><div><h2 class="t-rotulo t-2">EBITDA até ${nomeMes(corte - 1)}</h2><p class="p-num" style="margin-top:6px"><button type="button" class="rm-numero t-indicador" data-origem="DRE910" aria-haspopup="dialog">${num(eR)}</button>${variacao(`${pctSinal(vE)} do orçado`, vE > 0, vE > 0)}</p></div>
       ${par(eR, eO, mi)}
       <div class="p-quatro">${quatro.map(([n, cod, bom]) => `<div class="rm-grupo"><h3>${n}</h3><button type="button" class="rm-numero v" data-origem="${cod}" aria-haspopup="dialog">${num(ate(real, cod))}</button>${difTexto(dif(ate(real, cod), ate(plano, cod)), bom)}</div>`).join('')}</div></div>
-      <div class="heroi" data-superficie="azul"><div class="alto"><div><div id="h-metrica"></div><p class="t-titulo" id="h-num" style="margin-top:10px"></p><p class="t-rotulo" id="h-que"></p></div><div id="h-faixa"></div></div><div id="h-graf"></div></div></div>
-    <div class="rm-painel mapa" id="mapa"><h2>Quanto cada trecho da rodovia movimenta?</h2><div class="rola" tabindex="0" role="group" aria-label="Mapa da rodovia"><div class="palco"><div class="dentro"></div></div></div><dl aria-live="polite"></dl></div>
+      <div class="heroi" data-superficie="azul"><div class="alto"><div><div id="h-metrica"></div><button type="button" class="rm-numero t-titulo" id="h-num" data-tipo="projetado" data-de="0" aria-haspopup="dialog" style="display:block;margin-top:10px"></button><p class="t-rotulo" id="h-que"></p></div><div id="h-faixa"></div></div><div id="h-graf"></div></div></div>
+    <div class="rm-painel mapa" id="mapa"><h2>Quanto cada trecho da rodovia movimentou até ${nomeMes(corte - 1)}?</h2><div class="rola" tabindex="0" role="group" aria-label="Mapa da rodovia"><div class="palco"><div class="dentro"></div></div></div><dl aria-live="polite"></dl></div>
     <div class="p-tres"><div class="rm-painel"><h2>Uso do orçamento de ${ano0}</h2>${colunasUso(uso.map(([nome, r, o, tom]) => ({ nome, parte: r / o, tom, dica: `${nome}: ${mi(r)} de ${mi(o)}` })), corte / 12)}<p class="t-legenda t-2 agora-leg"><i></i>Fim de ${nomeMes(corte - 1)}: ${fmt((corte / 12) * 100)}% do ano</p></div>
-      ${cob ? `<div class="rm-painel"><h2>Folga para pagar a dívida</h2><p class="t-indicador">${formatarMetrica('cobertura', cob.serie[0]).replace(' vezes', '<span class="t-unidade">vezes</span>')}</p><div id="h-med" style="margin-top:auto"></div><p class="t-rotulo t-2">O traço é o mínimo${c.regras === ALERTAS_EXEMPLO ? ' de exemplo' : ''}: ${formatarMetrica('cobertura', cob.regra.limite)}</p></div>` : ''}
+      ${cob ? `<div class="rm-painel"><h2>Folga para pagar a dívida</h2><button type="button" class="rm-numero t-indicador" data-origem="cobertura" aria-haspopup="dialog" style="justify-self:start;align-self:flex-start">${formatarMetrica('cobertura', cob.serie[0]).replace(' vezes', '<span class="t-unidade">vezes</span>')}</button><div id="h-med" style="margin-top:auto"></div><p class="t-rotulo t-2">O traço é o mínimo${c.regras === ALERTAS_EXEMPLO ? ' de exemplo' : ''}: ${formatarMetrica('cobertura', cob.regra.limite)}</p></div>` : ''}
       ${principal ? `<div class="rm-painel leitura" data-superficie="marinho"><h2>Leitura do período</h2><p class="frase">${esc(semQuebra(principal.titulo))}</p><ol>${outros.map((a) => `<li>${ic(a.tom === 'bom' ? 'aprovado' : 'alerta', 18).replace('rm-ic', `rm-ic ${a.tom}`)}<span>${esc(semQuebra(a.titulo))}</span></li>`).join('')}</ol></div>` : ''}</div>`)
   if (cob) medidor($('#h-med', s), { valor: cob.serie[0]!, limite: cob.regra.limite, max: 6, fmt: (v) => fmt(v, v % 1 ? 1 : 0), titulo: 'Folga para pagar a dívida' })
 
@@ -101,7 +114,7 @@ export function painel(s: HTMLElement, c: Contas) {
     return { d: { rotulos: v.map((_, i) => String(ano0 + i)), valores: v, corte: 0, fmt: mi, eixo: mi, titulo: `${nome} por ano, de ${ano0} a ${ano0 + n - 1}` }, ini: [0, Math.min(n - 1, 4)], total: soma(v) }
   }
   const que = () => (faixa === '1' ? `Soma de ${ano0}, realizado e projetado` : `Soma de ${ano0} a ${ano0 + Number(faixa) - 1}, realizado e projetado`)
-  const ini = monta(), atualizar = intervalo($('#h-graf', s), ini.d, ini.ini, 290), titulo = (t: number) => { $('#h-num', s).innerHTML = num(t); $('#h-que', s).textContent = que() }
+  const ini = monta(), atualizar = intervalo($('#h-graf', s), ini.d, ini.ini, 290), titulo = (t: number) => { const n = $('#h-num', s); n.innerHTML = num(t); n.dataset.origem = metrica; n.dataset.fim = String(Number(faixa) * 12); $('#h-que', s).textContent = que() }
   const pintar = () => { const m = monta(); atualizar(m.d, m.ini); titulo(m.total) }
   titulo(ini.total)
   $('#h-metrica', s).append(seletor({ rotulo: 'Indicador do gráfico', opcoes: METR, valor: metrica, aoMudar: (v) => { metrica = v; pintar() } }))
@@ -110,11 +123,11 @@ export function painel(s: HTMLElement, c: Contas) {
   // A rodovia é o painel das praças: cada ponto mostra o próprio número e abre os detalhes embaixo
   const m = mapa([{ id: 'P1', tipo: 'praca' }, { id: 'obra', tipo: 'obra' }, { id: 'P2', tipo: 'praca' }, { id: 'base', tipo: 'base' }, { id: 'P3', tipo: 'praca' }]), dentro = $('.dentro', s), dl = $('#mapa dl', s)
   const daPraca = (p: Plano) => p.receitaPraca.map((v) => soma(v.slice(0, corte))), rP = daPraca(real), oP = daPraca(plano), ateMes = `até ${nomeMes(corte - 1)}`, amp = premissas.investimentos.find((i) => i.classe.startsWith('Ampliação'))
-  const conserva = soma(plano.detalheCustos.filter((d) => d.cc === '2100').map((d) => soma(d.valores.slice(0, 12))))
-  const info: Record<string, { nome: string; quando: string; v: string; d: [string, string][] }> = { base: { nome: 'Conservação', quando: `em ${ano0}`, v: mi(conserva), d: [['Centro de custo', '2100 Conservação'], [`Orçado em ${ano0}`, mi(conserva)], ['Parte dos custos', fmtPct(conserva / ate(plano, 'DRE200', 0, 12))], ['Pessoas', fmt(soma(premissas.folha.linhas.filter((l) => l.cc === '2100').map((l) => l.quantidade)))]] } }
-  if (amp) info.obra = { nome: 'Terceira faixa', quando: 'no total', v: mi(amp.valor), d: [['Obra', 'Terceira faixa'], ['Custo total', mi(amp.valor)], [`Em ${ano0}`, mi(soma(amp.cronograma.filter((x) => x.mes.startsWith(String(ano0))).map((x) => x.valor)))], ['Entra em operação', esc(amp.entradaOperacao.split('-').reverse().join('/'))]] }
-  premissas.pracas.forEach((p, k) => { info[p.id] = { nome: p.municipio, quando: ateMes, v: mi(rP[k]), d: [['Praça', esc(p.municipio)], [`Receita ${ateMes}`, `${mi(rP[k])} ${difTexto(dif(rP[k], oP[k]), true)}`], ['Veículos por dia', fmt(p.vdm)], ['Parte da receita', fmtPct(rP[k] / soma(rP))]] } })
-  const palco = el(`<div style="position:relative">${m.html}${m.pontos.filter((p) => info[p.id]).map((p) => `<button type="button" class="rm-vidro pino-mapa" data-id="${p.id}" style="left:${p.x * 100}%;top:calc(${p.y * 100}% - 20px)"><span>${esc(info[p.id].nome)}<i> ${esc(info[p.id].quando)}</i></span><b>${info[p.id].v}</b></button>`).join('')}</div>`)
+  const daBase = (p: Plano, n: number) => soma(p.detalheCustos.filter((d) => d.cc === '2100').map((d) => soma(d.valores.slice(0, n)))), conserva = daBase(real, corte)
+  const info: Record<string, { nome: string; v: string; d: [string, string][] }> = { base: { nome: 'Conservação', v: mi(conserva), d: [['Centro de custo', '2100 Conservação'], [`Gasto ${ateMes}`, `${mi(conserva)} ${difTexto(dif(conserva, daBase(plano, corte)), false)}`], ['Parte dos custos', fmtPct(conserva / ate(real, 'DRE200'))], ['Pessoas', fmt(soma(premissas.folha.linhas.filter((l) => l.cc === '2100').map((l) => l.quantidade)))]] } }
+  if (amp) info.obra = { nome: 'Terceira faixa', v: 'em ' + esc(amp.entradaOperacao.split('-').reverse().join('/')), d: [['Obra', 'Terceira faixa'], ['Custo total', mi(amp.valor)], [`Em ${ano0}`, mi(soma(amp.cronograma.filter((x) => x.mes.startsWith(String(ano0))).map((x) => x.valor)))], ['Entra em operação', esc(amp.entradaOperacao.split('-').reverse().join('/'))]] }
+  premissas.pracas.forEach((p, k) => { info[p.id] = { nome: p.municipio, v: mi(rP[k]), d: [['Praça', esc(p.municipio)], [`Receita ${ateMes}`, `${mi(rP[k])} ${difTexto(dif(rP[k], oP[k]), true)}`], ['Veículos por dia', fmt(p.vdm)], ['Parte da receita', fmtPct(rP[k] / soma(rP))]] } })
+  const palco = el(`<div style="position:relative">${m.html}${m.pontos.filter((p) => info[p.id]).map((p) => `<button type="button" class="rm-vidro pino-mapa" data-id="${p.id}" style="left:${p.x * 100}%;top:calc(${p.y * 100}% - 20px)"><span>${esc(info[p.id].nome)}</span><b>${info[p.id].v}</b></button>`).join('')}</div>`)
   dentro.style.paddingTop = '30px'; palco.querySelector<SVGElement>('.maquete')!.style.overflow = 'visible'; dentro.append(palco)
   const escolher = (id: string) => { dentro.querySelectorAll<HTMLElement>('.pino-mapa').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === id))); dl.innerHTML = info[id].d.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${b}</dd></div>`).join('') }
   dentro.onclick = (e) => { const b = (e.target as Element).closest<HTMLElement>('.pino-mapa'); if (b) escolher(b.dataset.id!) }
@@ -166,7 +179,7 @@ export function arvore(caixa: HTMLElement, sim: Plano, origemP: Plano, ano: numb
       caixa.innerHTML = lado(nos.slice(0, k)) + lado(nos.slice(k)); return }
     const L = Math.min(190, (w - 4 * 44) / 5), passoX = (w - L) / 4, H = 72, alt = 56, X = (k: number) => k * passoX, Y = (l: number) => l * H, por = new Map(nos.map((q) => [q.id, q]))
     caixa.className = 'arvore'; caixa.style.height = `${Math.max(...nos.map((q) => q.lin)) * H + alt + 4}px`; caixa.style.setProperty('--l', `${L}px`)
-    caixa.innerHTML = `<svg width="100%" height="100%" aria-hidden="true">${nos.filter((q) => q.para && por.get(q.para)).map((q) => { const p = por.get(q.para!)!, atras = p.col <= q.col, x0 = atras ? X(q.col) + L / 2 : X(q.col) + L, y0 = Y(q.lin) + alt / 2, x1 = X(p.col), y1 = Y(p.lin) + alt / 2, m = (x0 + x1) / 2, f = muda(q); return `<path d="M${x0} ${y0}C${m} ${y0} ${m} ${y1} ${x1} ${y1}" fill="none" stroke="var(${f ? '--s-sim' : '--linha'})" stroke-width="2"${f ? ' stroke-dasharray="6 4"' : ''}/>` }).join('')}</svg>${nos.map((q) => no(q, `left:${X(q.col)}px;top:${Y(q.lin)}px`)).join('')}`
+    caixa.innerHTML = `<svg width="100%" height="100%" aria-hidden="true">${nos.filter((q) => q.para && por.get(q.para)).map((q) => { const p = por.get(q.para!)!, atras = p.col <= q.col, x0 = atras ? X(q.col) + L / 2 : X(q.col) + L, y0 = Y(q.lin) + alt / 2, x1 = X(p.col), y1 = Y(p.lin) + alt / 2, m = (x0 + x1) / 2, f = muda(q); return `<path d="M${x0} ${y0}C${m} ${y0} ${m} ${y1} ${x1} ${y1}" fill="none" stroke="var(${f ? '--s-sim' : '--borda'})" stroke-width="2"${f ? ' stroke-dasharray="6 4"' : ''}/>` }).join('')}</svg>${nos.map((q) => no(q, `left:${X(q.col)}px;top:${Y(q.lin)}px`)).join('')}`
   }
   let larg = 0; new ResizeObserver(([e]) => { if (Math.abs(e.contentRect.width - larg) > 1) { larg = e.contentRect.width; desenhar() } }).observe(caixa)
   return { mudar: (s: Plano, o: Plano, a: number) => { sim = s; origemP = o; ano = a; desenhar() } }
@@ -193,19 +206,20 @@ export function limites(c: Contas) {
   const fora = aval.filter((a) => { const q = a.serie[0]; return q !== null && (a.regra.sinal === 'abaixo' ? q < a.regra.limite : q > a.regra.limite) })
   $('.resposta', r).textContent = fora.length ? `${fora.map((a) => a.regra.nome).join(', ')}: fora do limite.` : 'Todos dentro do limite.'
   return { raiz: r, pintar: () => aval.forEach((a) => {
-    const v = a.serie[0], q = el(`<div><p class="t-rotulo lim">${esc(a.regra.nome)}${v === null ? situacao('semdados') : fora.includes(a) ? situacao('recusado', 'Fora') : situacao('aprovado', 'Dentro')}</p><div></div></div>`); $('.g', r).append(q)
+    const v = a.serie[0], q = el(`<div><p class="t-rotulo lim">${v === null ? esc(a.regra.nome) : `<button type="button" class="rm-numero" data-origem="${a.regra.metrica}" aria-haspopup="dialog">${esc(a.regra.nome)}</button>`}${v === null ? situacao('semdados') : fora.includes(a) ? situacao('recusado', 'Fora') : situacao('aprovado', 'Dentro')}</p><div></div></div>`); $('.g', r).append(q)
     if (v !== null) regua(q.lastElementChild as HTMLElement, { valor: v, limite: a.regra.limite, sinal: a.regra.sinal, max: Math.max(a.regra.metrica === 'margem' ? 0.8 : a.regra.metrica === 'cobertura' ? 6 : 5, v * 1.1, a.regra.limite * 1.25), fmt: (x) => formatarMetrica(a.regra.metrica, x), titulo: a.regra.nome })
   }) }
 }
 /** Faixa de risco: só calcula quando chega perto da tela. `rodar` decide se é aqui mesmo ou em segundo plano. */
 export function faixaDeRisco(ano0: number, rodadas: number, rodar: (aoAvancar: (feitas: number) => void) => Promise<ResultadoRisco>) {
   const q = cartao({ pergunta: 'Qual é a faixa provável do EBITDA?', resposta: `Recalculando o plano ${fmt(rodadas)} vezes`, tabela: { cab: ['R$ mil'], linhas: [] } }); q.desenho.style.minHeight = '370px' // a página não pula quando o cálculo termina
+  const bTabela = $<HTMLButtonElement>('header button', q.raiz); bTabela.disabled = true // sem números ainda não há tabela
   const barra = el<HTMLProgressElement>(`<progress max="${rodadas}" value="0" aria-label="Cálculo da faixa de risco"></progress>`); q.desenho.append(barra)
   const o = new IntersectionObserver(([e]) => {
     if (!e.isIntersecting) return
     o.disconnect()
     rodar((n) => { barra.value = n }).then((r) => {
-      barra.remove()
+      barra.remove(); bTabela.disabled = false
       const n = r.ebitda.length, anos = r.ebitda.map((_, i) => String(ano0 + i)), u = r.ebitda[n - 1].p
       q.resposta(semQuebra(`Em ${ano0 + n - 1}, metade dos casos fica entre ${reais(u[1])} e ${reais(u[3])}.`)); q.tabela({ cab: ['R$ mil', 'Plano', '5%', '25%', '75%', '95%'], linhas: r.ebitda.map((f, i) => [anos[i], fmt(f.base), fmt(f.p[0]), fmt(f.p[1]), fmt(f.p[3]), fmt(f.p[4])]) })
       leque(q.desenho, anos, r.ebitda, { fmt: mi, eixo: (x) => (x ? `R$ ${fmt(x / 1000)} mi` : '0'), titulo: 'Faixa provável do EBITDA', altura: 330 })

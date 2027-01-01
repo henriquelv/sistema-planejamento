@@ -141,7 +141,7 @@ export function mapa(trechos: { id: string; tipo: PontoMapa['tipo'] }[], u = 36)
     carro(q, -3.4, 0.26, 'branco'); carro(q, 2.2, 2.66, 'azul'); if (t.tipo !== 'obra') caminhao(q, 2.1, 1.02, 'ciano')
     for (let k = 0; k < 9; k++) { const a = -meio + 1.5 + rnd() * (Lt - 3), b = (rnd() < 0.5 ? -1 : 1) * (1.25 + rnd() * 0.65); if (Math.abs(a) < 1 && t.tipo === 'base') continue; arvore(lugar(c, emX ? x + meio + a : x + b, emX ? y + b : y - meio + a, 0.72, 'x'), 0, 0, 0.45 + rnd() * 0.4) }
     // A ponta do pino cai sobre a própria peça: a casa e a obra ficam ao lado da pista
-    const alvo: P3 = t.tipo === 'base' ? (emX ? [x + meio, y - 1.85, 0.9] : [x + 1.3, y - meio, 0.9]) : t.tipo === 'obra' ? (emX ? [x + meio, y + 1.35, 0.5] : [x + 1.35 - 1.6 * e, y - meio, 0.5]) : [emX ? x + meio : x, emX ? y : y - meio, 1.25]
+    const alvo: P3 = t.tipo === 'base' ? (emX ? [x + meio, y - 1.85, 0.9] : [x + 0.4, y - meio, 0.5]) : t.tipo === 'obra' ? (emX ? [x + meio, y + 1.35, 0.5] : [x + 1.35 - 1.6 * e, y - meio, 0.5]) : [emX ? x + meio : x, emX ? y : y - meio, 1.25]
     const [px, py] = c.posicao(alvo); pontos.push({ id: t.id, tipo: t.tipo, x: px, y: py })
   })
   const r = c.svg('Mapa esquemático da rodovia', 20)
