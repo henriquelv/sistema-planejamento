@@ -1,6 +1,6 @@
 // A estrada da concessão: todos os anos do plano numa linha só. Arrastar o marcador troca o ano de toda a Visão geral.
 import { reais } from './alertas'
-import { useLargura } from './largura'
+import { useAlto, useLargura } from './largura'
 import type { Marco } from './marcos'
 
 const PINO = 60 // folga das pontas: 8 px da margem do controle mais 44 px do marcador, para o centro cair sobre o ano
@@ -12,7 +12,7 @@ function curva(pts: [number, number][]) {
 
 export function Estrada({ anoInicial, receita, ebitda, marcos, ano, aoMudar }: { anoInicial: number; receita: number[]; ebitda: number[]; marcos: Marco[]; ano: number; /** Sem ela, a estrada é só desenho (capa da apresentação). */ aoMudar?: (a: number) => void }) {
   const { caixa, L } = useLargura()
-  const n = receita.length, estreita = L < 720, H = estreita ? 150 : 236, pista = H - 62, alt = 36, teto = estreita ? 16 : 64
+  const n = receita.length, estreita = L < 720, alto = useAlto(236, aoMudar ? 470 : undefined), H = estreita ? 150 : alto, pista = H - 62, alt = 36, teto = estreita ? 16 : 64
   const x = (i: number) => PINO / 2 + (n > 1 ? (i * (L - PINO)) / (n - 1) : (L - PINO) / 2)
   const max = Math.max(...receita, 1), y = (v: number) => pista - 6 - (Math.max(0, v) / max) * (pista - 6 - teto)
   const topo = (s: number[]) => curva(s.map((v, i) => [x(i), y(v)] as [number, number])), morro = (s: number[]) => `${topo(s)}L${x(n - 1)} ${pista}L${x(0)} ${pista}Z`

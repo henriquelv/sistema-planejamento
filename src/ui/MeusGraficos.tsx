@@ -1,7 +1,7 @@
 // Gráficos que a própria pessoa monta na Visão geral (RF-43). Ficam neste navegador, junto com a ordem do painel.
 import { useState } from 'react'
 import { COR, Grafico } from './charts'
-import { Gaveta, Icone } from './comp'
+import { Gaveta, Icone, Seletor } from './comp'
 import { fmt, fmtCompacto, fmtPct, mesCurto } from './format'
 import { BALANCO, DRE, FLUXO, serieAnual, serieMensal } from './relatorio'
 import { useApp } from './store'
@@ -57,8 +57,8 @@ function Formulario({ inicial, aoGuardar }: { inicial: GraficoMeu; aoGuardar: (g
       <label className="campo"><span className="rotulo">Nome</span><input value={g.nome} placeholder="Por exemplo: EBITDA e resultado" onChange={(e) => setG({ ...g, nome: e.target.value })} /></label>
       {[0, 1, 2].slice(0, g.linhas.length + 1).map((i) => (
         <label key={i} className="campo"><span className="rotulo">{i === 0 ? 'Linha' : `${i + 1}ª linha, se quiser comparar`}</span>
-          <select value={g.linhas[i] ?? ''} onChange={(e) => trocar(i, e.target.value)}>{i > 0 && <option value="">Nenhuma</option>}
-            {RELATORIOS.map(([nome, ls]) => <optgroup key={nome} label={nome}>{ls.map((l) => <option key={l.cod} value={l.cod}>{l.rotulo}</option>)}</optgroup>)}</select></label>))}
+          <Seletor value={g.linhas[i] ?? ''} onChange={(e) => trocar(i, e.target.value)}>{i > 0 && <option value="">Nenhuma</option>}
+            {RELATORIOS.map(([nome, ls]) => <optgroup key={nome} label={nome}>{ls.map((l) => <option key={l.cod} value={l.cod}>{l.rotulo}</option>)}</optgroup>)}</Seletor></label>))}
       {opcao('tipo', 'Formato', [['barras', 'Barras'], ['linha', 'Linha'], ['tabela', 'Tabela']])}
       {opcao('periodo', 'Período', [['anos', 'Todos os anos'], ['meses', 'Meses do ano escolhido']])}
       {opcao('largura', 'Largura', [[6, 'Meia tela'], [12, 'Tela inteira']])}

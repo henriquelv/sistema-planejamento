@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { FLUXO_FC, FLUXO_ORC } from './Gestao'
 import { Arvore } from '../Arvore'
 import { janela, nosDoPlano, resumoAnual } from '../pontes'
-import { Aviso, Gaveta, Icone, Termo } from '../comp'
+import { Aviso, Cabecalho, Gaveta, Icone, Termo, Seletor, useVisao } from '../comp'
+import { Origem } from '../Origem'
 import { Estrada } from '../Estrada'
 import { acompanhar, reais } from '../alertas'
 import { ListaAchados } from './Monitorar'
@@ -18,17 +19,18 @@ import { CHAVE_MEUS, EditorGrafico, GraficoProprio, lerMeus, novoGrafico, type G
 import { marcasAnuais, marcosDaConcessao } from '../marcos'
 
 /** `macro`: mostra números dos demonstrativos, só para quem pode consultá-los (RNF-01). */
-interface Widget { id: string; rotulo: string; largura: 4 | 6 | 8 | 12; macro?: boolean; /** Fica disponível em Personalizar, mas não abre ligado. */ opcional?: boolean }
+type Visao = 'resumo' | 'caminho' | 'anos' | 'graficos'
+interface Widget { id: string; visao: Visao; rotulo: string; largura: 4 | 6 | 8 | 12; macro?: boolean; /** Fica disponível em Personalizar, mas não abre ligado. */ opcional?: boolean }
 const WIDGETS: Widget[] = [
-  { id: 'processo', rotulo: 'Etapas da aprovação', largura: 12 },
-  { id: 'arvore', rotulo: 'Da premissa ao caixa', largura: 12, macro: true },
-  { id: 'resumo', rotulo: 'Resumo plurianual', largura: 12, macro: true },
-  { id: 'atencao', rotulo: 'O que merece atenção', largura: 6 },
-  { id: 'situacao', rotulo: 'Situação do plano', largura: 6 },
-  { id: 'mensal', rotulo: 'Receita e EBITDA por mês', largura: 6, macro: true },
-  { id: 'caixa', rotulo: 'Caixa no fim de cada ano', largura: 6, macro: true },
-  { id: 'marcos', rotulo: 'Marcos da concessão', largura: 4, opcional: true },
-  { id: 'horizonte', rotulo: 'Horizonte de longo prazo', largura: 12, macro: true, opcional: true },
+  { id: 'processo', visao: 'resumo', rotulo: 'Etapas da aprovação', largura: 12 },
+  { id: 'arvore', visao: 'caminho', rotulo: 'Da premissa ao caixa', largura: 12, macro: true },
+  { id: 'resumo', visao: 'anos', rotulo: 'Resumo plurianual', largura: 12, macro: true },
+  { id: 'atencao', visao: 'graficos', rotulo: 'O que merece atenção', largura: 6 },
+  { id: 'situacao', visao: 'graficos', rotulo: 'Situação do plano', largura: 6 },
+  { id: 'mensal', visao: 'graficos', rotulo: 'Receita e EBITDA por mês', largura: 6, macro: true },
+  { id: 'caixa', visao: 'graficos', rotulo: 'Caixa no fim de cada ano', largura: 6, macro: true },
+  { id: 'marcos', visao: 'graficos', rotulo: 'Marcos da concessão', largura: 4, opcional: true },
+  { id: 'horizonte', visao: 'graficos', rotulo: 'Horizonte de longo prazo', largura: 12, macro: true, opcional: true },
 ]
 type Config = { id: string; visivel: boolean }[]
 const CHAVE = 'rotta.painel.v5'
@@ -52,6 +54,7 @@ export function Painel() {
   const liberado = (id: string) => macro || WIDGETS.some((w) => w.id === id && !w.macro) // gráfico próprio usa os demonstrativos
   const anos = Math.floor(plano.meses / 12), a0 = plano.premissas.anoInicial
   const [ano, setAno] = useState(0)
+  const [vis, abas, abrirVisao] = useVisao<Visao>('painel', [['resumo', 'Resumo'], ...(macro ? [['caminho', 'Da premissa ao caixa'], ['anos', 'Ano a ano']] as const : []), ['graficos', 'Situação e gráficos']])
   const [cfg, setCfg] = useState<Config>(() => lerConfig(lerMeus()))
   const [meus, setMeus] = useState<GraficoMeu[]>(lerMeus)
   const [criando, setCriando] = useState<GraficoMeu | null>(null)
@@ -68,7 +71,7 @@ export function Painel() {
   const guardar = (g: GraficoMeu) => {
     gravarMeus(meus.some((x) => x.id === g.id) ? meus.map((x) => (x.id === g.id ? g : x)) : [...meus, g])
     if (!cfg.some((c) => c.id === g.id)) salvar([...cfg.slice(0, 2), { id: g.id, visivel: true }, ...cfg.slice(2)]) // logo abaixo da árvore, à vista
-    setCriando(null); setRecem(g.id)
+    setCriando(null); setRecem(g.id); abrirVisao('graficos')
   }
   const apagar = (id: string) => { gravarMeus(meus.filter((x) => x.id !== id)); salvar(cfg.filter((c) => c.id !== id)) }
   const mover = (i: number, d: -1 | 1) => { const c = [...cfg]; const j = i + d; if (j < 0 || j >= c.length) return; [c[i], c[j]] = [c[j], c[i]]; salvar(c) }
@@ -93,10 +96,10 @@ export function Painel() {
   const ultima = [...estado.auditoria].reverse().find((x) => !x.registro.startsWith('comentario'))
   const etapas = versao.tipo === 'forecast' ? FLUXO_FC : FLUXO_ORC, etapa = etapas.indexOf(versao.situacao)
 
-  const linhasResumo: { r: string; s: number[]; pct?: boolean; forte?: boolean; tela: Tela }[] = [
-    { r: 'Receita bruta', s: receita, tela: 'receita' }, { r: 'Tributos sobre a receita', s: tributos, tela: 'dre' }, { r: 'Receita líquida', s: recLiq, forte: true, tela: 'dre' },
-    { r: 'Custos', s: custos, tela: 'mapa' }, { r: 'EBITDA', s: ebitda, forte: true, tela: 'dre' }, { r: 'Margem EBITDA', s: margem, pct: true, tela: 'dre' },
-    { r: 'Resultado líquido', s: liquido, forte: true, tela: 'dre' }, { r: 'Investimentos', s: invest, tela: 'capex' }, { r: 'Captação sugerida', s: captAno, tela: 'divida' }, { r: 'Caixa em dezembro', s: caixa, forte: true, tela: 'fluxo' },
+  const linhasResumo: { r: string; /** Linha do relatório que explica o número. */ cod?: string; s: number[]; pct?: boolean; forte?: boolean; tela: Tela }[] = [
+    { r: 'Receita bruta', cod: 'DRE100', s: receita, tela: 'receita' }, { r: 'Tributos sobre a receita', cod: 'DRE130', s: tributos, tela: 'dre' }, { r: 'Receita líquida', s: recLiq, forte: true, tela: 'dre' },
+    { r: 'Custos', cod: 'DRE200', s: custos, tela: 'mapa' }, { r: 'EBITDA', cod: 'DRE910', s: ebitda, forte: true, tela: 'dre' }, { r: 'Margem EBITDA', cod: 'DRE920', s: margem, pct: true, tela: 'dre' },
+    { r: 'Resultado líquido', cod: 'DRE900', s: liquido, forte: true, tela: 'dre' }, { r: 'Investimentos', cod: 'investimentos', s: invest, tela: 'capex' }, { r: 'Captação sugerida', s: captAno, tela: 'divida' }, { r: 'Caixa em dezembro', cod: 'saldoFinal', s: caixa, forte: true, tela: 'fluxo' },
     ...(p.indicadores ?? []).filter((x) => x.nome !== 'Receita líquida').map((x) => ({ r: x.nome, s: varsAnos.map((v) => (v && valorIndicador(x, v)) ?? 0), pct: x.formato === 'pct', tela: 'indicadores' as Tela })),
   ]
 
@@ -120,7 +123,7 @@ export function Painel() {
       <section className="bloco"><header><h2>Resumo plurianual</h2><span className="muted">R$ mil</span></header>
         <div className="grade-rolagem"><table className="g g-fixa" aria-label="Resumo plurianual">
           <thead><tr><th scope="col">Linha</th>{rotAnos.slice(ini, ini + nAnos).map((y, i) => <th key={y} scope="col" className={ini + i === ano ? 'g-ano' : ''}>{y}</th>)}</tr></thead>
-          <tbody>{linhasResumo.map((l) => <tr key={l.r} className={l.forte ? 'g-forte' : ''}><th scope="row"><button type="button" className="g-link" onClick={() => irPara(l.tela)}>{l.r}</button></th>{l.s.slice(ini, ini + nAnos).map((v, i) => <td key={i} className={`${v < 0 && l.forte ? 'g-neg' : ''} ${ini + i === ano ? 'g-ano' : ''}`}>{l.pct ? fmtPct(v) : fmt(v)}</td>)}</tr>)}</tbody>
+          <tbody>{linhasResumo.map((l) => <tr key={l.r} className={l.forte ? 'g-forte' : ''}><th scope="row"><button type="button" className="g-link" onClick={() => irPara(l.tela)}>{l.r}</button></th>{l.s.slice(ini, ini + nAnos).map((v, i) => <td key={i} className={`${v < 0 && l.forte ? 'g-neg' : ''} ${ini + i === ano ? 'g-ano' : ''}`}>{l.cod ? <Origem cod={l.cod} ano={ini + i} nome={`${l.r} de ${a0 + ini + i}`}>{l.pct ? fmtPct(v) : fmt(v)}</Origem> : l.pct ? fmtPct(v) : fmt(v)}</td>)}</tr>)}</tbody>
         </table></div></section>),
     atencao: (
       <section className="bloco"><header><h2>O que merece atenção</h2><span className="muted">Realizado simulado</span><button className="btn peq fantasma" onClick={() => irPara('acompanhamento')}>Ver tudo</button></header>
@@ -128,11 +131,13 @@ export function Painel() {
     situacao: (
       <section className="bloco"><header><h2>Situação do plano</h2></header>
         <dl className="pares situ">
-          <div><dt><Icone n={checkOk ? 'ok' : 'alerta'} tam={16} />Balanço {checkOk ? 'fecha' : 'não fecha'}</dt><dd>{checkOk ? `Ativo e passivo iguais nos ${plano.meses} meses.` : 'Há meses com diferença.'}</dd></div>
-          {macro && <div className={i0 < 0 ? '' : 'atencao'}><dt><Icone n={i0 < 0 ? 'ok' : 'alerta'} tam={16} />Caixa mínimo</dt><dd>{i0 < 0 ? `Sempre acima de R$ ${fmt(p.caixaMinimo)} mil` : `Captação de ${reais(captAno.reduce((t, v) => t + v, 0))} em ${captAno.filter((v) => v > 0.5).length} ${captAno.filter((v) => v > 0.5).length === 1 ? 'ano' : 'anos'}, ${reais(captAno[Math.floor(i0 / 12)])} já em ${a0 + Math.floor(i0 / 12)}`}</dd></div>}
-          <div className={dias < 0 ? 'atencao' : ''}><dt><Icone n={dias < 0 ? 'alerta' : 'ok'} tam={16} />Calendário</dt><dd>{dias >= 0 ? `${dias} ${dias === 1 ? 'dia' : 'dias'}, até ${estado.calendario.fim.split('-').reverse().join('/')}` : 'Encerrado'}</dd></div>
-          <div><dt><Icone n="usuario" tam={16} />Aprovações pendentes</dt><dd>{tarefas.length || 'Nenhuma'}</dd></div>
-          <div><dt><Icone n="versoes" tam={16} />Última alteração</dt><dd>{ultima ? `${usuarios.find((u) => u.id === ultima.usuario)?.nome ?? ultima.usuario}, ${dataHora(ultima.em)}` : 'Nenhuma'}</dd></div>
+          <div><dt><Icone n={checkOk ? 'ok' : 'alerta'} tam={18} />Balanço {checkOk ? 'fecha' : 'não fecha'}</dt><dd>{checkOk ? `Ativo e passivo iguais nos ${plano.meses} meses.` : 'Há meses com diferença.'}</dd>
+            <dd className="fita" aria-hidden="true">{rotAnos.map((y, i) => <i key={y} className={r.check.slice(i * 12, i * 12 + 12).every((c) => Math.abs(c) < TOLERANCIA_CHECK) ? '' : 'neg'} />)}</dd></div>
+          {macro && <div className={i0 < 0 ? '' : 'atencao'}><dt><Icone n={i0 < 0 ? 'ok' : 'alerta'} tam={18} />Caixa mínimo</dt><dd>{i0 < 0 ? `Sempre acima de R$ ${fmt(p.caixaMinimo)} mil` : `Captação de ${reais(captAno.reduce((t, v) => t + v, 0))}, a primeira em ${a0 + Math.floor(i0 / 12)}`}</dd>
+            {i0 >= 0 && <dd className="fita barras" role="img" aria-label={`Captação por ano: ${captAno.map((v, i) => (v > 0.5 ? `${a0 + i} ${reais(v)}` : '')).filter(Boolean).join(', ')}`}>{captAno.map((v, i) => <i key={i} style={{ height: `${Math.max(6, (v / Math.max(...captAno)) * 100)}%` }} className={v > 0.5 ? 'neg' : 'zero'} />)}</dd>}</div>}
+          <div className={dias < 0 ? 'atencao' : ''}><dt><Icone n={dias < 0 ? 'alerta' : 'ok'} tam={18} />Calendário</dt><dd>{dias >= 0 ? `${dias} ${dias === 1 ? 'dia' : 'dias'}, até ${estado.calendario.fim.split('-').reverse().join('/')}` : 'Encerrado'}</dd>
+            <dd className="fita tempo" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, 100 - (dias / Math.max(1, (Date.parse(estado.calendario.fim) - Date.parse(estado.calendario.inicio)) / 86_400_000)) * 100))}%` }} /></dd></div>
+          <div className="dupla"><div><dt>Aprovações pendentes</dt><dd><b>{tarefas.length}</b></dd></div><div><dt>Última alteração</dt><dd>{ultima ? `${usuarios.find((u) => u.id === ultima.usuario)?.nome ?? ultima.usuario}, ${dataHora(ultima.em)}` : 'Nenhuma'}</dd></div></div>
         </dl></section>),
     horizonte: (
       <section className="bloco"><header><h2>Horizonte de {anos} {anos === 1 ? 'ano' : 'anos'}</h2><span className="muted">Receita e EBITDA por ano, R$</span></header>
@@ -149,24 +154,21 @@ export function Painel() {
         <dl className="pares marcos">{marcos.map((m) => <div key={m.rot} className={Math.floor(m.t) < a0 + ano ? 'passado' : ''}><dt>{Math.floor(m.t)}</dt><dd>{m.rot}</dd></div>)}</dl></section>),
   }
 
-  const visiveis = cfg.filter((c) => c.visivel && liberado(c.id)), spans = encaixar(visiveis.map((c) => largura(c.id, meus)))
+  const visiveis = cfg.filter((c) => c.visivel && liberado(c.id) && (WIDGETS.find((w) => w.id === c.id)?.visao ?? 'graficos') === vis), spans = encaixar(visiveis.map((c) => largura(c.id, meus)))
   return (
     <>
-      <header className={`heroi ${macro ? '' : 'simples'}`}>
-        <div className="heroi-topo">
-          <div><h1>Visão geral</h1>
-            <p className="manchete">{!macro ? `Seus centros de custo em ${a0 + ano}.` : ebitda[ano] >= 0 ? <>Em {a0 + ano}, de cada R$ 100 de receita líquida, <b>R$ {fmt(margem[ano] * 100)}</b> sobram depois dos custos da operação.</> : <>Em {a0 + ano}, os custos da operação passam a receita líquida em <b>{reais(-ebitda[ano])}</b>.</>}</p></div>
-          <div className="tit-acoes"><label className="ferr-campo"><span>Ano</span><select className="sel" value={ano} onChange={(e) => setAno(Number(e.target.value))}>{rotAnos.map((y, i) => <option key={y} value={i}>{y}</option>)}</select></label>
-            {macro && <button className="btn" onClick={() => setCriando(novoGrafico())}><Icone n="mais" tam={15} />Criar gráfico</button>}<button className="btn" onClick={() => setEditando(true)}>Personalizar</button></div>
-        </div>
+      <Cabecalho titulo="Visão geral" abas={abas} acoes={<><label className="ferr-campo"><span>Ano</span><Seletor value={ano} onChange={(e) => setAno(Number(e.target.value))}>{rotAnos.map((y, i) => <option key={y} value={i}>{y}</option>)}</Seletor></label>
+            {macro && <button className="btn" onClick={() => setCriando(novoGrafico())}><Icone n="mais" tam={15} />Criar gráfico</button>}<button className="btn" onClick={() => setEditando(true)}>Personalizar</button></>} />
+      {vis === 'resumo' && <header className={`heroi ${macro ? '' : 'simples'}`}>
+        <p className="manchete">{!macro ? `Seus centros de custo em ${a0 + ano}.` : ebitda[ano] >= 0 ? <>Em {a0 + ano}, de cada R$ 100 de receita líquida, <b>R$ {fmt(margem[ano] * 100)}</b> sobram depois dos custos da operação.</> : <>Em {a0 + ano}, os custos da operação passam a receita líquida em <b>{reais(-ebitda[ano])}</b>.</>}</p>
         <dl className="tit-fatos">{(macro ? [
-          { r: 'Receita bruta', v: reais(receita[ano]), d: contra(receita) }, { r: 'EBITDA', v: reais(ebitda[ano]), d: contra(ebitda) },
-          { r: 'Margem EBITDA', v: fmtPct(margem[ano]), d: ano ? `${pontos >= 0 ? '+' : '−'}${fmt(Math.abs(pontos), 1)} ${Math.abs(pontos) < 2 ? 'ponto' : 'pontos'} sobre ${a0 + ano - 1}` : anos > 1 ? `${a0 + 1}: ${fmtPct(margem[1])}` : '' },
-          { r: 'Resultado líquido', v: reais(liquido[ano]), d: contra(liquido) }, { r: 'Caixa em dezembro', v: reais(caixa[ano]), d: contra(caixa) },
-        ] : [{ r: 'Custos dos seus centros de custo', v: reais(custosCC[ano]), d: contra(custosCC) }]).map((f) => <div key={f.r}><dt>{f.r}<Termo texto={f.r} soBotao /></dt><dd>{f.v}</dd><dd className="fato-d">{f.d}</dd></div>)}</dl>
+          { r: 'Receita bruta', cod: 'DRE100', v: reais(receita[ano]), d: contra(receita) }, { r: 'EBITDA', cod: 'DRE910', v: reais(ebitda[ano]), d: contra(ebitda) },
+          { r: 'Margem EBITDA', cod: 'DRE920', v: fmtPct(margem[ano]), d: ano ? `${pontos >= 0 ? '+' : '−'}${fmt(Math.abs(pontos), 1)} ${Math.abs(pontos) < 2 ? 'ponto' : 'pontos'} sobre ${a0 + ano - 1}` : anos > 1 ? `${a0 + 1}: ${fmtPct(margem[1])}` : '' },
+          { r: 'Resultado líquido', cod: 'DRE900', v: reais(liquido[ano]), d: contra(liquido) }, { r: 'Caixa em dezembro', cod: 'saldoFinal', v: reais(caixa[ano]), d: contra(caixa) },
+        ] : [{ r: 'Custos dos seus centros de custo', cod: '', v: reais(custosCC[ano]), d: contra(custosCC) }]).map((f) => <div key={f.r}><dt>{f.r}<Termo texto={f.r} soBotao /></dt><dd>{f.cod ? <Origem cod={f.cod} ano={ano} nome={f.r}>{f.v}</Origem> : f.v}</dd><dd className="fato-d">{f.d}</dd></div>)}</dl>
         {macro && <><Estrada anoInicial={a0} receita={receita} ebitda={ebitda} marcos={marcos} ano={ano} aoMudar={setAno} />
           <div className="heroi-leg"><span><i className="rec" />Receita bruta</span><span><i className="ebi" />EBITDA</span>{proximo && <span className="dica-m">Próximo marco: <b>{Math.floor(proximo.t)}</b>, {proximo.rot}</span>}<span className="dica-e">Arraste o marcador na estrada para mudar o ano</span></div></>}
-      </header>
+      </header>}
       {erroPlano && <Aviso tom="neg"><b>As premissas atuais não fecham um cálculo:</b> {erroPlano}. Mostrando o último resultado válido.</Aviso>}
       <div className="painel-grade">
         {visiveis.map((c, i) => <div key={c.id} data-id={c.id} style={{ ['--span' as string]: spans[i] }} className={`painel-item ${c.id === recem ? 'recem' : ''}`}>{blocos[c.id] ?? <GraficoProprio g={meus.find((g) => g.id === c.id)!} ano={ano} aoEditar={setCriando} aoApagar={apagar} />}</div>)}

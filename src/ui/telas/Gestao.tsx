@@ -1,7 +1,8 @@
 import { Cascata } from '../cascata'
 import { ponteEbitda } from '../pontes'
 import { useMemo, useState } from 'react'
-import { Aviso, Cabecalho, Cartao, Chip, Gaveta, Icone } from '../comp'
+import { Aviso, Cabecalho, Cartao, Chip, Gaveta, Icone, Seletor, useVisao } from '../comp'
+import { Deslizar } from '../Deslizar'
 import { dataHora, fmt, fmtCompacto, fmtPct } from '../format'
 import { COR, Grafico } from '../charts'
 import { anosDe } from '../../engine/longoprazo'
@@ -26,6 +27,7 @@ const MODULOS = ['Premissas', 'Receita', 'Folha', 'Opex', 'Capex', 'Empréstimos
 
 export function TelaVersoes() {
   const { estado, versao, trocarVersao, usuario, agir, plano } = useApp()
+  const [vis, abas] = useVisao('versoes', [['aprovar', 'Aprovação'], ...(pode(usuario.perfil, 'consultarDemonstrativos') ? [['comparar', 'Comparar'] as const] : []), ['calendario', 'Calendário']])
   const [rep, setRep] = useState(false)
   const [motivo, setMotivo] = useState('')
   const [mods, setMods] = useState<string[]>([])
@@ -36,10 +38,12 @@ export function TelaVersoes() {
   const nivelPerfil: Partial<Record<Situacao, Perfil>> = { 'Em aprovação da Gerência': 'gerencia', 'Em aprovação da Diretoria': 'diretoria', 'Em aprovação do Conselho': 'conselho' }
   const meuNivel = nivelPerfil[sit] === usuario.perfil
   const historico = estado.aprovacoes.filter((a) => a.versaoId === versao.id)
+  const aprova = () => agir((e, agora) => aprovar(e, versao.id, usuario, { agora }), 'Aprovado.')
   const fecharRep = () => { setRep(false); setMotivo(''); setMods([]) }
   return (
     <>
-      <Cabecalho titulo="Versões e aprovações" texto="O orçamento passa por Gerência, Diretoria e Conselho; a previsão (forecast), por Gerência e Diretoria. A versão aprovada fica congelada: qualquer alteração parte de uma nova versão." />
+      <Cabecalho abas={abas} titulo="Versões e aprovações" texto="O orçamento passa por Gerência, Diretoria e Conselho; a previsão (forecast), por Gerência e Diretoria. A versão aprovada fica congelada: qualquer alteração parte de uma nova versão." />
+      {vis === 'aprovar' && <>
       <div className="grade g3">
         {estado.versoes.map((v) => (
           <button key={v.id} className="card versao-card" style={{ textAlign: 'left', cursor: 'pointer', borderColor: v.id === versao.id ? 'var(--dest)' : undefined, outline: v.id === versao.id ? '1px solid var(--dest)' : undefined }} onClick={() => trocarVersao(v.id)} aria-pressed={v.id === versao.id}>
@@ -66,7 +70,8 @@ export function TelaVersoes() {
           {(sit === 'Em consolidação' || (sit === 'Em demonstrativos' && versao.tipo === 'orcamento')) && (
             <button className="btn prim" onClick={() => agir((e, agora) => avancar(e, versao.id, usuario, 'enviarParaAprovacao', { agora, checkZero }), 'Enviado para aprovação.')}>Enviar para aprovação</button>)}
           {meuNivel && <>
-            <button className="btn prim" onClick={() => agir((e, agora) => aprovar(e, versao.id, usuario, { agora }), 'Aprovado.')}><Icone n="ok" tam={16} />Aprovar</button>
+            <Deslizar texto="Deslize para aprovar" aoConfirmar={aprova} />
+            <button className="btn prim" onClick={aprova}><Icone n="ok" tam={16} />Aprovar</button>
             <button className="btn perigo" onClick={() => setRep(true)}>Reprovar</button></>}
           {sit === 'Aprovada' && <>
             <button className="btn" onClick={() => agir((e, agora) => novaVersaoDe(e, versao.id, `v${Date.now() % 100000}`, `${versao.nome} (revisão)`, usuario, { agora }), 'Nova versão criada, em preparação.')}>Nova versão a partir desta</button>
@@ -81,6 +86,8 @@ export function TelaVersoes() {
           <ul className="lista">{[...historico].reverse().map((a, i) => (
             <li key={i}><Icone n={a.decisao === 'aprovou' ? 'ok' : 'alerta'} /><div><b>{a.nivel}: {a.decisao}</b> <span className="muted peq">em {dataHora(a.em)}</span>{a.motivo && <p>{a.motivo}</p>}</div></li>))}</ul>)}
       </Cartao>
+      </>}
+      {vis === 'calendario' && <>
       <Cartao titulo="Calendário de planejamento" sub="Só aceita lançamentos entre as duas datas.">
         <div className="linha-h" style={{ alignItems: 'flex-end' }}>
           <label className="campo"><span className="rotulo" style={{ minHeight: 0 }}>Início</span><input type="date" value={cal.inicio} onChange={(e) => setCal({ ...cal, inicio: e.target.value })} /></label>
@@ -91,8 +98,10 @@ export function TelaVersoes() {
         </div>
       </Cartao>
 
-      {pode(usuario.perfil, 'consultarDemonstrativos') && <CompararVersoes />}
-
+      </>}
+      {vis === 'comparar' && <>
+      <CompararVersoes />
+      </>}
       <Gaveta aberta={rep} aoFechar={fecharRep} titulo="Reprovar versão">
         <p>Toda reprovação exige o motivo. {sit === 'Em aprovação da Gerência' ? 'A Gerência reabre apenas os módulos indicados.' : 'A versão volta à Gerência, que revalida antes de um novo envio.'}</p>
         <label className="campo">Motivo<textarea rows={3} value={motivo} onChange={(e) => setMotivo(e.target.value)} /></label>
@@ -134,9 +143,9 @@ function CompararVersoes() {
   return (
     <Cartao titulo="Comparar versões lado a lado" sub="Mesmos anos do plano em duas versões. A diferença aparece sem cor: comparar versões mostra quanto mudou, não se é bom ou ruim.">
       <div className="forma" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
-        <label className="campo"><span className="rotulo">Versão A</span><select value={a} onChange={(e) => setA(e.target.value)}>{estado.versoes.map((v) => <option key={v.id} value={v.id}>{v.nome}</option>)}</select></label>
-        <label className="campo"><span className="rotulo">Versão B</span><select value={b} onChange={(e) => setB(e.target.value)}>{estado.versoes.map((v) => <option key={v.id} value={v.id}>{v.nome}</option>)}</select></label>
-        {r && <label className="campo"><span className="rotulo">Ano do plano</span><select value={Math.min(ano, n - 1)} onChange={(e) => setAno(Number(e.target.value))}>{Array.from({ length: n }, (_, i) => <option key={i} value={i}>Ano {i + 1} (A: {r.A.premissas.anoInicial + i}, B: {r.B.premissas.anoInicial + i})</option>)}</select></label>}
+        <label className="campo"><span className="rotulo">Versão A</span><Seletor value={a} onChange={(e) => setA(e.target.value)}>{estado.versoes.map((v) => <option key={v.id} value={v.id}>{v.nome}</option>)}</Seletor></label>
+        <label className="campo"><span className="rotulo">Versão B</span><Seletor value={b} onChange={(e) => setB(e.target.value)}>{estado.versoes.map((v) => <option key={v.id} value={v.id}>{v.nome}</option>)}</Seletor></label>
+        {r && <label className="campo"><span className="rotulo">Ano do plano</span><Seletor value={Math.min(ano, n - 1)} onChange={(e) => setAno(Number(e.target.value))}>{Array.from({ length: n }, (_, i) => <option key={i} value={i}>Ano {i + 1} (A: {r.A.premissas.anoInicial + i}, B: {r.B.premissas.anoInicial + i})</option>)}</Seletor></label>}
       </div>
       {!r ? <p className="muted" style={{ marginTop: 12 }}>Não foi possível calcular uma das versões.</p> : (
         <>
@@ -253,6 +262,7 @@ const ROTULO_ACAO: Record<Acao, string> = {
 const PERFIS: Perfil[] = ['controladoria', 'areas', 'gerencia', 'diretoria', 'conselho', 'administrador']
 
 export function TelaAuditoria() {
+  const [vis, abas] = useVisao('auditoria', [['registro', 'Alterações'], ['perfis', 'Perfis e usuários'], ['backup', 'Backup']])
   const { estado, usuarios, restaurarBackup, avisar, agora } = useApp()
   const [pendente, setPendente] = useState<{ estado: Estado; geradoEm: string; nome: string } | null>(null)
   const [q, setQ] = useState('')
@@ -260,7 +270,8 @@ export function TelaAuditoria() {
   const nome = (id: string) => usuarios.find((u) => u.id === id)?.nome ?? id
   return (
     <>
-      <Cabecalho titulo="Auditoria e acessos" texto="Toda alteração de valor, premissa, aprovação e acesso fica registrada com usuário, data e hora, valor anterior e valor novo. Um usuário só vê o que é seu." />
+      <Cabecalho abas={abas} titulo="Auditoria e acessos" texto="Toda alteração de valor, premissa, aprovação e acesso fica registrada com usuário, data e hora, valor anterior e valor novo. Um usuário só vê o que é seu." />
+      {vis === 'perfis' && <>
       <Cartao titulo="Perfis e permissões" sub="Quem elabora um valor não pode aprová-lo.">
         <ul className="lista so-mobile perm-cartoes">{PERFIS.map((p) => (
           <li key={p}><div><b>{NOME_PERFIL[p]}</b><p className="muted peq">Pode: {ACOES.filter((a) => pode(p, a)).map((a) => ROTULO_ACAO[a].toLowerCase()).join('; ') || 'só consultar'}.</p></div></li>))}</ul>
@@ -273,6 +284,8 @@ export function TelaAuditoria() {
           <tbody>{usuarios.map((u) => <tr key={u.id}><td>{u.nome}</td><td style={{ textAlign: 'left' }}>{NOME_PERFIL[u.perfil]}</td><td style={{ textAlign: 'left' }}>{u.ccs.length ? u.ccs.join(', ') : u.perfil === 'administrador' ? 'nenhum' : 'todos'}</td>
             <td style={{ textAlign: 'left' }}>{NAV.filter((n) => n.acesso(u.perfil)).length} de {NAV.length}</td></tr>)}</tbody></table></div>
       </Cartao>
+      </>}
+      {vis === 'backup' && <>
       <Cartao titulo="Backup e restauração" sub="Guarda todas as versões, premissas, aprovações e a auditoria em um arquivo. Restaurar substitui tudo o que está guardado agora.">
         <div className="linha-h">
           <button className="btn" onClick={() => baixarBlob(`planejamento-backup-${agora().slice(0, 10)}.json`, new Blob([gerarBackup(estado, agora())], { type: 'application/json' }))}>Baixar backup</button>
@@ -295,11 +308,14 @@ export function TelaAuditoria() {
             </div>
           </div>)}
       </Cartao>
+      </>}
+      {vis === 'registro' && <>
       <Cartao titulo="Registro de alterações" acoes={estado.auditoria.length === 0 ? undefined : <label className="campo"><span className="sr">Filtrar</span><input placeholder="Filtrar o registro" value={q} onChange={(e) => setQ(e.target.value)} /></label>}>
         {reg.length === 0 ? <p className="muted">Nenhuma alteração registrada ainda. Edite uma premissa, lance um valor ou aprove uma versão e volte aqui.</p> : (
           <div className="rolagem livre"><table className="tab"><thead><tr><th>Quando</th><th style={{ textAlign: 'left' }}>Quem</th><th style={{ textAlign: 'left' }}>Registro</th><th style={{ textAlign: 'left' }}>Antes</th><th style={{ textAlign: 'left' }}>Depois</th></tr></thead>
             <tbody>{reg.map((r, i) => <tr key={i}><td style={{ textAlign: 'left' }}>{dataHora(r.em)}</td><td style={{ textAlign: 'left' }}>{nome(r.usuario)}</td><td style={{ textAlign: 'left' }}>{r.registro}</td><td style={{ textAlign: 'left' }}>{r.anterior}</td><td style={{ textAlign: 'left' }}>{r.novo}</td></tr>)}</tbody></table></div>)}
       </Cartao>
+      </>}
     </>
   )
 }

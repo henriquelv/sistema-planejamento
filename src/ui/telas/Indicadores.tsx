@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Aviso, Cabecalho, Cartao, Icone } from '../comp'
+import { Aviso, Cabecalho, Cartao, Icone, Seletor, useVisao } from '../comp'
 import { COR, Grafico } from '../charts'
 import { useEditor } from '../campos'
 import { fmt, fmtCompacto, fmtPct } from '../format'
@@ -36,6 +36,7 @@ export function formatarIndicador(ind: Indicador, v: number | null, semUnidade =
 }
 
 export function TelaIndicadores() {
+  const [vis, abas] = useVisao('indicadores', [['lista', 'Indicadores'], ['novo', 'Criar']])
   const { plano } = useApp()
   const { podeEditar, alterar, p } = useEditor()
   const a0 = p.anoInicial
@@ -62,8 +63,9 @@ export function TelaIndicadores() {
   const valido = form.nome.trim() && form.formula.trim() && !erro && previa !== null
   return (
     <>
-      <Cabecalho titulo="Indicadores" texto="Crie indicadores com uma fórmula sobre as linhas da DRE, do Fluxo e do Balanço, sem pedir desenvolvimento. O cálculo usa os totais de cada ano." />
+      <Cabecalho abas={abas} titulo="Indicadores" texto="Crie indicadores com uma fórmula sobre as linhas da DRE, do Fluxo e do Balanço, sem pedir desenvolvimento. O cálculo usa os totais de cada ano." />
       {!podeEditar && <Aviso>Só a Controladoria cria e altera indicadores. Você pode consultar.</Aviso>}
+      {vis === 'lista' && <>
       <Cartao titulo="Indicadores por ano" sub={`${a0} a ${a0 + anos - 1}. Valores em R$ mil, exceto os percentuais.`} acoes={todosAnos > 6 ? <button className="btn peq" onClick={() => setVerTodos(!verTodos)}>{verTodos ? 'Mostrar menos anos' : `Mostrar ${todosAnos} anos`}</button> : undefined}>
         <div className="rolagem livre com-borda"><table className="tab">
           <thead><tr><th>Indicador</th>{Array.from({ length: anos }, (_, a) => <th key={a}>{a0 + a}</th>)}<th><span className="sr">Ações</span></th></tr></thead>
@@ -82,6 +84,8 @@ export function TelaIndicadores() {
             zeroBase={atual.formato === 'moeda'} formatar={(n) => (atual.formato === 'pct' ? fmtPct(n, 1) : atual.formato === 'moeda' ? `${fmtCompacto(n).v} ${fmtCompacto(n).u}` : fmt(n))} series={[{ nome: atual.nome, cor: COR.dest, valores: serie }]} />
         </Cartao>
       )}
+      </>}
+      {vis === 'novo' && <>
       <Cartao titulo="Novo indicador" sub="Dê um nome, toque ou clique nas linhas abaixo para montar a fórmula e escolha o formato.">
         <form className="forma forma-ind" onSubmit={(e) => {
           e.preventDefault()
@@ -91,7 +95,7 @@ export function TelaIndicadores() {
           <label className="campo"><span className="rotulo">Nome</span><input value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} placeholder="Ex.: Custo por real de receita" /></label>
           <label className="campo"><span className="rotulo">Fórmula</span><input value={form.formula} onChange={(e) => setForm({ ...form, formula: e.target.value })} className={erro ? 'invalido' : ''} placeholder="Toque nas linhas abaixo para montar" aria-invalid={!!erro} />
             {erro ? <small style={{ color: 'var(--neg)' }} role="alert">{erro}</small> : previa !== null ? <small>{formulaLegivel(form.formula)}. Em {a0}: <b>{formatarIndicador({ ...form, id: '' }, previa)}</b></small> : null}</label>
-          <label className="campo"><span className="rotulo">Formato</span><select value={form.formato} onChange={(e) => setForm({ ...form, formato: e.target.value as Indicador['formato'] })}><option value="pct">Percentual</option><option value="moeda">Valor em R$ mil</option><option value="numero">Número</option></select></label>
+          <label className="campo"><span className="rotulo">Formato</span><Seletor value={form.formato} onChange={(e) => setForm({ ...form, formato: e.target.value as Indicador['formato'] })}><option value="pct">Percentual</option><option value="moeda">Valor em R$ mil</option><option value="numero">Número</option></Seletor></label>
           <div className="linha-h" style={{ gridColumn: '1 / -1', gap: 6 }} role="group" aria-label="Operações da fórmula">
             {([['+', '+', 'Somar'], ['−', '-', 'Subtrair'], ['×', '*', 'Multiplicar'], ['÷', '/', 'Dividir'], ['(', '(', 'Abrir parêntese'], [')', ')', 'Fechar parêntese']] as const).map(([v, op, nome]) => (
               <button key={op} type="button" className="btn peq op-btn" aria-label={nome} title={nome} onClick={() => setForm({ ...form, formula: `${form.formula.trimEnd()}${op === ')' ? '' : ' '}${op}${op === '(' ? '' : ' '}`.trimStart() })}>{v}</button>))}
@@ -125,6 +129,7 @@ export function TelaIndicadores() {
           <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><button className="btn prim" type="submit" disabled={!valido || !podeEditar}><Icone n="mais" tam={16} />Adicionar indicador</button>{podeEditar && !valido && <span className="muted peq motivo">{!form.nome.trim() ? 'Dê um nome e monte a fórmula.' : erro ? 'Corrija a fórmula acima.' : 'Monte a fórmula tocando nas linhas.'}</span>}</div>
         </form>
       </Cartao>
+      </>}
     </>
   )
 }

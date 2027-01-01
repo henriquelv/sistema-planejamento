@@ -1,10 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { fmt } from './format'
+import { useAlto } from './largura'
 
 export interface Serie { nome: string; valores: number[]; cor: string; tracejado?: boolean; /** Linha grossa e translúcida, desenhada como pano de fundo. */ fundo?: boolean }
 interface Props {
   series: Serie[]; rotulos: string[]; tipo?: 'linha' | 'barras'; altura?: number
   formatar?: (n: number) => string; titulo: string
+  /** Quanto da janela já está ocupado: o gráfico cresce até preencher o resto. */
+  cheia?: number
   /** Preenche suavemente a área sob a linha. */
   area?: boolean
   /** Falso deixa o eixo começar perto dos dados (linhas de indicador); barras sempre partem do zero. */
@@ -32,7 +35,8 @@ function escala(min: number, max: number) {
 }
 
 /** O SVG é desenhado na largura real do contêiner: o texto fica sempre em 12 px, em qualquer tela. */
-export function Grafico({ rotulos, tipo = 'linha', altura = 240, formatar = (n) => fmt(n), titulo, area = false, zeroBase = true, marcas = [], foco, nomesNoFim, series: todas }: Props) {
+export function Grafico({ rotulos, tipo = 'linha', altura: pedida = 240, cheia, formatar = (n) => fmt(n), titulo, area = false, zeroBase = true, marcas = [], foco, nomesNoFim, series: todas }: Props) {
+  const altura = useAlto(pedida, cheia)
   const id = useId()
   const gid = id.replace(/[^a-zA-Z0-9]/g, '')
   const caixa = useRef<HTMLDivElement>(null)

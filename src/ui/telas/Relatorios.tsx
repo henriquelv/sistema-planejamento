@@ -1,6 +1,6 @@
 import { reparteDaReceita } from '../pontes'
 import { Fragment, useMemo, useRef, useState } from 'react'
-import { Aviso, Cabecalho, Cartao, Gaveta, Icone } from '../comp'
+import { Aviso, Cabecalho, Cartao, Gaveta, Icone, Seletor, useVisao } from '../comp'
 import { fmt, fmtCompacto, fmtPct, mesCurto, mesLongo } from '../format'
 import { baixarXlsx } from '../../exportar/baixar'
 import { COR, Grafico } from '../charts'
@@ -117,6 +117,7 @@ function useTabela(linhas: LinhaRel[]) {
 }
 
 export function TelaDRE() {
+  const [vis, abas] = useVisao('dre', [['resumo', 'Cascata'], ['cem', 'De cada R$ 100'], ['tabela', 'Tabela']])
   const { props, plano } = useTabela(DRE)
   const [vista, setVista] = useState<'ano' | '30'>('ano')
   const [anoSel, setAnoSel] = useState(0)
@@ -132,24 +133,31 @@ export function TelaDRE() {
   ]
   return (
     <>
-      <Cabecalho titulo="DRE" destaque={`${plano.premissas.anoInicial}: receita de R$ ${fmtCompacto(anosDe(plano.resultado.dre.DRE100, 'soma')[0]).v} ${fmtCompacto(anosDe(plano.resultado.dre.DRE100, 'soma')[0]).u}, EBITDA de R$ ${fmtCompacto(anosDe(plano.resultado.dre.DRE910, 'soma')[0]).v} ${fmtCompacto(anosDe(plano.resultado.dre.DRE910, 'soma')[0]).u} e resultado líquido de R$ ${fmtCompacto(anosDe(plano.resultado.dre.DRE900, 'soma')[0]).v} ${fmtCompacto(anosDe(plano.resultado.dre.DRE900, 'soma')[0]).u}.`} texto="Demonstração do resultado, mês a mês e por ano no mesmo relatório. Clique em qualquer valor para ver a fórmula, as premissas e a origem." />
+      <Cabecalho abas={abas} titulo="DRE" destaque={`${plano.premissas.anoInicial}: receita de R$ ${fmtCompacto(anosDe(plano.resultado.dre.DRE100, 'soma')[0]).v} ${fmtCompacto(anosDe(plano.resultado.dre.DRE100, 'soma')[0]).u}, EBITDA de R$ ${fmtCompacto(anosDe(plano.resultado.dre.DRE910, 'soma')[0]).v} ${fmtCompacto(anosDe(plano.resultado.dre.DRE910, 'soma')[0]).u} e resultado líquido de R$ ${fmtCompacto(anosDe(plano.resultado.dre.DRE900, 'soma')[0]).v} ${fmtCompacto(anosDe(plano.resultado.dre.DRE900, 'soma')[0]).u}.`} texto="Demonstração do resultado, mês a mês e por ano no mesmo relatório. Clique em qualquer valor para ver a fórmula, as premissas e a origem." />
+      {vis === 'resumo' && <>
       <Cartao titulo={vista === 'ano' ? `Da receita ao resultado, ${plano.premissas.anoInicial + anoSel}` : 'Resultado por ano'}
         sub={vista === 'ano' ? 'Cada degrau mostra o que fica ou sai entre dois totais. O ano sempre vem da soma dos meses.' : 'Receita, EBITDA e resultado líquido. O ano sempre vem da soma dos meses.'}
         acoes={<><div className="abas" role="group" aria-label="Visão do gráfico"><button aria-pressed={vista === 'ano'} onClick={() => setVista('ano')}>Cascata do ano</button><button aria-pressed={vista === '30'} onClick={() => setVista('30')}>Todos os anos</button></div>
-          {vista === 'ano' && <label className="campo-inline">Ano <select className="sel" value={anoSel} onChange={(e) => setAnoSel(Number(e.target.value))}>{anosDe(dre.DRE100, 'soma').map((_, i) => <option key={i} value={i}>{plano.premissas.anoInicial + i}</option>)}</select></label>}</>}>
-        {vista === 'ano' ? <Cascata titulo={`Da receita ao resultado líquido em ${plano.premissas.anoInicial + anoSel}`} etapas={etapasDre} /> : <Grafico titulo="Receita, EBITDA e resultado líquido por ano" marcas={marcasAnuais(plano)} tipo="barras" altura={200} rotulos={anosDe(plano.resultado.dre.DRE100, 'soma').map((_, i) => String(plano.premissas.anoInicial + i))}
+          {vista === 'ano' && <label className="campo-inline">Ano <Seletor className="sel" value={anoSel} onChange={(e) => setAnoSel(Number(e.target.value))}>{anosDe(dre.DRE100, 'soma').map((_, i) => <option key={i} value={i}>{plano.premissas.anoInicial + i}</option>)}</Seletor></label>}</>}>
+        {vista === 'ano' ? <Cascata titulo={`Da receita ao resultado líquido em ${plano.premissas.anoInicial + anoSel}`} etapas={etapasDre} cheia={310} /> : <Grafico cheia={340} titulo="Receita, EBITDA e resultado líquido por ano" marcas={marcasAnuais(plano)} tipo="barras" altura={200} rotulos={anosDe(plano.resultado.dre.DRE100, 'soma').map((_, i) => String(plano.premissas.anoInicial + i))}
           formatar={(n) => fmtCompacto(n).v + ' ' + fmtCompacto(n).u}
           series={[{ nome: 'Receita', cor: COR.dest, valores: anosDe(plano.resultado.dre.DRE100, 'soma') }, { nome: 'EBITDA', cor: COR.ocre, valores: anosDe(plano.resultado.dre.DRE910, 'soma') }, { nome: 'Resultado líquido', cor: COR.ardosia, valores: anosDe(plano.resultado.dre.DRE900, 'soma') }]} />}
       </Cartao>
-      <Cartao titulo={`De cada R$ 100 arrecadados, ${plano.premissas.anoInicial + anoSel}`} sub="Para onde vai a receita e quanto sobra. A espessura da faixa é o peso de cada parte."><Reparte titulo={`De cada R$ 100 arrecadados em ${plano.premissas.anoInicial + anoSel}`} {...reparteDaReceita(plano, anoSel)} /></Cartao>
+      </>}
+      {vis === 'cem' && <>
+      <Cartao titulo={`De cada R$ 100 arrecadados, ${plano.premissas.anoInicial + anoSel}`} sub="Para onde vai a receita e quanto sobra. A espessura da faixa é o peso de cada parte."><Reparte cheia={290} titulo={`De cada R$ 100 arrecadados em ${plano.premissas.anoInicial + anoSel}`} {...reparteDaReceita(plano, anoSel)} /></Cartao>
+      </>}
+      {vis === 'tabela' && <>
       <Cartao titulo={`${plano.premissas.nome}`} sub={`${plano.meses} meses, valores em R$ mil. Totais anuais somam os 12 meses; a margem é recalculada sobre os totais do ano.`}>
         <Tabela {...props} nomeArquivo="DRE" />
       </Cartao>
+      </>}
     </>
   )
 }
 const rs = (n: number) => { const c = fmtCompacto(n); return `R$ ${c.u === 'mi' ? fmt(n / 1e3, 1) : c.v} ${c.u}` } // milhões sempre com uma casa, na mesma frase
 export function TelaFluxo() {
+  const [vis, abas] = useVisao('fluxo', [['resumo', 'Cascata'], ['meses', 'Mapa dos meses'], ['tabela', 'Tabela']])
   const { props, plano } = useTabela(FLUXO)
   const f = plano.resultado.fluxo, ano = plano.premissas.anoInicial
   const [calor, setCalor] = useState<'saldoFinal' | 'geracaoDeCaixa'>('saldoFinal')
@@ -169,16 +177,23 @@ export function TelaFluxo() {
   ]
   return (
     <>
-      <Cabecalho titulo="Fluxo de caixa" destaque={`${ano}: ${ger >= 0 ? 'o caixa gera' : 'o caixa consome'} ${rs(Math.abs(ger))} e termina em ${rs(fim)}.`} texto="Recebimentos com prazo por canal, tributos pagos no mês seguinte, dividendos antes de novas captações. Saídas aparecem com sinal negativo." />
-      <Cartao titulo={`De onde vem e para onde vai o caixa, ${ano}`} sub="Do saldo inicial ao final do ano. A dívida soma captações e desconta juros e amortização."><Cascata titulo={`Caixa em ${ano}`} etapas={etapasFluxo} /></Cartao>
+      <Cabecalho abas={abas} titulo="Fluxo de caixa" destaque={`${ano}: ${ger >= 0 ? 'o caixa gera' : 'o caixa consome'} ${rs(Math.abs(ger))} e termina em ${rs(fim)}.`} texto="Recebimentos com prazo por canal, tributos pagos no mês seguinte, dividendos antes de novas captações. Saídas aparecem com sinal negativo." />
+      {vis === 'resumo' && <>
+      <Cartao titulo={`De onde vem e para onde vai o caixa, ${ano}`} sub="Do saldo inicial ao final do ano. A dívida soma captações e desconta juros e amortização."><Cascata titulo={`Caixa em ${ano}`} etapas={etapasFluxo} cheia={300} /></Cartao>
+      </>}
+      {vis === 'meses' && <>
       <Cartao titulo="O caixa mês a mês, em todos os anos" sub="Quanto mais escuro, mais dinheiro. Ajuda a achar os meses apertados e a época do ano em que o caixa cai."
         acoes={<div className="abas" role="group" aria-label="Medida do mapa"><button aria-pressed={calor === 'saldoFinal'} onClick={() => setCalor('saldoFinal')}>Saldo final</button><button aria-pressed={calor === 'geracaoDeCaixa'} onClick={() => setCalor('geracaoDeCaixa')}>Geração do mês</button></div>}>
         <MapaCalor titulo={calor === 'saldoFinal' ? 'Saldo final de caixa por mês e ano' : 'Geração de caixa por mês e ano'} valores={f[calor]} anoInicial={ano} marcar={(i) => plano.resultado.alertasCaixaMinimo[i]} marca="precisou captar" /></Cartao>
+      </>}
+      {vis === 'tabela' && <>
       <Cartao titulo="Fluxo de caixa" sub="Saldo inicial do ano é o de janeiro; saldo final do ano é o de dezembro."><Tabela {...props} nomeArquivo="Fluxo de caixa" /></Cartao>
+      </>}
     </>
   )
 }
 export function TelaBalanco() {
+  const [vis, abas] = useVisao('balanco', [['resumo', 'Tem e deve'], ['prazo', 'Curto e longo prazo'], ['tabela', 'Tabela']])
   const { props, plano } = useTabela(BALANCO)
   const [anoB, setAnoB] = useState(0)
   const parteB = (rotulo: string, cods: string[]) => ({ rotulo, partes: cods.map((c) => ({ rotulo: BALANCO.find((l) => l.cod === c)?.rotulo ?? c, valor: anosDe(plano.resultado.balanco[c], 'ultimo')[anoB] })) })
@@ -186,14 +201,20 @@ export function TelaBalanco() {
   const { irPara } = useApp()
   return (
     <>
-      <Cabecalho titulo="Balanço patrimonial" destaque={`${plano.premissas.anoInicial} fecha com ativo de ${rs(anosDe(plano.resultado.balanco.ativoTotal, 'ultimo')[0])} e patrimônio líquido de ${rs(anosDe(plano.resultado.balanco.patrimonioLiquido, 'ultimo')[0])}.`} texto="Cada saldo é o saldo inicial do balancete mais as movimentações de DRE e Fluxo. Ativo e passivo precisam bater em todos os meses." />
+      <Cabecalho abas={abas} titulo="Balanço patrimonial" destaque={`${plano.premissas.anoInicial} fecha com ativo de ${rs(anosDe(plano.resultado.balanco.ativoTotal, 'ultimo')[0])} e patrimônio líquido de ${rs(anosDe(plano.resultado.balanco.patrimonioLiquido, 'ultimo')[0])}.`} texto="Cada saldo é o saldo inicial do balancete mais as movimentações de DRE e Fluxo. Ativo e passivo precisam bater em todos os meses." />
       {falhas === 0
         ? <Aviso tom="ok"><div className="aviso-linha"><span><b>Ativo e passivo batem em todos os {plano.meses} meses.</b> A versão pode ser enviada para aprovação.</span><button className="btn peq" onClick={() => irPara('versoes')}>Versões e aprovações</button></div></Aviso>
         : <Aviso tom="neg"><b>Ativo e passivo não batem em {falhas} {falhas === 1 ? 'mês' : 'meses'}.</b> A versão não pode ser enviada para aprovação.</Aviso>}
-      <Cartao titulo={`O que a empresa tem e deve, ${plano.premissas.anoInicial + anoB}`} sub="As duas barras têm o mesmo tamanho: ativo igual a passivo mais patrimônio." acoes={<label className="campo-inline">Ano <select className="sel" value={anoB} onChange={(e) => setAnoB(Number(e.target.value))}>{anosDe(plano.resultado.balanco.ativoTotal, 'ultimo').map((_, i) => <option key={i} value={i}>{plano.premissas.anoInicial + i}</option>)}</select></label>}>
+      {vis === 'resumo' && <>
+      <Cartao titulo={`O que a empresa tem e deve, ${plano.premissas.anoInicial + anoB}`} sub="As duas barras têm o mesmo tamanho: ativo igual a passivo mais patrimônio." acoes={<label className="campo-inline">Ano <Seletor className="sel" value={anoB} onChange={(e) => setAnoB(Number(e.target.value))}>{anosDe(plano.resultado.balanco.ativoTotal, 'ultimo').map((_, i) => <option key={i} value={i}>{plano.premissas.anoInicial + i}</option>)}</Seletor></label>}>
         <Composicao barras={[parteB('Ativo', ['permanente', 'contasReceber', 'numerarioTransito', 'disponivel', 'aplicacoes']), parteB('Passivo e patrimônio', ['patrimonioLiquido', 'emprestimosLongo', 'emprestimosCurto', 'dividendosAPagar', 'fornecedores', 'impostoRendaAPagar', 'tributos'])]} /></Cartao>
+      </>}
+      {vis === 'prazo' && <>
       <CurtoELongoPrazo />
+      </>}
+      {vis === 'tabela' && <>
       <Cartao titulo="Balanço" sub="Saldos anuais são os de dezembro."><Tabela {...props} nomeArquivo="Balanço" /></Cartao>
+      </>}
     </>
   )
 }
@@ -218,7 +239,7 @@ function CurtoELongoPrazo() {
         setF({ ...f, valor: 0, motivo: '' })
       }}>
         <label className="campo"><span className="rotulo">Ajustar a partir de</span><input type="month" value={f.mes} min={`${a0}-01`} max={`${a0 + plano.meses / 12 - 1}-12`} onChange={(e) => setF({ ...f, mes: e.target.value })} /></label>
-        <label className="campo"><span className="rotulo">Movimento</span><select value={f.sentido} onChange={(e) => setF({ ...f, sentido: Number(e.target.value) })}><option value={1}>Do longo para o curto prazo</option><option value={-1}>Do curto para o longo prazo</option></select></label>
+        <label className="campo"><span className="rotulo">Movimento</span><Seletor value={f.sentido} onChange={(e) => setF({ ...f, sentido: Number(e.target.value) })}><option value={1}>Do longo para o curto prazo</option><option value={-1}>Do curto para o longo prazo</option></Seletor></label>
         <CampoNum rotulo="Valor do ajuste" sufixo="R$ mil" valor={f.valor} dec={0} min={0} aoVivo onChange={(v) => setF({ ...f, valor: v })} />
         <label className="campo"><span className="rotulo">Motivo do ajuste</span><input value={f.motivo} onChange={(e) => setF({ ...f, motivo: e.target.value })} /></label>
         <div className="linha-h" style={{ gridColumn: '1 / -1' }}><button className="btn prim" type="submit" disabled={!ok}>Registrar ajuste</button><small className="muted">O total da dívida não muda. O ajuste para no saldo disponível.</small></div>
@@ -275,7 +296,7 @@ export function PainelRastro() {
             agir((st, agora) => comentar(st, versao.id, usuario, { alvo, cc: ccAlvo, texto }, { agora }), 'Comentário registrado.') && setTexto('')
           }}>
             <label className="campo">Centro de custo
-              <select value={ccAlvo} onChange={(e) => setCcSel(e.target.value)}>{ccs.map((c) => <option key={c} value={c}>{c} · {NOME_CC[c]}</option>)}</select>
+              <Seletor value={ccAlvo} onChange={(e) => setCcSel(e.target.value)}>{ccs.map((c) => <option key={c} value={c}>{c} · {NOME_CC[c]}</option>)}</Seletor>
             </label>
             <label className="campo" style={{ gridColumn: '1 / -1' }}>Comentário<textarea rows={2} value={texto} onChange={(e) => setTexto(e.target.value)} /></label>
             <button className="btn prim" type="submit" disabled={!texto.trim()}>Comentar</button>

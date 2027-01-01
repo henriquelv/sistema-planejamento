@@ -1,7 +1,7 @@
 // Desenhos que mostram proporção e tempo: barras de composição, mapa de blocos e cronograma.
 import { reais } from './alertas'
-import { useEffect, useRef, useState } from 'react'
 import { fmt, nomeMes } from './format'
+import { useAlto, useLargura } from './largura'
 
 const TONS = ['#0b409c', '#007a8f', '#4d74bd', '#6d7b92', '#7fb8c6', '#a3b0c4', '#5b6f9e', '#1c2f5c']
 
@@ -33,7 +33,7 @@ export function Blocos({ grupos, titulo }: { titulo: string; grupos: { rotulo: s
           <div key={g.rotulo} className="blocos-g" style={{ flexGrow: soma }}>
             <div className="blocos-t"><b>{g.rotulo}</b><span>{reais(soma)}, {fmt((soma / total) * 100)}%</span></div>
             <div className="blocos-c">{g.itens.filter((i) => i.valor > 0).map((i, n) => (
-              <span key={i.rotulo} title={`${i.rotulo}: ${reais(i.valor)}`} style={{ flexGrow: i.valor, background: `color-mix(in srgb, ${TONS[k % 4]} ${[100, 94, 60, 50, 42][n] ?? 34}%, #fff)`, color: n > 1 ? '#141d2f' : '#fff' }}>{i.valor / soma > 0.055 && <><em>{i.rotulo}</em><b>{fmt(i.valor)}</b></>}</span>))}</div>
+              <span key={i.rotulo} title={`${i.rotulo}: ${reais(i.valor)}`} style={{ flexGrow: i.valor, background: `color-mix(in srgb, ${TONS[k % 4]} ${[80, 88, 60, 50, 42][n] ?? 34}%, ${n > 1 ? '#fff' : '#011a53'})`, color: n > 1 ? '#141d2f' : '#fff' }}>{i.valor / soma > 0.055 && <><em>{i.rotulo}</em><b>{fmt(i.valor)}</b></>}</span>))}</div>
           </div>)
       })}
     </div>)
@@ -62,20 +62,10 @@ export function Cronograma({ obras, anoInicial }: { obras: Obra[]; anoInicial: n
     </div>)
 }
 
-function useLargura() {
-  const caixa = useRef<HTMLDivElement>(null), [L, setL] = useState(900)
-  useEffect(() => {
-    if (!caixa.current) return
-    const ro = new ResizeObserver(([e]) => setL(Math.max(280, Math.round(e.contentRect.width))))
-    ro.observe(caixa.current)
-    return () => ro.disconnect()
-  }, [])
-  return { caixa, L }
-}
-
 export interface Parte { rotulo: string; valor: number; destaque?: boolean }
 /** Faixas que saem da receita e chegam a cada destino, com a altura proporcional ao valor. Parte negativa vira origem (por exemplo prejuízo). */
-export function Reparte({ total, partes, titulo, altura = 340 }: { total: Parte; partes: Parte[]; titulo: string; altura?: number }) {
+export function Reparte({ total, partes, titulo, altura: pedida = 340, cheia }: { total: Parte; partes: Parte[]; titulo: string; altura?: number; cheia?: number }) {
+  const altura = useAlto(pedida, cheia)
   const { caixa, L } = useLargura()
   const origens = [total, ...partes.filter((p) => p.valor < 0).map((p) => ({ rotulo: p.rotulo, valor: -p.valor }))], destinos = partes.filter((p) => p.valor > 0)
   const soma = destinos.reduce((t, p) => t + p.valor, 0) || 1, folga = 8, minimo = 32

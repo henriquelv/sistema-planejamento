@@ -9,7 +9,7 @@ import { preverIntegrado } from '../../dominio/projecao'
 import { baixarXlsx } from '../../exportar/baixar'
 import { pode } from '../../gestao/gestao'
 import { CampoNum } from '../campos'
-import { Aviso, Cabecalho, Cartao, Icone } from '../comp'
+import { Aviso, Cabecalho, Cartao, Icone, Seletor } from '../comp'
 import { BarrasDeitadas, Tornado } from '../Desenhos'
 import { fmt, fmtCompacto, fmtPct } from '../format'
 import { DRE } from '../relatorio'
@@ -62,7 +62,7 @@ export function TelaAnalise() {
   const t = pivotar(fatos, { linhas: linhasOk, coluna, filtros: validos })
   const trocarLinha = (i: number, d: string) => setLinhas(d ? Object.assign([...linhasOk], { [i]: d as Dimensao }).filter((x: Dimensao, k: number, a: Dimensao[]) => a.indexOf(x) === k) : linhasOk.slice(0, i))
   const selDim = (rot: string, v: string, mudar: (d: string) => void, vazio: string | null, tirar: Dimensao[]) => (
-    <label className="ferr-campo"><span>{rot}</span><select className="sel" value={v} onChange={(e) => mudar(e.target.value)}>{vazio !== null && <option value="">{vazio}</option>}{dims.filter((d) => !tirar.includes(d)).map((d) => <option key={d} value={d}>{NOME_DIM[d]}</option>)}</select></label>)
+    <label className="ferr-campo"><span>{rot}</span><Seletor className="sel" value={v} onChange={(e) => mudar(e.target.value)}>{vazio !== null && <option value="">{vazio}</option>}{dims.filter((d) => !tirar.includes(d)).map((d) => <option key={d} value={d}>{NOME_DIM[d]}</option>)}</Seletor></label>)
   const base = (id: string, nome: string) => <label key={id} className="base"><input type="checkbox" checked={bases.includes(id)} onChange={(e) => setBases(e.target.checked ? [...bases, id] : bases.filter((b) => b !== id))} />{nome}</label>
   const exportar = () => baixarXlsx('analise.xlsx', [{ nome: 'Análise', linhas: [
     [...linhasOk.map((d) => NOME_DIM[d]), ...(coluna ? t.colunas : []), ...(variasBases ? [] : ['Total'])], ...t.linhas.map((l) => [...l.chaves, ...(coluna ? l.valores : []), ...(variasBases ? [] : [l.total])]),
@@ -76,12 +76,12 @@ export function TelaAnalise() {
       <div className="prontas"><span className="muted">Comece por:</span>{PRONTAS.filter((x) => macro || x.medida === 'custo').map((x) => <button key={x.rotulo} className="btn peq" onClick={() => { setMedida(x.medida); setLinhas(x.linhas); setColuna(x.coluna); setFiltros(x.umAno ? { ano: String(a0) } : {}); setBases([]); setServicos(false) }}>{x.rotulo}</button>)}</div>
       <Cartao titulo="Montar a tabela">
         <div className="montar">
-          {macro && <label className="ferr-campo"><span>Medida</span><select className="sel" value={medida} onChange={(e) => setMedida(e.target.value as Medida)}><option value="custo">Custos</option><option value="receita">Receita</option></select></label>}
+          {macro && <label className="ferr-campo"><span>Medida</span><Seletor className="sel" value={medida} onChange={(e) => setMedida(e.target.value as Medida)}><option value="custo">Custos</option><option value="receita">Receita</option></Seletor></label>}
           {selDim('Linhas', linhasOk[0], (d) => trocarLinha(0, d), null, [])}
           {selDim('e dentro delas', linhasOk[1] ?? '', (d) => trocarLinha(1, d), 'Nada', [linhasOk[0]])}
           {variasBases && !linhasOk.includes('versao') ? <span className="ferr-campo"><span>Colunas</span><b>Versão</b></span> : selDim('Colunas', coluna ?? '', (d) => setColuna((d || null) as Dimensao | null), 'Só o total', linhasOk)}
         </div>
-        <div className="montar">{filtraveis.map((d) => <label key={d} className="ferr-campo"><span>{NOME_DIM[d]}</span><select className="sel" value={validos[d] ?? ''} onChange={(e) => setFiltros({ ...filtros, [d]: e.target.value || undefined })}><option value="">Todos</option>{opcoes[d]!.map((o) => <option key={o}>{o}</option>)}</select></label>)}</div>
+        <div className="montar">{filtraveis.map((d) => <label key={d} className="ferr-campo"><span>{NOME_DIM[d]}</span><Seletor className="sel" value={validos[d] ?? ''} onChange={(e) => setFiltros({ ...filtros, [d]: e.target.value || undefined })}><option value="">Todos</option>{opcoes[d]!.map((o) => <option key={o}>{o}</option>)}</Seletor></label>)}</div>
         <div className="montar" role="group" aria-label="Comparar com"><span className="muted">Comparar com</span>{base('real', 'Realizado')}{macro && base('previsao', 'Previsão')}{estado.versoes.filter((v) => v.id !== versao.id).map((v) => base(v.id, v.nome))}
           {macro && <label className="base"><input type="checkbox" checked={servicos} onChange={(e) => setServicos(e.target.checked)} />Incluir a Rota Serviços</label>}</div>
         {comReal && <p className="muted peq">Com o realizado na comparação, entram só os meses que já aconteceram, em todas as versões.</p>}
@@ -127,7 +127,7 @@ export function TelaMetas() {
     <>
       <Cabecalho titulo="Sensibilidade e metas" destaque={`${forte.rotulo} é o que mais mexe com ${com} de ${a0 + ano}: ${passoTexto(forte)} muda ${reais(Math.max(Math.abs(forte.mais), Math.abs(forte.menos)))}.`}
         texto="Veja qual premissa pesa mais e quanto ela precisa mudar para chegar a uma meta. Nada aqui altera a versão."
-        acoes={<label className="campo-inline">Ano <select className="sel" value={ano} onChange={(e) => { setAno(Number(e.target.value)); setAlvo(null) }}>{Array.from({ length: anos }, (_, i) => <option key={i} value={i}>{a0 + i}</option>)}</select></label>} />
+        acoes={<label className="campo-inline">Ano <Seletor className="sel" value={ano} onChange={(e) => { setAno(Number(e.target.value)); setAlvo(null) }}>{Array.from({ length: anos }, (_, i) => <option key={i} value={i}>{a0 + i}</option>)}</Seletor></label>} />
       <div className="abas" role="group" aria-label="Resultado em análise">{METRICAS.map((x) => <button key={x.id} aria-pressed={m === x.id} onClick={() => { setM(x.id); setAlvo(null) }}>{x.rot}</button>)}</div>
       <Cartao titulo={`O que mais mexe com ${com}, ${a0 + ano}`} sub={`Cada barra muda uma premissa por vez, desde o início do plano, e recalcula tudo. Hoje: ${reais(base)}.`}>
         <Tornado titulo={`Efeito de cada premissa em ${nome}`} itens={sens.filter((s) => !naoMexe.includes(s)).map((s) => ({ rotulo: s.rotulo, passo: passoTexto(s), mais: s.mais, menos: s.menos }))} />

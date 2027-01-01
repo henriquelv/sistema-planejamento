@@ -1,21 +1,9 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { abrir, area, escolher, irPara, nav, verComo, visao } from './ajuda'
 
 // Cada teste usa um navegador novo (sem dados guardados), então começa sempre pela demonstração.
-const nav = (page: Page, nome: string) => page.locator('nav .nav', { hasText: new RegExp(`^${nome}$`) })
-/** Abre a área da tela; as telas da área aparecem nas abas. */
-const area = async (page: Page, nome: string) => {
-  for (const a of ['Planejar', 'Demonstrativos', 'Acompanhar', 'Gestão', 'Início']) {
-    if (await nav(page, nome).count()) return
-    const b = page.getByRole('group', { name: 'Áreas' }).getByRole('button', { name: a })
-    if (await b.isEnabled()) await b.click()
-  }
-}
-const irPara = async (page: Page, nome: string) => { await area(page, nome); await nav(page, nome).click(); await expect(page.locator('main h1')).toBeVisible() }
-const verComo = (page: Page, id: string) => page.getByLabel('Ver como').selectOption(id)
-const abrir = async (page: Page) => { await page.goto('/'); await expect(page.getByRole('heading', { level: 1, name: 'Visão geral' })).toBeVisible() }
-
 test('o plano de 30 anos abre com o Balanço fechado (Check zero)', async ({ page }) => {
-  await abrir(page)
+  await abrir(page); await visao(page, 'Situação e gráficos')
   await expect(page.getByText('Balanço fecha')).toBeVisible()
   await expect(page.getByText('Ativo e passivo iguais nos 360 meses.')).toBeVisible()
 })
@@ -57,7 +45,7 @@ test('RNF-01 e CA-02: a área de negócio só vê o seu centro de custo e não a
   await expect(page.getByRole('group', { name: 'Áreas' }).getByRole('button', { name: 'Demonstrativos' })).toBeDisabled()
   await page.goto('/#/dre')
   await expect(page.getByText('Sem acesso.')).toBeVisible() // o endereço direto também é barrado
-  await nav(page, 'DRE').click({ force: true }) // o cadeado usa aria-disabled de propósito: o clique explica o motivo
+  await area(page, 'DRE'); await nav(page, 'DRE').click({ force: true }) // o cadeado usa aria-disabled de propósito: o clique explica o motivo
   await expect(page.getByText(/não acessa o módulo DRE/)).toBeVisible()
   await irPara(page, 'Opex')
   const ccs = await page.locator('main tbody tr').evaluateAll((ls) => ls.map((l) => (l as HTMLElement).dataset.cc))
@@ -119,7 +107,7 @@ test('as alterações ficam guardadas depois de recarregar a página (IndexedDB)
 
 test('o teclado percorre a DRE com uma só parada de tabulação e Enter abre a origem do número', async ({ page }) => {
   await abrir(page)
-  await irPara(page, 'DRE')
+  await irPara(page, 'DRE', 'Tabela')
   expect(await page.locator('table.tab [tabindex="0"]').count()).toBe(1)
   await page.locator('table.tab td.cel').first().focus()
   await page.keyboard.press('ArrowDown')
@@ -131,7 +119,7 @@ test('o teclado percorre a DRE com uma só parada de tabulação e Enter abre a 
 
 test('CA-13: o detalhe por centro de custo soma a linha da DRE', async ({ page }) => {
   await abrir(page)
-  await irPara(page, 'DRE')
+  await irPara(page, 'DRE', 'Tabela')
   await page.locator('table.tab tr', { hasText: /^Manutenção/ }).locator('td.cel').nth(2).click()
   const painel = page.getByRole('dialog', { name: 'Origem do número' })
   await expect(painel.getByText('Soma do detalhe')).toBeVisible()
@@ -142,7 +130,7 @@ test('CA-13: o detalhe por centro de custo soma a linha da DRE', async ({ page }
 
 test('RNF-07: a DRE exporta um arquivo .xlsx de verdade', async ({ page }) => {
   await abrir(page)
-  await irPara(page, 'DRE')
+  await irPara(page, 'DRE', 'Tabela')
   const baixando = page.waitForEvent('download')
   await page.getByRole('button', { name: /Excel \(\.xlsx\)/ }).click()
   const arquivo = await baixando
@@ -156,7 +144,7 @@ test('RNF-07: a DRE exporta um arquivo .xlsx de verdade', async ({ page }) => {
 
 test('Indicadores: uma fórmula nova é validada e calcula o mesmo valor da margem do Painel', async ({ page }) => {
   await abrir(page)
-  await irPara(page, 'Indicadores')
+  await irPara(page, 'Indicadores', 'Criar')
   await page.getByPlaceholder('Ex.: Custo por real de receita').fill('Margem própria')
   const formula = page.getByRole('textbox', { name: /^Fórmula/ })
   await formula.fill('ZZZ + 1')
@@ -165,6 +153,7 @@ test('Indicadores: uma fórmula nova é validada e calcula o mesmo valor da marg
   await formula.fill('DRE910 / (DRE100 - DRE130)')
   await expect(page.getByText(/Em 2027: 44,3%/)).toBeVisible()
   await page.getByRole('button', { name: 'Adicionar indicador' }).click()
+  await visao(page, 'Indicadores')
   await expect(page.locator('main table').getByText('Margem própria')).toBeVisible()
 })
 
@@ -185,6 +174,7 @@ test('celular: a DRE cabe na tela e a coluna de rótulos não esconde os número
   await page.goto('/')
   await page.getByRole('button', { name: 'Abrir menu' }).click()
   await page.locator('.gaveta .nav', { hasText: /^DRE$/ }).click()
+  await visao(page, 'Tabela')
   const sobra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(sobra).toBeLessThanOrEqual(0)
   const larguraRotulo = await page.locator('table.tab tbody th').first().evaluate((el) => el.getBoundingClientRect().width)
@@ -201,17 +191,22 @@ test('tela grande (1920 px): sem rolagem lateral e o Painel usa a largura', asyn
 })
 
 test('as telas não registram erro no console', async ({ page }) => {
-  test.setTimeout(90_000) // abre as 22 telas
+  test.setTimeout(120_000) // abre as 28 telas e todas as suas partes
   const erros: string[] = []
   page.on('console', (m) => { if (m.type() === 'error') erros.push(m.text()) })
   page.on('pageerror', (e) => erros.push(e.message))
   await abrir(page)
   let vistas = 0
   for (const a of ['Início', 'Planejar', 'Demonstrativos', 'Acompanhar', 'Gestão']) {
-    await page.getByRole('group', { name: 'Áreas' }).getByRole('button', { name: a }).click()
-    for (const n of await page.locator('nav .nav').allTextContents()) { await nav(page, n.trim()).click(); await expect(page.locator('main h1')).toBeVisible(); vistas++ }
+    const botao = page.getByRole('group', { name: 'Áreas' }).getByRole('button', { name: a }); await botao.click()
+    for (const n of await page.locator('nav .nav').allTextContents()) {
+      if (!await page.locator('nav .nav').count()) await botao.click()
+      await nav(page, n.trim()).click(); await expect(page.locator('main h1')).toBeVisible(); vistas++
+      const partes = page.getByRole('group', { name: 'Partes desta tela' }).getByRole('button')
+      for (let i = 1; i < await partes.count(); i++) await partes.nth(i).click() // todas as partes também
+    }
   }
-  expect(vistas).toBe(27)
+  expect(vistas).toBe(28)
   expect(erros).toEqual([])
 })
 
@@ -255,7 +250,7 @@ test('sem IndexedDB o aplicativo abre com a demonstração e avisa que não cons
 test('backup: baixa o arquivo e a restauração devolve exatamente os dados de antes', async ({ page }) => {
   await abrir(page)
   await verComo(page, 'u1')
-  await irPara(page, 'Auditoria e acessos')
+  await irPara(page, 'Auditoria e acessos', 'Backup')
   const baixando = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Baixar backup' }).click()
   const arquivo = await baixando
@@ -265,7 +260,7 @@ test('backup: baixa o arquivo e a restauração devolve exatamente os dados de a
   const tarifa = page.getByLabel('Tarifa leve (R$)')
   await tarifa.fill('11'); await tarifa.press('Tab')
   await expect(tarifa).toHaveValue('11,00')
-  await irPara(page, 'Auditoria e acessos')
+  await irPara(page, 'Auditoria e acessos', 'Backup')
   await page.locator('input[type=file][accept=".json"]').setInputFiles(caminho)
   await expect(page.getByText('Substituir os dados atuais por este backup?')).toBeVisible()
   await page.getByRole('button', { name: 'Substituir pelos dados do backup' }).click()
@@ -276,7 +271,7 @@ test('backup: baixa o arquivo e a restauração devolve exatamente os dados de a
 
 test('backup inválido é recusado com o motivo e não altera nada', async ({ page }) => {
   await abrir(page)
-  await irPara(page, 'Auditoria e acessos')
+  await irPara(page, 'Auditoria e acessos', 'Backup')
   await page.locator('input[type=file][accept=".json"]').setInputFiles({ name: 'lixo.json', mimeType: 'application/json', buffer: Buffer.from('isto não é json') })
   await expect(page.locator('.toast', { hasText: 'não é um JSON válido' })).toBeVisible()
   await page.locator('input[type=file][accept=".json"]').setInputFiles({ name: 'outro.json', mimeType: 'application/json', buffer: Buffer.from('{"qualquer":"coisa"}') })
@@ -286,24 +281,24 @@ test('backup inválido é recusado com o motivo e não altera nada', async ({ pa
 
 test('praça nova só entra a partir do mês de entrada e a saída antes da entrada é recusada', async ({ page }) => {
   await abrir(page)
-  await irPara(page, 'Receita e tarifa')
-  const form = page.locator('form', { hasText: 'Adicionar praça' })
+  await irPara(page, 'Receita e tarifa', 'Praças')
+  await visao(page, 'Ajustes'); const form = page.locator('form', { hasText: 'Adicionar praça' })
   await form.getByLabel('Nome').fill('Praça 4 - Nova')
   await form.getByLabel('Município', { exact: true }).fill('Mogi Mirim')
   await form.getByLabel('VDM').fill('9000')
   await form.getByLabel('Entra em').fill('2029-01')
   await form.getByRole('button', { name: 'Adicionar praça' }).click()
-  await expect(page.getByRole('cell', { name: 'Praça 4 - Nova' })).toBeVisible()
+  await visao(page, 'Praças'); await expect(page.getByRole('cell', { name: 'Praça 4 - Nova' })).toBeVisible()
   await irPara(page, 'Visão geral')
   await expect(page.locator('.tit-fatos')).toContainText('R$ 71,5 mi') // 2027 não mudou
-  await irPara(page, 'Receita e tarifa')
+  await irPara(page, 'Receita e tarifa', 'Praças')
   await page.getByLabel('Saída da Praça 4 - Nova').fill('2028-06')
   await expect(page.locator('.toast', { hasText: 'não pode ser anterior à entrada' })).toBeVisible()
 })
 
 test('importação lê um arquivo .xlsx exportado pelo próprio sistema', async ({ page }) => {
   await abrir(page)
-  await irPara(page, 'DRE')
+  await irPara(page, 'DRE', 'Tabela')
   const baixando = page.waitForEvent('download')
   await page.getByRole('button', { name: /Excel \(\.xlsx\)/ }).click()
   const caminho = await (await baixando).path()
@@ -314,7 +309,7 @@ test('importação lê um arquivo .xlsx exportado pelo próprio sistema', async 
 
 test('comparar versões mostra o que mudou nas premissas', async ({ page }) => {
   await abrir(page)
-  await irPara(page, 'Versões e aprovações')
+  await irPara(page, 'Versões e aprovações', 'Comparar')
   await expect(page.getByRole('heading', { name: 'O que mudou entre A e B' })).toBeVisible()
   await expect(page.getByRole('row', { name: /Tarifa leve/ })).toBeVisible()
 })
@@ -322,9 +317,9 @@ test('comparar versões mostra o que mudou nas premissas', async ({ page }) => {
 test('cada tela tem endereço próprio: o link abre a tela e o botão Voltar do navegador funciona', async ({ page }) => {
   await page.goto('/#/dre')
   await expect(page.getByRole('heading', { level: 1, name: 'DRE', exact: true })).toBeVisible()
-  await nav(page, 'Fluxo de caixa').click()
+  await irPara(page, 'Fluxo de caixa')
   await expect(page).toHaveURL(/#\/fluxo$/)
-  await nav(page, 'Balanço').click()
+  await irPara(page, 'Balanço')
   await expect(page).toHaveURL(/#\/balanco$/)
   await page.goBack()
   await expect(page.getByRole('heading', { level: 1, name: 'Fluxo de caixa', exact: true })).toBeVisible()
@@ -372,14 +367,15 @@ test('Simulador: a árvore mostra o efeito em cada etapa e o Balanço mostra as 
 
 test('previsão: rever um mês da receita recalcula os demonstrativos; o realizado não aceita edição', async ({ page }) => {
   await abrir(page)
-  await irPara(page, 'Previsão')
+  await irPara(page, 'Previsão', 'Rever')
   const grade = page.getByRole('table', { name: /Direcionadores da previsão/ })
   await expect(grade.getByRole('textbox', { name: /Receita de pedágio, jun\/27/ })).toHaveCount(0)
   const lucro = page.getByRole('row', { name: /^Resultado líquido/ }).last()
-  const antes = await lucro.innerText()
+  await visao(page, 'O que muda'); const antes = await lucro.innerText(); await visao(page, 'Rever')
   const cel = grade.getByRole('textbox', { name: 'Receita de pedágio, set/27' })
   await cel.fill('20000'); await cel.press('Tab')
-  await expect(page.getByText('1 mês revisto.')).toBeVisible()
+  await expect(page.getByText('1 mês revisto')).toBeVisible()
+  await visao(page, 'O que muda')
   await expect.poll(() => lucro.innerText()).not.toBe(antes)
   await expect(page.getByText('Balanço fecha')).toBeVisible()
   await page.getByRole('button', { name: 'Descartar revisões' }).click()
@@ -396,8 +392,8 @@ test('carga do realizado: recusa total e mês futuro com motivo, e o valor chega
   await expect(page.getByText(/Totais são sempre calculados/)).toBeVisible()
   await page.getByRole('button', { name: 'Importar registros válidos' }).click()
   await expect(page.locator('.toast', { hasText: '1 registro(s) aplicados' })).toBeVisible()
-  await irPara(page, 'Orçado x real')
-  await page.locator('.tit label', { hasText: 'Mês' }).locator('select').selectOption('0')
+  await irPara(page, 'Orçado x real', 'Contas')
+  await escolher(page.locator('.tit label', { hasText: 'Mês' }).locator('.seletor'), '0')
   await expect(page.getByRole('cell', { name: '9.999', exact: true })).toBeVisible()
 })
 
@@ -420,11 +416,11 @@ test('gráfico próprio: cria, continua depois de recarregar e some para quem n�
   await expect(page.getByRole('button', { name: 'Pôr na Visão geral' })).toBeDisabled()
   expect((await page.getByRole('dialog').boundingBox())!.y).toBe(0) // a gaveta encosta no topo
   await page.getByLabel('Nome').fill('Meu EBITDA')
-  await page.getByLabel('2ª linha, se quiser comparar').selectOption('DRE900')
+  await escolher(page.getByLabel('2ª linha, se quiser comparar'), 'DRE900')
   await page.getByRole('button', { name: 'Pôr na Visão geral' }).click()
   await expect(page.getByRole('heading', { name: 'Meu EBITDA' })).toBeInViewport() // a tela vai até o gráfico novo
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Meu EBITDA' })).toBeVisible()
+  await visao(page, 'Situação e gráficos'); await expect(page.getByRole('heading', { name: 'Meu EBITDA' })).toBeVisible()
   await verComo(page, 'u2')
   await expect(page.getByRole('heading', { name: 'Meu EBITDA' })).toHaveCount(0)
   await verComo(page, 'u1')

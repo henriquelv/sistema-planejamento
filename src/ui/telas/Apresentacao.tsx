@@ -5,7 +5,7 @@ import { sensibilidade } from '../../dominio/cenario'
 import { Arvore } from '../Arvore'
 import { Cascata } from '../cascata'
 import { COR, Grafico } from '../charts'
-import { Cabecalho, Icone } from '../comp'
+import { Cabecalho, Icone, Seletor } from '../comp'
 import { Reparte, Tornado } from '../Desenhos'
 import { Estrada } from '../Estrada'
 import { fmtCompacto, fmtPct } from '../format'
@@ -62,7 +62,7 @@ export function TelaApresentacao() {
   return (
     <>
       <Cabecalho titulo="Apresentação" texto="Os números da versão aberta em quadros para a reunião. Avance com as setas do teclado. Imprimir gera um PDF com todos os quadros."
-        acoes={<><label className="campo-inline">Ano <select className="sel" value={ano} onChange={(e) => setAno(Number(e.target.value))}>{rotAnos.map((y, k) => <option key={y} value={k}>{y}</option>)}</select></label>
+        acoes={<><label className="campo-inline">Ano <Seletor className="sel" value={ano} onChange={(e) => setAno(Number(e.target.value))}>{rotAnos.map((y, k) => <option key={y} value={k}>{y}</option>)}</Seletor></label>
           <button className="btn" onClick={() => window.print()}><Icone n="imprimir" tam={15} />Imprimir ou PDF</button><button className="btn prim" onClick={() => void abrirCheia()}>Tela cheia</button></>} />
       <div className={`palco ${cheio ? 'cheio' : ''}`} ref={palco}>
         <div className="palco-quadros" style={{ zoom: zoomCheio }}>{quadros.map((q, k) => (

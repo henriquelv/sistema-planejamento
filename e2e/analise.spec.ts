@@ -1,7 +1,14 @@
 import { expect, test, type Page } from '@playwright/test'
+import { escolher, verComo, visao } from './ajuda'
 
 const abrir = async (page: Page, tela: string) => { await page.goto(`/#/${tela}`); await expect(page.locator('main h1')).toBeVisible() }
-const comoUsuario = async (page: Page, nome: string) => { const s = page.locator('.topo-user select'); await s.selectOption({ label: await s.locator('option', { hasText: nome }).innerText() }) }
+const comoUsuario = (page: Page, nome: string) => verComo(page, { texto: nome })
+/** Quantas vezes a pessoa aparece na lista Ver como. */
+const naLista = async (page: Page, nome: string, vezes: number) => {
+  await page.getByRole('button', { name: /^Conta de/ }).click(); await page.getByLabel('Ver como').click()
+  await expect(page.locator('.sel-lista [role="option"]').first()).toBeVisible(); await expect(page.locator('.sel-lista [role="option"]', { hasText: nome })).toHaveCount(vezes)
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+}
 
 test('estrada: mudar o ano atualiza a frase, os números e o seletor', async ({ page }) => {
   await abrir(page, 'painel')
@@ -9,7 +16,7 @@ test('estrada: mudar o ano atualiza a frase, os números e o seletor', async ({ 
   await estrada.focus(); await page.keyboard.press('ArrowRight')
   await expect(page.locator('.manchete')).toContainText('Em 2028')
   await expect(page.locator('.tit-fatos')).toContainText('sobre 2027')
-  await expect(page.locator('.heroi select')).toHaveValue('1')
+  await expect(page.locator('.tit .seletor')).toHaveAttribute('data-valor', '1')
   await estrada.fill('29')
   await expect(page.locator('.manchete')).toContainText('Em 2056')
 })
@@ -49,6 +56,7 @@ test('busca: texto que não é tela vira pergunta ao assistente', async ({ page 
 
 test('acompanhamento: criar e excluir limite guarda e registra na auditoria', async ({ page }) => {
   await abrir(page, 'acompanhamento')
+  await visao(page, 'Limites')
   await expect(page.getByText('Os limites abaixo são exemplos')).toBeVisible()
   await page.getByRole('textbox', { name: 'Nome' }).fill('Margem de teste')
   await page.getByRole('textbox', { name: 'Valor' }).fill('99')
@@ -82,6 +90,7 @@ test('faixas de risco: a simulação termina e mostra a faixa e a chance de capt
   await abrir(page, 'risco')
   await expect(page.getByRole('button', { name: 'Simular de novo' })).toBeEnabled({ timeout: 60_000 })
   await expect(page.locator('.manchete')).toContainText('Em 9 de cada 10 rodadas')
+  await visao(page, 'Chance de captar')
   await expect(page.locator('.chances li')).toHaveCount(10)
 })
 
@@ -95,22 +104,23 @@ test('usuários: só o Administrador edita; acesso encerrado sai da lista de ent
   await g.getByLabel('Nome').fill('Pessoa Teste')
   await g.getByLabel(/Administrativo/).check()
   await g.getByRole('button', { name: 'Criar usuário' }).click()
-  await expect(page.locator('.topo-user option', { hasText: 'Pessoa Teste' })).toHaveCount(1)
+  await naLista(page, 'Pessoa Teste', 1)
   await page.getByRole('button', { name: 'Editar Pessoa Teste' }).click()
   await page.getByRole('button', { name: 'Encerrar o acesso' }).click()
-  await expect(page.locator('.topo-user option', { hasText: 'Pessoa Teste' })).toHaveCount(0)
+  await naLista(page, 'Pessoa Teste', 0)
 })
 
 test('meu perfil: a tela escolhida abre primeiro', async ({ page }) => {
   await abrir(page, 'painel')
-  await page.getByRole('button', { name: 'Meu perfil' }).click()
-  await page.getByLabel('Tela que abre primeiro').selectOption('acompanhamento')
+  await page.getByRole('button', { name: /^Conta de/ }).click(); await page.getByRole('button', { name: 'Meu perfil' }).click()
+  await escolher(page.getByLabel('Tela que abre primeiro'), 'acompanhamento')
   await page.goto('about:blank'); await page.goto('/')
   await expect(page.locator('main h1')).toHaveText('Acompanhamento')
 })
 
 test('gráfico: a legenda esconde e mostra a série', async ({ page }) => {
   await abrir(page, 'painel')
+  await visao(page, 'Situação e gráficos')
   const b = page.locator('[data-id="mensal"]').getByRole('button', { name: 'EBITDA' })
   await b.click(); await expect(b).toHaveAttribute('aria-pressed', 'false')
   await b.click(); await expect(b).toHaveAttribute('aria-pressed', 'true')
@@ -121,7 +131,7 @@ test('acesso encerrado: a pessoa vê o aviso e não assume a identidade de outra
   await page.goto('/#/dre')
   await expect(page.getByRole('heading', { name: 'Acesso encerrado' })).toBeVisible()
   await expect(page.locator('body')).not.toContainText('R$')
-  await page.getByLabel('Entrar como').selectOption({ label: 'Carla Duarte' })
+  await escolher(page.getByLabel('Entrar como'), { texto: 'Carla Duarte' })
   await expect(page.locator('main h1')).toHaveText('DRE')
 })
 

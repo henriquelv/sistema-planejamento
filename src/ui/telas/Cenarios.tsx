@@ -6,7 +6,7 @@ import { INCERTEZA_INICIAL, type Incerteza, type ResultadoRisco } from '../../do
 import { reais } from '../alertas'
 import { CampoNum } from '../campos'
 import { Grafico } from '../charts'
-import { Aviso, Cabecalho, Cartao, Icone } from '../comp'
+import { Aviso, Cabecalho, Cartao, Icone, Seletor, useVisao } from '../comp'
 import { fmtCompacto, fmtPct, semQuebra } from '../format'
 import { Leque } from '../Leque'
 import { resumoAnual } from '../pontes'
@@ -45,7 +45,7 @@ function Cenarios() {
   return (
     <>
       <Cabecalho titulo="Cenários" texto="Monte até três cenários e veja todos lado a lado com o plano. São seus: ficam neste navegador e não alteram nenhuma versão."
-        acoes={<><label className="campo-inline">Ano <select className="sel" value={i} onChange={(e) => setAno(Number(e.target.value))}>{Array.from({ length: anos }, (_, k) => <option key={k} value={k}>{a0 + k}</option>)}</select></label><button className="btn prim" onClick={() => criar()} disabled={lista.length >= MAX}><Icone n="mais" tam={15} />Novo cenário</button></>} />
+        acoes={<><label className="campo-inline">Ano <Seletor className="sel" value={i} onChange={(e) => setAno(Number(e.target.value))}>{Array.from({ length: anos }, (_, k) => <option key={k} value={k}>{a0 + k}</option>)}</Seletor></label><button className="btn prim" onClick={() => criar()} disabled={lista.length >= MAX}><Icone n="mais" tam={15} />Novo cenário</button></>} />
       {lista.length === 0 ? <Cartao><div className="partidas"><h2>Comece por uma pergunta</h2><ul>{PARTIDAS.map((x) => <li key={x.nome}><button onClick={() => criar(x.nome, x.c)}><b>{x.nome}</b><span>{x.texto}</span><em>Criar este cenário<Icone n="seta" tam={15} /></em></button></li>)}</ul></div></Cartao> : <>
         <Cartao titulo="O que muda em cada cenário" sub="Mude um valor e o plano inteiro recalcula. Zero mantém a premissa do plano.">
           {lista.length > 1 && <div className="abas cen-abas" role="group" aria-label="Cenário em edição">{lista.map((g) => <button key={g.id} aria-pressed={g.id === aberto} onClick={() => setSel(g.id)}>{g.nome || 'Sem nome'}</button>)}</div>}
@@ -72,6 +72,7 @@ function Cenarios() {
 const RODADAS = 400, MET_R = [['ebitda', 'EBITDA'], ['liquido', 'Resultado líquido'], ['caixa', 'Caixa em dezembro']] as const
 
 export function TelaRisco() {
+  const [vis, abas] = useVisao('risco', [['faixa', 'Faixa de resultados'], ['captar', 'Chance de captar']])
   const { versao } = useApp(), p = versao.premissas, anos = Math.min(10, Math.floor(p.meses / 12))
   const [inc, setInc] = useState<Incerteza>(INCERTEZA_INICIAL), [feitas, setFeitas] = useState(0), [res, setRes] = useState<{ r: ResultadoRisco; de: unknown; inc: Incerteza } | null>(null), [erro, setErro] = useState(''), [m, setM] = useState<(typeof MET_R)[number][0]>('ebitda')
   const w = useRef<Worker | null>(null), rodando = feitas > 0 && !erro
@@ -95,22 +96,22 @@ export function TelaRisco() {
   const pior = r ? r.chanceCaptar.reduce((k, v, i) => (v > r.chanceCaptar[k] ? i : k), 0) : 0, capAlta = r ? r.captacao[Math.floor((r.captacao.length - 1) * 0.95)] : 0
   return (
     <>
-      <Cabecalho titulo="Faixas de risco" destaque={r ? `Em 9 de cada 10 rodadas, o EBITDA de ${a0} fica entre ${reais(r.ebitda[0].p[0])} e ${reais(r.ebitda[0].p[4])}.` : undefined}
+      <Cabecalho abas={abas} titulo="Faixas de risco" destaque={r ? `Em 9 de cada 10 rodadas, o EBITDA de ${a0} fica entre ${reais(r.ebitda[0].p[0])} e ${reais(r.ebitda[0].p[4])}.` : undefined}
         texto={`O plano é uma linha só, mas tráfego, tarifa e custos variam. O sistema sorteia essas premissas, recalcula o plano ${RODADAS} vezes e mostra a faixa em que cada resultado cai.`}
         acoes={<button className="btn prim" onClick={rodar} disabled={rodando}>{rodando ? `Calculando ${feitas} de ${RODADAS}` : 'Simular de novo'}</button>} />
       {erro && <Aviso tom="neg">{erro}</Aviso>}
       {rodando && <progress className="prog" max={RODADAS} value={feitas} aria-label="Andamento da simulação" />}
       {velho && !rodando && <Aviso>Você mudou a incerteza. Clique em Simular de novo para atualizar os números.</Aviso>}
-      <div className="risco">
+      {vis === 'faixa' && <div className="risco">
         <Cartao titulo={`${MET_R.find((x) => x[0] === m)![1]}, ${a0} a ${a0 + anos - 1}`} sub="Quanto mais larga a faixa, menos certo é o resultado." acoes={<div className="abas" role="group" aria-label="Indicador">{MET_R.map(([id, rot]) => <button key={id} aria-pressed={m === id} onClick={() => setM(id)}>{rot}</button>)}</div>}>
-          {r ? <Leque faixas={r[m]} anoInicial={a0} titulo="Faixa de resultados" /> : <div className="esqueleto" style={{ height: 552 }} aria-hidden="true" />}
+          {r ? <Leque faixas={r[m]} anoInicial={a0} titulo="Faixa de resultados" /> : <div className="esqueleto" style={{ height: 'max(300px, 100vh - 298px)' }} aria-hidden="true" />}
         </Cartao>
         <Cartao titulo="Quanto cada premissa pode variar" sub="Para mais ou para menos, em dois de cada três casos."><div className="risco-campos">{ALAVANCAS.map((a) => <CampoNum key={a.id} rotulo={a.rotulo} valor={inc[a.id] ?? 0} escala={100} dec={1} min={0} max={a.pontos ? 0.1 : 0.4} sufixo={a.pontos ? 'pontos' : '%'} onChange={(v) => setInc({ ...inc, [a.id]: v })} />)}</div>
           <p className="muted peq" style={{ marginTop: 14 }}>Valores de partida, ainda sem calibrar com o histórico da concessão. As premissas variam de forma independente.</p></Cartao>
-      </div>
-      <Cartao titulo="Chance de precisar captar" sub={r ? `Parte das rodadas em que o caixa não fica acima do mínimo sem empréstimo novo. O ano mais apertado é ${a0 + pior}.` : 'Parte das rodadas em que falta caixa.'}>
+      </div>}
+      {vis === 'captar' && <Cartao titulo="Chance de precisar captar" sub={r ? `Parte das rodadas em que o caixa não fica acima do mínimo sem empréstimo novo. O ano mais apertado é ${a0 + pior}.` : 'Parte das rodadas em que falta caixa.'}>
         {r ? <><ol className="chances">{r.chanceCaptar.map((c, i) => <li key={i}><b>{fmtPct(c, 0)}</b><div aria-hidden="true"><i style={{ height: `${c < 0.005 ? 0 : Math.max(1.5, c * 100)}%` }} /></div><span>{a0 + i}</span></li>)}</ol>
           <p className="chance-frase">No plano, a captação soma <b>{semQuebra(reais(r.captacaoBase))}</b> em {anos} anos. Para cobrir 95% das rodadas, seriam <b>{semQuebra(reais(capAlta))}</b>.</p></> : <div className="esqueleto" style={{ height: 190 }} aria-hidden="true" />}
-      </Cartao>
+      </Cartao>}
     </>)
 }

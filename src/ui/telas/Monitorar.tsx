@@ -6,7 +6,7 @@ import { mostrar, responder, sugestoesDoPlano, SUGESTOES_AREA, type ContextoAssi
 import { CampoNum } from '../campos'
 import { Cascata } from '../cascata'
 import { COR, Grafico } from '../charts'
-import { Aviso, Cabecalho, Cartao, Icone, Vazio } from '../comp'
+import { Aviso, Cabecalho, Cartao, Icone, Vazio, Seletor, useVisao } from '../comp'
 import { mesCurto, semQuebra } from '../format'
 import { ALERTAS_EXEMPLO, NAV, useApp, type Tela } from '../store'
 
@@ -15,7 +15,7 @@ export function ListaAchados({ achados, irPara }: { achados: Achado[]; irPara: (
   return (
     <ul className="achados">{achados.map((a) => {
       const abre = NAV.find((n) => n.id === a.tela)?.acesso(usuario.perfil), alto = a.tom !== 'bom' && a.impacto >= grave, miolo = <>
-        <span className={`ach-ic ${a.tom} ${alto ? 'alto' : ''}`}><Icone n={a.tom === 'bom' ? 'ok' : alto ? 'alerta' : 'guia'} tam={17} /><span className="sr">{a.tom === 'bom' ? 'Favorável' : alto ? 'Efeito alto' : 'Efeito menor'}</span></span>
+        <span className={`ach-ic ${a.tom} ${alto ? 'alto' : ''}`}><Icone n={a.tom === 'bom' ? 'ok' : alto ? 'alerta' : 'info'} tam={17} /><span className="sr">{a.tom === 'bom' ? 'Favorável' : alto ? 'Efeito alto' : 'Efeito menor'}</span></span>
         <span className="ach-t"><b>{semQuebra(a.titulo)}</b><span>{semQuebra(a.texto)}</span><i style={{ width: `${Math.max(2, (a.impacto / max) * 100)}%` }} className={alto ? 'alto' : a.tom} aria-hidden="true" /></span></>
       return <li key={a.titulo}>{abre ? <button type="button" onClick={() => irPara(a.tela)}>{miolo}<Icone n="chevR" tam={16} /></button> : <div>{miolo}</div>}</li>
     })}</ul>)
@@ -26,6 +26,7 @@ function FaixaAnos({ a, a0 }: { a: Avaliacao; a0: number }) {
 }
 
 export function TelaAcompanhamento() {
+  const [vis, abas] = useVisao('acompanhamento', [['atencao', 'O que merece atenção'], ['limites', 'Limites']])
   const { plano, real, mesCorte, usuario, ccs, estado, agir, irPara } = useApp()
   const macro = pode(usuario.perfil, 'consultarDemonstrativos'), edita = pode(usuario.perfil, 'cadastrarPremissas'), a0 = plano.premissas.anoInicial
   const regras = estado.alertas ?? ALERTAS_EXEMPLO
@@ -37,11 +38,11 @@ export function TelaAcompanhamento() {
   const atencao = achados.filter((x) => x.tom === 'atencao').length, favor = achados.length - atencao
   return (
     <>
-      <Cabecalho titulo="Acompanhamento" destaque={`${atencao} ${atencao === 1 ? 'ponto pede' : 'pontos pedem'} atenção${favor ? ` e ${favor} ${favor === 1 ? 'é favorável' : 'são favoráveis'}` : ''} até ${mesCurto(mesCorte - 1, a0)}${macro ? `. ${fora.length} de ${av.length} limites ${fora.length === 1 ? 'é descumprido' : 'são descumpridos'} em algum ano` : ''}.`}
+      <Cabecalho abas={macro && abas} titulo="Acompanhamento" destaque={`${atencao} ${atencao === 1 ? 'ponto pede' : 'pontos pedem'} atenção${favor ? ` e ${favor} ${favor === 1 ? 'é favorável' : 'são favoráveis'}` : ''} até ${mesCurto(mesCorte - 1, a0)}${macro ? `. ${fora.length} de ${av.length} limites ${fora.length === 1 ? 'é descumprido' : 'são descumpridos'} em algum ano` : ''}.`}
         texto="O sistema compara orçado, realizado e horizonte sozinho e põe na frente o que tem maior efeito em reais. Realizado simulado nesta demonstração." />
-      <div className={macro ? 'grade acomp' : 'grade'}>
-        <Cartao titulo="O que merece atenção" sub="Do maior efeito ao menor. Clique para abrir a tela que explica.">{achados.length ? <ListaAchados achados={achados} irPara={irPara} /> : <Vazio titulo="Tudo dentro do plano" texto="Nenhuma diferença relevante entre orçado e realizado." />}</Cartao>
-        {macro && <div className="acomp-d"><Cartao titulo="Limites em todos os anos" sub={`Cada quadrado é um ano, de ${a0} a ${a0 + Math.floor(plano.meses / 12) - 1}. Cheio: fora do limite.${av.some((x) => x.serie.includes(null)) ? ' Só contorno: sem dívida no ano.' : ''}`}>
+      <div className="grade">
+        {(!macro || vis === 'atencao') && <Cartao titulo="O que merece atenção" sub="Do maior efeito ao menor. Clique para abrir a tela que explica.">{achados.length ? <ListaAchados achados={achados} irPara={irPara} /> : <Vazio titulo="Tudo dentro do plano" texto="Nenhuma diferença relevante entre orçado e realizado." />}</Cartao>}
+        {macro && vis === 'limites' && <div className="acomp-d"><Cartao titulo="Limites em todos os anos" sub={`Cada quadrado é um ano, de ${a0} a ${a0 + Math.floor(plano.meses / 12) - 1}. Cheio: fora do limite.${av.some((x) => x.serie.includes(null)) ? ' Só contorno: sem dívida no ano.' : ''}`}>
           {!estado.alertas && <Aviso>Os limites abaixo são exemplos. Troque pelos do contrato de dívida e da política da empresa.</Aviso>}
           {av.length === 0 ? <Vazio titulo="Nenhum limite cadastrado" texto="Crie o primeiro no formulário abaixo." /> : <ul className="limites">{av.map((a) => (
             <li key={a.regra.id}>
@@ -55,8 +56,8 @@ export function TelaAcompanhamento() {
       {edita && <Cartao titulo="Novo limite" sub="Vale para todas as versões. O sistema confere sempre que o plano muda.">
         <form className="forma forma-limite" onSubmit={(e) => { e.preventDefault(); if (agir((s, agora) => salvarAlertas(s, [...regras, { ...novo, nome: novo.nome.trim(), id: `al${Date.now()}` }], usuario, { agora, descricao: `criou ${novo.nome.trim()}: ${METRICAS[novo.metrica].rotulo} ${novo.sinal} de ${formatarMetrica(novo.metrica, novo.limite)}` }), 'Limite criado.')) setNovo({ ...novo, nome: '' }) }}>
           <label className="campo"><span className="rotulo">Nome</span><input value={novo.nome} placeholder="Ex.: Cobertura mínima do contrato" onChange={(e) => setNovo({ ...novo, nome: e.target.value })} /></label>
-          <label className="campo"><span className="rotulo">Indicador</span><select value={novo.metrica} onChange={(e) => trocarMetrica(e.target.value as MetricaAlerta)}>{(Object.keys(METRICAS) as MetricaAlerta[]).map((m) => <option key={m} value={m}>{METRICAS[m].rotulo}</option>)}</select></label>
-          <label className="campo"><span className="rotulo">Avisar quando ficar</span><select value={novo.sinal} onChange={(e) => setNovo({ ...novo, sinal: e.target.value as RegraAlerta['sinal'] })}><option value="abaixo">abaixo de</option><option value="acima">acima de</option></select></label>
+          <label className="campo"><span className="rotulo">Indicador</span><Seletor value={novo.metrica} onChange={(e) => trocarMetrica(e.target.value as MetricaAlerta)}>{(Object.keys(METRICAS) as MetricaAlerta[]).map((m) => <option key={m} value={m}>{METRICAS[m].rotulo}</option>)}</Seletor></label>
+          <label className="campo"><span className="rotulo">Avisar quando ficar</span><Seletor value={novo.sinal} onChange={(e) => setNovo({ ...novo, sinal: e.target.value as RegraAlerta['sinal'] })}><option value="abaixo">abaixo de</option><option value="acima">acima de</option></Seletor></label>
           <CampoNum key={novo.metrica} rotulo="Valor" valor={novo.limite} escala={f === 'pct' ? 100 : 1} dec={f === 'moeda' ? 0 : f === 'pct' ? 1 : 2} sufixo={f === 'pct' ? '%' : f === 'vezes' ? 'vezes' : 'R$ mil'} onChange={(v) => setNovo({ ...novo, limite: v })} />
           <button className="btn prim" disabled={!novo.nome.trim()}>Criar limite</button>
         </form>

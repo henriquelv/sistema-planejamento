@@ -1,6 +1,6 @@
 import { reais } from '../alertas'
 import { useDeferredValue, useMemo, useState } from 'react'
-import { Aviso, Cabecalho, Cartao, Icone } from '../comp'
+import { Aviso, Cabecalho, Cartao, Icone, Seletor, useVisao } from '../comp'
 import { COR, Grafico } from '../charts'
 import { CampoNum, useEditor } from '../campos'
 import { Grade, type LinhaGrade } from '../Grade'
@@ -54,24 +54,25 @@ export function TelaOrcadoReal() {
   const desp = plano.detalheCustos.filter((d) => d.rubrica !== 'DRE211' && !d.intercompany && ccs.includes(d.cc)).sort((a, b) => relevancia(b) - relevancia(a))
   const exigem = desp.filter((d) => relevancia(d) >= limite), mostrar = soPendentes && exigem.length ? exigem : desp
   const realPorConta = new Map(real.detalheCustos.map((d) => [d.conta, d]))
+  const [vis, abas] = useVisao('orcadoreal', [['porque', 'Por que mudou'], ['linhas', 'Demonstrativos'], ['contas', 'Contas']])
   return (
     <>
-      <Cabecalho titulo="Orçado x real" destaque={!macro ? `Até ${mesCurto(mes, a0)}, ${exigem.length} de ${desp.length} contas suas pedem justificativa.` : Math.abs(dEb.absoluta) < 0.5 ? `Até ${mesCurto(mes, a0)}, o EBITDA acumulado está igual ao orçado.` : `Até ${mesCurto(mes, a0)}, o EBITDA acumulado ficou R$ ${fmtCompacto(Math.abs(dEb.absoluta)).v} ${fmtCompacto(Math.abs(dEb.absoluta)).u} ${dEb.absoluta < 0 ? 'abaixo' : 'acima'} do orçado (${fmtPct(dEb.percentual)}).`} texto={`Comparação do mês e do acumulado até o mês de corte (${nomeMes(mesCorte - 1)} de ${a0}). Realizado simulado nesta demonstração.`}
-        acoes={<><CampoNum rotulo="Destacar variação acima de" valor={limite} escala={100} sufixo="%" dec={0} min={0} max={5} onChange={setLimite} /><label className="campo"><span className="rotulo" style={{ minHeight: 0 }}>Mês</span><select value={mes} onChange={(e) => setMes(Number(e.target.value))}>{Array.from({ length: mesCorte }, (_, i) => <option key={i} value={i}>{mesCurto(i, a0)}</option>)}</select></label></>} />
+      <Cabecalho abas={macro && abas} titulo="Orçado x real" destaque={!macro ? `Até ${mesCurto(mes, a0)}, ${exigem.length} de ${desp.length} contas suas pedem justificativa.` : Math.abs(dEb.absoluta) < 0.5 ? `Até ${mesCurto(mes, a0)}, o EBITDA acumulado está igual ao orçado.` : `Até ${mesCurto(mes, a0)}, o EBITDA acumulado ficou R$ ${fmtCompacto(Math.abs(dEb.absoluta)).v} ${fmtCompacto(Math.abs(dEb.absoluta)).u} ${dEb.absoluta < 0 ? 'abaixo' : 'acima'} do orçado (${fmtPct(dEb.percentual)}).`} texto={`Comparação do mês e do acumulado até o mês de corte (${nomeMes(mesCorte - 1)} de ${a0}). Realizado simulado nesta demonstração.`}
+        acoes={<><CampoNum rotulo="Destacar variação acima de" valor={limite} escala={100} sufixo="%" dec={0} min={0} max={5} onChange={setLimite} /><label className="campo"><span className="rotulo" style={{ minHeight: 0 }}>Mês</span><Seletor value={mes} onChange={(e) => setMes(Number(e.target.value))}>{Array.from({ length: mesCorte }, (_, i) => <option key={i} value={i}>{mesCurto(i, a0)}</option>)}</Seletor></label></>} />
       {macro ? (
         <>
-        <Cartao titulo={`Por que o EBITDA mudou, até ${mesCurto(mes, a0)}`} sub="Do orçado ao real no acumulado do ano. Cada degrau é o efeito de uma linha."><Cascata titulo={`EBITDA acumulado até ${mesCurto(mes, a0)}, do orçado ao real`} etapas={ponteEbitda(plano, real, 0, mes + 1, 'EBITDA orçado', 'EBITDA real')} altura={230} aproximar /></Cartao>
-        <Cartao titulo="DRE, Fluxo e Balanço" sub="Variação = real menos orçado. O percentual usa o valor absoluto do orçado; sem orçado, fica vazio. R$ mil." acoes={<button className="btn peq so-celular" aria-pressed={comMes} onClick={() => setComMes(!comMes)}>{comMes ? 'Só o acumulado' : 'Mostrar o mês'}</button>}>
+        {vis === 'porque' && <Cartao titulo={`Por que o EBITDA mudou, até ${mesCurto(mes, a0)}`} sub="Do orçado ao real no acumulado do ano. Cada degrau é o efeito de uma linha."><Cascata titulo={`EBITDA acumulado até ${mesCurto(mes, a0)}, do orçado ao real`} etapas={ponteEbitda(plano, real, 0, mes + 1, 'EBITDA orçado', 'EBITDA real')} altura={230} cheia={310} aproximar /></Cartao>}
+        {vis === 'linhas' && <Cartao titulo="DRE, Fluxo e Balanço" sub="Variação = real menos orçado. O percentual usa o valor absoluto do orçado; sem orçado, fica vazio. R$ mil." acoes={<button className="btn peq so-celular" aria-pressed={comMes} onClick={() => setComMes(!comMes)}>{comMes ? 'Só o acumulado' : 'Mostrar o mês'}</button>}>
           <div className="rolagem livre"><table className={`tab empilha mes-acum ${comMes ? '' : 'so-acum'}`}>
             <thead><tr><th>Linha</th><th data-tipo="orcado">Orçado do mês</th><th data-tipo="real">Real do mês</th><th>Variação</th><th data-tipo="orcado">Orçado acumulado</th><th data-tipo="real">Real acumulado</th><th>Variação acumulada</th></tr></thead>
             <tbody>{linhas.map((l) => {
               const o = calc(l, plano), r = calc(l, real)
               return <tr key={l.cod} className={['DRE400', 'DRE910', 'DRE900'].includes(l.cod) ? 'tot' : ''}><td>{l.rotulo}</td><td data-r="Orçado do mês">{fmt(o.m)}</td><td data-r="Real do mês">{fmt(r.m)}</td><td data-r="Variação do mês"><Var v={variacao(r.m, o.m)} custo={custo.has(l.cod)} limite={limite} /></td>{l.anual === 'soma' ? <><td data-r="Orçado acumulado">{fmt(o.ac)}</td><td data-r="Real acumulado">{fmt(r.ac)}</td><td data-r="Variação acumulada"><Var v={variacao(r.ac, o.ac)} custo={custo.has(l.cod)} limite={limite} /></td></> : <td colSpan={3} className="muted peq nao-acum" style={{ textAlign: 'center' }}>saldo no fim do mês, não se acumula</td>}</tr>
             })}</tbody></table></div>
-        </Cartao>
+        </Cartao>}
         </>
       ) : <Aviso>O perfil {usuario.perfil === 'areas' ? 'de área de negócio' : usuario.perfil} não consulta os demonstrativos. Abaixo estão as despesas dos seus centros de custo.</Aviso>}
-      <Cartao titulo="Despesas operacionais por centro de custo e conta" sub={(() => { const exige = exigem, feitas = exige.filter((d) => justDe(d.conta)).length
+      {(!macro || vis === 'contas') && <Cartao titulo="Despesas operacionais por centro de custo e conta" sub={(() => { const exige = exigem, feitas = exige.filter((d) => justDe(d.conta)).length
         return exige.length ? `Detalhe até a conta e o CC sob sua responsabilidade. ${feitas} de ${exige.length} ${exige.length === 1 ? 'variação justificada' : 'variações justificadas'}.` : 'Detalhe até a conta e o CC sob sua responsabilidade. Nenhuma variação exige justificativa neste mês.' })() + ` Pede justificativa a conta cuja variação acumulada chega a ${fmtPct(limite, 0)}.`}
         acoes={<><button className="btn peq so-celular" aria-pressed={comMes} onClick={() => setComMes(!comMes)}>{comMes ? 'Só o acumulado' : 'Mostrar o mês'}</button>{exigem.length > 0 && <div className="abas" role="group" aria-label="Contas"><button aria-pressed={soPendentes} onClick={() => setSoPendentes(true)}>Pedem justificativa ({exigem.length})</button><button aria-pressed={!soPendentes} onClick={() => setSoPendentes(false)}>Todas ({desp.length})</button></div>}</>}>
         <div className="rolagem livre"><table className={`tab empilha ${comMes ? '' : 'so-acum'}`}>
@@ -87,7 +88,7 @@ export function TelaOrcadoReal() {
                   {relevancia(d) >= limite && (justDe(d.conta) ? <span className="estado-just ok"><Icone n="ok" tam={14} />justificada</span> : <span className="estado-just">pendente</span>)}</td></tr>)
           })}</tbody></table></div>
         {desp.length === 0 && <p className="muted" style={{ padding: 12 }}>Nenhuma conta nos seus centros de custo.</p>}
-      </Cartao>
+      </Cartao>}
     </>
   )
 }
@@ -107,6 +108,7 @@ const linhasPrevisao = (f: Plano) => [
 const GRUPOS_PREV = [['g-receita', 'Receita'], ['g-custos', 'Custos'], ['g-invest', 'Investimentos']] as const
 
 export function TelaForecast() {
+  const [vis, abas] = useVisao('forecast', [['grafico', 'Gráfico'], ['rever', 'Rever'], ['efeito', 'O que muda']])
   const { plano, real, mesCorte, avisar } = useApp()
   const { alterar, podeEditar } = useEditor()
   const a0 = plano.premissas.anoInicial
@@ -152,22 +154,27 @@ export function TelaForecast() {
   const d = fmtCompacto(Math.abs(dif))
   return (
     <>
-      <Cabecalho titulo="Previsão" destaque={Math.abs(dif) < 0.5 ? `${l.rotulo} de ${a0}: a previsão está igual ao orçado.` : `${l.rotulo} de ${a0}: a previsão fica R$ ${d.v} ${d.u} ${dif < 0 ? 'abaixo' : 'acima'} do orçado (${fmtPct(variacao(fcAno, orcAno).percentual)}).`}
+      <Cabecalho abas={abas} titulo="Previsão" destaque={Math.abs(dif) < 0.5 ? `${l.rotulo} de ${a0}: a previsão está igual ao orçado.` : `${l.rotulo} de ${a0}: a previsão fica R$ ${d.v} ${d.u} ${dif < 0 ? 'abaixo' : 'acima'} do orçado (${fmtPct(variacao(fcAno, orcAno).percentual)}).`}
         texto={`Realizado até ${nomeMes(mesCorte - 1)} de ${a0} e projeção até ${rotulos[n - 1]}. Reveja receita, custos ou investimentos: tributos, juros, imposto de renda, caixa e balanço são recalculados juntos.`}
         acoes={<><button className="btn" disabled={!nRev || !podeEditar} onClick={() => alterar('Previsão, todas as revisões', (p) => { delete p.revisaoPrevisao }, `${nRev} meses revistos`, 'volta ao orçado')}>Descartar revisões</button><button className="btn" onClick={exportar}><Icone n="baixar" tam={15} />Excel (.xlsx)</button></>} />
+      {vis === 'grafico' && <>
       <div className="abas" role="group" aria-label="Indicador">{METRICAS.map((m) => <button key={m.id} aria-pressed={metrica === m.id} onClick={() => setMetrica(m.id)}>{m.rot}</button>)}</div>
       <div className="grade g57">
         <Cartao titulo={`Do orçado à previsão, ${a0}`} sub={`${l.rotulo}${l.anual === 'soma' ? '' : ' em dezembro'}: o que já aconteceu e o que foi revisto.`}>
           <Cascata titulo={`${l.rotulo} de ${a0}, do orçado à previsão`} altura={230} aproximar etapas={fechar({ rotulo: `Orçado ${a0}`, valor: orcAno }, [{ rotulo: `Realizado até ${mesCurto(mesCorte - 1, a0)}`, valor: semAno - orcAno }, { rotulo: 'Revisão da projeção', valor: fcAno - semAno }], { rotulo: `Previsão ${a0}`, valor: fcAno })} /></Cartao>
         <Cartao titulo="Orçado e previsão" sub="R$ mil. À esquerda do corte, o realizado; à direita, a projeção.">
-          <Grafico titulo={`${l.rotulo}, orçado e previsão`} rotulos={rotulos} altura={230} zeroBase={false} marcas={[{ indice: mesCorte - 1, rotulo: 'Corte' }]} series={[{ nome: 'Orçado', cor: COR.ardosia, valores: orc, tracejado: true }, { nome: 'Previsão', cor: COR.dest, valores: fc }]} />
+          <Grafico titulo={`${l.rotulo}, orçado e previsão`} rotulos={rotulos} altura={230} cheia={430} zeroBase={false} marcas={[{ indice: mesCorte - 1, rotulo: 'Corte' }]} series={[{ nome: 'Orçado', cor: COR.ardosia, valores: orc, tracejado: true }, { nome: 'Previsão', cor: COR.dest, valores: fc }]} />
         </Cartao>
       </div>
-      <Cartao titulo="Rever a projeção" sub={podeEditar ? `Digite ou cole do Excel nos meses de previsão. Apagar a célula volta ao orçado. ${nRev ? `${nRev} ${nRev === 1 ? 'mês revisto' : 'meses revistos'}.` : 'Nada foi revisto ainda: a projeção segue o orçado.'}` : 'A Controladoria revê a projeção. R$ mil.'}>
+      </>}
+      {vis === 'rever' && <>
+      <Cartao titulo="Rever a projeção" acoes={nRev > 0 && <span className="chip alerta">{nRev} {nRev === 1 ? 'mês revisto' : 'meses revistos'}</span>} sub={podeEditar ? `Digite ou cole do Excel nos meses de previsão. Apagar a célula volta ao orçado.` : 'A Controladoria revê a projeção. R$ mil.'}>
         <Grade rotulo="Direcionadores da previsão, em R$ mil" linhas={linhas} recolhidos={recolhidos} aoRecolher={(id) => setRecolhidos((r) => { const x = new Set(r); if (!x.delete(id)) x.add(id); return x })}
           cabecalhoNome="Linha" cabecalhoTotal={`Total ${a0}`} tipoTotal="previsao" colunas={rotulos.map((r, i) => ({ rotulo: r, tipo: i < mesCorte ? 'real' : 'previsao' }))} aoLancar={lancar}
           legenda={<><span><i className="l-editavel" />Pode rever</span><span><i className="l-alterada" />Revisto</span><span><i className="l-regra" />Realizado, bloqueado</span></>} />
       </Cartao>
+      </>}
+      {vis === 'efeito' && <>
       <Cartao titulo="O que a previsão muda" sub="R$ mil. Os três demonstrativos com o realizado e a projeção revista." acoes={<span className={`chip ${fecha ? 'ok' : 'neg'}`}>{fecha ? 'Balanço fecha' : 'Balanço não fecha'}</span>}>
         <p className="dica-rolagem">Role ou deslize a tabela para o lado para ver os outros meses.</p>
         <div className="rolagem livre"><table className="tab">
@@ -177,11 +184,13 @@ export function TelaForecast() {
             return <tr key={x.cod} className={['DRE910', 'DRE900', 'saldoFinal'].includes(x.cod) ? 'tot' : ''}><td>{x.rotulo}</td><td className="ano">{fmt(t(s))}</td><td>{fmt(t(o))}</td><td><Var v={variacao(t(s), t(o))} custo={x.cod === 'DRE130' || x.cod === 'DRE200'} /></td>{s.map((v, i) => <td key={i} className={i === mesCorte ? 'corte' : ''}>{fmt(v)}</td>)}</tr>
           })}</tbody></table></div>
       </Cartao>
+      </>}
     </>
   )
 }
 
 export function TelaMapa() {
+  const [vis, abas] = useVisao('mapa', [['mapa', 'Mapa'], ['tabela', 'Tabela']])
   const { plano, ccs, usuario } = useApp()
   const a0 = plano.premissas.anoInicial
   const anos = Math.floor(plano.meses / 12)
@@ -201,12 +210,15 @@ export function TelaMapa() {
   ] }])
   return (
     <>
-      <Cabecalho titulo="Mapa de custos" destaque={linhas.length ? `${a0 + ano}: custos e despesas de R$ ${fmtCompacto(total).v} ${fmtCompacto(total).u}; a maior linha é ${linhas[0].nome} de ${NOME_CC[linhas[0].cc] ?? linhas[0].cc} (${linhas[0].cc}), com ${fmtPct(soma(linhas[0].mes) / (total || 1), 0)} do total.` : undefined} texto="Custos e despesas operacionais por centro de custo e conta, mês a mês. A barra mostra o peso de cada linha no total do ano. Você só vê os centros de custo sob sua responsabilidade."
+      <Cabecalho abas={abas} titulo="Mapa de custos" destaque={linhas.length ? `${a0 + ano}: custos e despesas de R$ ${fmtCompacto(total).v} ${fmtCompacto(total).u}; a maior linha é ${linhas[0].nome} de ${NOME_CC[linhas[0].cc] ?? linhas[0].cc} (${linhas[0].cc}), com ${fmtPct(soma(linhas[0].mes) / (total || 1), 0)} do total.` : undefined} texto="Custos e despesas operacionais por centro de custo e conta, mês a mês. A barra mostra o peso de cada linha no total do ano. Você só vê os centros de custo sob sua responsabilidade."
         acoes={<>
-          <label className="campo-inline">Ano <select className="sel" value={ano} onChange={(e) => setAno(Number(e.target.value))}>{Array.from({ length: anos }, (_, i) => <option key={i} value={i}>{a0 + i}</option>)}</select></label>
-          <label className="campo-inline">Rubrica <select className="sel" value={rub} onChange={(e) => setRub(e.target.value)}><option value="todas">Todas</option>{rubricas.map((r) => <option key={r} value={r}>{DRE.find((l) => l.cod === r)?.rotulo ?? r}</option>)}</select></label>
+          <label className="campo-inline">Ano <Seletor className="sel" value={ano} onChange={(e) => setAno(Number(e.target.value))}>{Array.from({ length: anos }, (_, i) => <option key={i} value={i}>{a0 + i}</option>)}</Seletor></label>
+          <label className="campo-inline">Rubrica <Seletor className="sel" value={rub} onChange={(e) => setRub(e.target.value)}><option value="todas">Todas</option>{rubricas.map((r) => <option key={r} value={r}>{DRE.find((l) => l.cod === r)?.rotulo ?? r}</option>)}</Seletor></label>
           <button className="btn" onClick={exportar}><Icone n="baixar" tam={15} />Excel (.xlsx)</button></>} />
+      {vis === 'mapa' && <>
       {linhas.length > 0 && <Cartao titulo={`Onde está o custo, ${a0 + ano}`} sub="A largura é o peso do centro de custo; a altura, o peso da conta dentro dele. R$ mil."><Blocos titulo={`Custos de ${a0 + ano} por centro de custo e conta`} grupos={[...new Set(linhas.map((d) => d.cc))].map((cc) => ({ rotulo: `${cc} ${NOME_CC[cc] ?? ''}`, itens: linhas.filter((d) => d.cc === cc).map((d) => ({ rotulo: d.nome, valor: soma(d.mes) })) })).sort((x, y) => soma(y.itens.map((i) => i.valor)) - soma(x.itens.map((i) => i.valor)))} /></Cartao>}
+      </>}
+      {vis === 'tabela' && <>
       <Cartao titulo={`Custos e despesas de ${a0 + ano}`} sub={`R$ mil, do maior para o menor total do ano.${linhas.length > 5 && total ? ` As 5 maiores linhas somam ${fmtPct(soma(linhas.slice(0, 5).map((d) => soma(d.mes))) / total, 0)} do total.` : ''}`}>
       <p className="dica-rolagem">Role ou deslize a tabela para o lado para ver os outros meses.</p>
       <div className="rolagem livre"><table className="tab">
@@ -220,6 +232,7 @@ export function TelaMapa() {
           <tr className="tot"><td>Total</td><td className="ano">{fmt(total)}</td>{totMes.map((v, i) => <td key={i}>{fmt(v)}</td>)}</tr>
         </tbody></table></div>
       </Cartao>
+      </>}
       {linhas.length === 0 && <Aviso>Nenhuma linha visível para o seu perfil neste filtro. Centros de custo disponíveis: {ccs.map((c) => `${c} ${NOME_CC[c]}`).join(', ') || 'nenhum'}.</Aviso>}
     </>
   )
@@ -269,7 +282,7 @@ export function TelaSimulador() {
             onClick={() => { if (agir((e, agora) => versaoDeSimulacao(e, versao.id, `v${Date.now() % 100000}`, `Simulação de ${versao.nome}`, usuario, { agora, premissas: { ...sim.premissas, meses: p.meses } }), 'Versão criada a partir da simulação, em preparação.')) irPara('versoes') }}>
             Transformar em versão</button></>} />
       <div className="grade g57 sim-grade">
-        <Cartao titulo="Cenário" sub={mudou ? 'Cenário alterado: o efeito aparece logo abaixo e a versão de origem não muda. O traço sob cada controle marca o valor de origem.' : 'Mexa em um controle para criar um cenário. O traço sob cada controle marca o valor da versão de origem.'} acoes={<label className="campo-inline">Ano <select className="sel" value={ano} onChange={(e) => setAno(Number(e.target.value))} aria-label="Ano em análise">{Array.from({ length: anosN }, (_, i) => <option key={i} value={i}>{a0 + i}</option>)}</select></label>}>
+        <Cartao titulo="Cenário" sub="Mexa em um controle para criar um cenário; a versão de origem não muda. O traço sob cada controle marca o valor de origem." acoes={<>{mudou && <span className="chip alerta">Cenário alterado</span>}<label className="campo-inline">Ano <Seletor className="sel" value={ano} onChange={(e) => setAno(Number(e.target.value))} aria-label="Ano em análise">{Array.from({ length: anosN }, (_, i) => <option key={i} value={i}>{a0 + i}</option>)}</Seletor></label></>}>
           <div className="forma controles-sim">
             {slider('Tráfego', s.trafego, (n) => setS({ ...s, trafego: n }), -0.3, 0.3, 0.01, `${s.trafego > 0 ? '+' : s.trafego < 0 ? '−' : ''}${fmtPct(Math.abs(s.trafego), 0)}`, 0)}
             {slider('Reajuste anual da tarifa', s.tarifa, (n) => setS({ ...s, tarifa: n }), 0, 0.12, 0.0025, fmtPct(s.tarifa, 2), p.indiceTarifa)}
@@ -304,6 +317,7 @@ export function TelaSimulador() {
 }
 
 export function TelaConsolidacao() {
+  const [vis, abas] = useVisao('consolidacao', [['resumo', 'Cascata'], ['tabela', 'Demonstração'], ['param', 'Parâmetros']])
   const { plano } = useApp()
   const a0 = plano.premissas.anoInicial
   const anos = Math.floor(plano.meses / 12)
@@ -333,10 +347,11 @@ export function TelaConsolidacao() {
   ]
   return (
     <>
-      <Cabecalho titulo="Consolidação" destaque={`${a0 + ano}: resultado atribuível ao controlador de R$ ${fmtCompacto(c.valores.resultadoLiquido - c.minoritarios + c.equivalencia).v} ${fmtCompacto(c.valores.resultadoLiquido - c.minoritarios + c.equivalencia).u}, ${c.fechado ? 'com o consolidado fechado' : 'ainda com diferença entre empresas'}.`} texto="Controladas entram com 100% dos valores e a parte dos demais sócios vai para participação de minoritários. A coligada entra por equivalência patrimonial. As operações entre empresas são eliminadas. Regras propostas, a validar pela Controladoria: ainda falta definir quais empresas entram, com que participação e por qual método." />
+      <Cabecalho abas={abas} titulo="Consolidação" destaque={`${a0 + ano}: resultado atribuível ao controlador de R$ ${fmtCompacto(c.valores.resultadoLiquido - c.minoritarios + c.equivalencia).v} ${fmtCompacto(c.valores.resultadoLiquido - c.minoritarios + c.equivalencia).u}, ${c.fechado ? 'com o consolidado fechado' : 'ainda com diferença entre empresas'}.`} texto="Controladas entram com 100% dos valores e a parte dos demais sócios vai para participação de minoritários. A coligada entra por equivalência patrimonial. As operações entre empresas são eliminadas. Regras propostas, a validar pela Controladoria: ainda falta definir quais empresas entram, com que participação e por qual método." />
       {!checksOk && <Aviso tom="neg"><b>O consolidado só usa versões em que o Balanço fecha (ativo igual ao passivo) em cada empresa.</b></Aviso>}
       {c.fechado ? <Aviso tom="ok"><b>Consolidado fechado:</b> as duas pontas da operação entre empresas coincidem.</Aviso>
         : <Aviso tom="neg"><b>Fechamento impedido.</b> Diferença de R$ {fmt(c.diferencas[0].diferenca, 2)} mil entre as duas pontas da operação entre {c.diferencas[0].de} e {c.diferencas[0].para}.</Aviso>}
+      {vis === 'param' && <>
       <Cartao titulo="Parâmetros do fechamento">
       <div className="param-cons">
         <div>
@@ -350,9 +365,13 @@ export function TelaConsolidacao() {
         </div>
       </div>
       </Cartao>
+      </>}
+      {vis === 'resumo' && <>
       <Cartao titulo={`Das empresas ao controlador, ${a0 + ano}`} sub="Resultado líquido: soma das controladas, menos a parte dos outros sócios, mais a coligada.">
-        <Cascata titulo={`Resultado consolidado de ${a0 + ano}`} altura={230} etapas={[...fechar({ rotulo: 'Concessionária', valor: vA.resultadoLiquido }, [{ rotulo: 'Rota Serviços', valor: vB.resultadoLiquido }], { rotulo: 'Consolidado', valor: c.valores.resultadoLiquido }), { rotulo: 'Minoritários', valor: -c.minoritarios }, { rotulo: 'Coligada', valor: c.equivalencia }, { rotulo: 'Do controlador', valor: c.valores.resultadoLiquido - c.minoritarios + c.equivalencia, total: true }]} /></Cartao>
-      <Cartao titulo={`Demonstração consolidada de ${a0 + ano}`} sub="R$ mil. O consolidado vem logo depois do nome; as colunas seguintes mostram cada empresa e as eliminações." acoes={<label className="campo-inline">Ano <select className="sel" value={ano} onChange={(e) => { setAno(Number(e.target.value)); setContraparte(null) }}>{Array.from({ length: anos }, (_, i) => <option key={i} value={i}>{a0 + i}</option>)}</select></label>}>
+        <Cascata titulo={`Resultado consolidado de ${a0 + ano}`} altura={230} cheia={360} etapas={[...fechar({ rotulo: 'Concessionária', valor: vA.resultadoLiquido }, [{ rotulo: 'Rota Serviços', valor: vB.resultadoLiquido }], { rotulo: 'Consolidado', valor: c.valores.resultadoLiquido }), { rotulo: 'Minoritários', valor: -c.minoritarios }, { rotulo: 'Coligada', valor: c.equivalencia }, { rotulo: 'Do controlador', valor: c.valores.resultadoLiquido - c.minoritarios + c.equivalencia, total: true }]} /></Cartao>
+      </>}
+      {vis === 'tabela' && <>
+      <Cartao titulo={`Demonstração consolidada de ${a0 + ano}`} sub="R$ mil. O consolidado vem logo depois do nome; as colunas seguintes mostram cada empresa e as eliminações." acoes={<label className="campo-inline">Ano <Seletor className="sel" value={ano} onChange={(e) => { setAno(Number(e.target.value)); setContraparte(null) }}>{Array.from({ length: anos }, (_, i) => <option key={i} value={i}>{a0 + i}</option>)}</Seletor></label>}>
         <p className="dica-rolagem">Role ou deslize a tabela para o lado para ver cada empresa.</p>
         <div className="rolagem livre sem-mascara"><table className="tab">
           <thead><tr><th>Linha</th><th className="ano">Consolidado</th><th>{plano.premissas.nome}</th><th>{b.premissas.nome}</th><th>Eliminações</th></tr></thead>
@@ -363,6 +382,7 @@ export function TelaConsolidacao() {
             <tr className="tot"><td>Resultado atribuível ao controlador</td><td className="ano">{fmt(c.valores.resultadoLiquido - c.minoritarios + c.equivalencia)}</td><td /><td /><td /></tr>
           </tbody></table></div>
       </Cartao>
+      </>}
     </>
   )
 }

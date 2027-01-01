@@ -2,9 +2,10 @@
 import { exigeJustificativa } from '../engine/opex'
 import { lerNumero } from '../ui/format'
 import type { Premissas } from './premissas'
+import { INDICADORES, type IdIndicador } from '../motor/hipoteses'
 import { CENTROS_DE_CUSTO } from './usuarios'
 
-export type Layout = 'realizado' | 'opex' | 'opexPlanejado' | 'trafego' | 'receitaReal' | 'folha' | 'quadro' | 'contratos' | 'depreciacao' | 'lalur'
+export type Layout = 'realizado' | 'opex' | 'opexPlanejado' | 'trafego' | 'receitaReal' | 'folha' | 'quadro' | 'contratos' | 'depreciacao' | 'lalur' | 'historico'
 export interface Aceita { chave: string; valor: number; campos: string[] }
 export interface Carga { aceitas: Aceita[]; rejeitadas: { linha: number; texto: string; motivo: string }[] }
 
@@ -18,6 +19,11 @@ export const LAYOUTS: Record<Layout, { grupo: string; rotulo: string; formato: s
     grupo: 'Acompanhamento', rotulo: 'Realizado do ano por linha', formato: 'linha;mes;valor',
     sub: `Alimenta Orçado x real e Previsão. A linha é a conta de Opex, a folha por centro de custo (3.1.01/2100) ou um destes códigos: ${Object.entries(LINHAS_REAL).map(([k, v]) => `${k} (${v})`).join(', ')}.`,
     exemplo: 'linha;mes;valor\nDRE111;2027-01;5480,2\nDRE501;2027-01;102,6\n3.4.01;2027-01;655\n3.1.01/2100;2027-01;910\nDRE910;2027-01;5000',
+  },
+  historico: {
+    grupo: 'Acompanhamento', rotulo: 'Histórico dos setores', formato: 'indicador;mes;valor',
+    sub: `Alimenta o Motor de dados, com meses anteriores ao plano. São precisos 48 meses para medir uma relação. Indicadores: ${INDICADORES.map((x) => `${x.id} (${x.nome}, ${x.unidade})`).join(', ')}.`,
+    exemplo: 'indicador;mes;valor\ntrafego;2026-11;37900\nreceita;2026-11;14210,5\natendimentos;2026-11;4180\nchuva;2026-11;120\ntrafego;2027-03;38000',
   },
   opex: {
     grupo: 'Opex', rotulo: 'Realizado de Opex (base)', formato: 'conta;mes;valor', sub: 'Valor por conta e mês do período-base. A média divide pelo número de meses do período.',
@@ -91,6 +97,15 @@ function lerRegistro(layout: Layout, c: string[], p: Premissas, saldo: Map<strin
       const media = (l.realizadoNoPeriodo / l.mesesDoPeriodo) * (1 + l.indice) * (m > 11 ? 1 + (l.indiceAno2 ?? l.indice) : 1)
       if (exigeJustificativa(v, media, p.limiteDesvioOpex ?? 0.2) && !c[3] && !l.justificativa) return 'desvio acima do limite sem justificativa: escreva o motivo na 4ª coluna'
       return { chave: c[0], valor: v, campos: c }
+    }
+    case 'historico': {
+      const ind = INDICADORES.find((x) => iguais(x.id, c[0] ?? '') || iguais(x.nome, c[0] ?? '')), v = num(2)
+      if (!ind) return 'indicador desconhecido: use um dos códigos da lista'
+      if (!mesOk(1)) return erroMes
+      const m = mesDoPlano(p, c[1])
+      if (m >= 0) return `o histórico é de antes do plano: até dezembro de ${p.anoInicial - 1}`
+      if (m < -240) return 'o histórico vai até 20 anos antes do plano'
+      return v === null ? 'valor inválido' : { chave: ind.id, valor: v, campos: c }
     }
     case 'trafego': {
       const praca = p.pracas.find((x) => x.id === c[0] || x.nome === c[0]), v = num(1)
@@ -177,6 +192,15 @@ export function aplicarCarga(layout: Layout, r: Carga, p: Premissas, mesesBase: 
         n.realizado[a.chave] = Array.from({ length: Math.max(s.length, m + 1) }, (_, i) => (i === m ? a.valor : s[i] ?? null))
       }
       break
+    case 'historico': {
+      const antes = p.historico, i0 = antes ? mesDoPlano(p, antes.inicio) : 0, ini = Math.min(i0, ...r.aceitas.map((a) => mesDoPlano(p, a.campos[1])))
+      if (ini === 0) break
+      const series: NonNullable<Premissas['historico']>['series'] = {}
+      for (const [id, s] of Object.entries(antes?.series ?? {}) as [IdIndicador, (number | null)[]][]) series[id] = Array.from({ length: -ini }, (_, k) => s[k + ini - i0] ?? null)
+      for (const a of r.aceitas) (series[a.chave as IdIndicador] ??= new Array<number | null>(-ini).fill(null))[mesDoPlano(p, a.campos[1]) - ini] = a.valor
+      n.historico = { inicio: `${p.anoInicial + Math.floor(ini / 12)}-${String(((ini % 12) + 12) % 12 + 1).padStart(2, '0')}`, series }
+      break
+    }
     case 'opex': totais.forEach((t, conta) => { const l = n.opex.find((x) => x.conta === conta)!; l.realizadoNoPeriodo = t; l.mesesDoPeriodo = mesesBase }); break
     case 'opexPlanejado':
       for (const a of r.aceitas) {

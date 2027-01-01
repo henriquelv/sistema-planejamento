@@ -3,6 +3,7 @@
 import type { CodigoCusto } from '../engine/mensal'
 import type { Investimento } from '../engine/capex'
 import type { Vigencia } from '../engine/tributos'
+import type { Historico } from '../motor/qualidade'
 
 export interface Praca {
   id: string; nome: string; municipio: string; vdm: number; issAliquota: number
@@ -93,6 +94,8 @@ export interface Premissas {
   realizado?: Record<string, (number | null)[]>
   /** Receita real do ano anterior por praça, para comparar com o plano (RF-02). `mes` vai de 0 a 11. */
   receitaReal?: { praca: string; mes: number; valor: number }[]
+  /** Histórico mensal dos indicadores de cada setor, antes do plano (MD-13). Sem ele, o motor de dados usa um exemplo. */
+  historico?: Historico
   /** Revisão da previsão, em R$ mil por mês: pedagio, acessoria, capex ou código da rubrica de custo (RN-FOR-05). */
   revisaoPrevisao?: Record<string, (number | null)[]>
   /** Indicadores criados pela Controladoria, sem novo desenvolvimento (RF-34, RF-40). */

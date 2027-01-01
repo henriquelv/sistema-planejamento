@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { fmt, fmtCompacto } from './format'
+import { useAlto } from './largura'
 
 export interface Etapa { rotulo: string; valor: number; /** Barra que parte do zero (saldo ou subtotal); as demais flutuam sobre o acumulado. */ total?: boolean }
 
@@ -7,7 +8,8 @@ export interface Etapa { rotulo: string; valor: number; /** Barra que parte do z
 const txt = (n: number) => { const a = Math.abs(n), c = fmtCompacto(a); return `${n < 0 ? '−' : ''}${c.u === 'mi' ? fmt(a / 1e3, 1) : c.v} ${c.u}` }
 
 /** Cascata: mostra como se chega de um total a outro. Sinal e rótulo acompanham a cor, que nunca é o único sinal. */
-export function Cascata({ etapas, titulo, altura = 260, aproximar }: { etapas: Etapa[]; titulo: string; altura?: number; /** Corta a base das barras de total para os degraus pequenos aparecerem; o corte fica marcado. */ aproximar?: boolean }) {
+export function Cascata({ etapas, titulo, altura: pedida = 260, cheia, aproximar }: { /** Quanto da janela já está ocupado: o desenho cresce até preencher o resto. */ cheia?: number; etapas: Etapa[]; titulo: string; altura?: number; /** Corta a base das barras de total para os degraus pequenos aparecerem; o corte fica marcado. */ aproximar?: boolean }) {
+  const altura = useAlto(pedida, cheia)
   const id = useId().replace(/[^a-zA-Z0-9]/g, '')
   const caixa = useRef<HTMLDivElement>(null)
   const [L, setL] = useState(640)
@@ -56,8 +58,8 @@ export function Cascata({ etapas, titulo, altura = 260, aproximar }: { etapas: E
       </div>
     )
   }
-  const mt = 26, mb = 34, ml = 8, mr = 8
-  const util = L - ml - mr, n = barras.length, larg = Math.min(72, (util / n) * 0.62)
+  const mt = 28, mb = 42, ml = 8, mr = 8
+  const util = L - ml - mr, n = barras.length, larg = Math.min(110, (util / n) * 0.62)
   const y = (v: number) => mt + ((topo - Math.max(v, base)) / (topo - base || 1)) * (altura - mt - mb)
   const cx = (i: number) => ml + ((i + 0.5) * util) / n
   return (
@@ -74,8 +76,8 @@ export function Cascata({ etapas, titulo, altura = 260, aproximar }: { etapas: E
               <rect x={cx(i) - larg / 2} y={y1} width={larg} height={h} rx={3} fill={cor}><title>{b.rotulo}: {txt(b.valor)}</title></rect>
               {cortado && b.total && <path d={`M${cx(i) - larg / 2 - 3} ${y(0) - 14}l${larg + 6} -8v6l${-larg - 6} 8z`} fill="var(--sup)" />}
               {prox && <line x1={cx(i) + larg / 2} x2={cx(i + 1) - larg / 2} y1={y(b.ate)} y2={y(b.ate)} stroke="var(--texto3)" strokeDasharray="3 3" />}
-              <text x={cx(i)} y={y1 - 6} textAnchor="middle" fontSize="12" fontWeight="600" fill="var(--texto)">{rotuloValor(b)}</text>
-              <text x={cx(i)} y={altura - mb + 18} textAnchor="middle" fontSize="12" fontWeight={b.total ? 600 : 400} fill={b.total ? 'var(--texto)' : 'var(--texto2)'}>{b.rotulo.split(' ').reduce<string[]>((l, p) => { const u = l[l.length - 1]; if (u !== undefined && (u + ' ' + p).length <= 16) l[l.length - 1] = u + ' ' + p; else l.push(p); return l }, []).slice(0, 3).map((linha, k) => <tspan key={k} x={cx(i)} dy={k === 0 ? 0 : 14}>{linha}</tspan>)}</text>
+              <text x={cx(i)} y={y1 - 8} textAnchor="middle" fontSize="16" fontWeight="700" fill="var(--texto)">{rotuloValor(b)}</text>
+              <text x={cx(i)} y={altura - mb + 20} textAnchor="middle" fontSize="14" fontWeight={b.total ? 600 : 400} fill="var(--texto)">{b.rotulo.split(' ').reduce<string[]>((l, p) => { const u = l[l.length - 1]; if (u !== undefined && (u + ' ' + p).length <= 16) l[l.length - 1] = u + ' ' + p; else l.push(p); return l }, []).slice(0, 3).map((linha, k) => <tspan key={k} x={cx(i)} dy={k === 0 ? 0 : 14}>{linha}</tspan>)}</text>
             </g>
           )
         })}

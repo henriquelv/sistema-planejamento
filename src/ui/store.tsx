@@ -8,13 +8,14 @@ import { CENTROS_DE_CUSTO, USUARIOS_DEMO } from '../dominio/usuarios'
 import { ccsVisiveis, desfazerAlteracao, pode, substituirDados, type Estado, type Perfil, type RegraAlerta, type Usuario, type Versao } from '../gestao/gestao'
 import type { Premissas } from '../dominio/premissas'
 import type { LinhaRel } from './relatorio'
+import { Seletor } from './Seletor'
 
 export type Tela =
   | 'painel' | 'premissas' | 'receita' | 'folha' | 'opex' | 'capex' | 'divida'
   | 'dre' | 'fluxo' | 'balanco' | 'consolidacao'
   | 'orcadoreal' | 'forecast' | 'mapa' | 'simulador' | 'indicadores' | 'analise' | 'metas' | 'apresentacao'
   | 'versoes' | 'importacao' | 'auditoria'
-  | 'assistente' | 'acompanhamento' | 'cenarios' | 'risco' | 'usuarios'
+  | 'assistente' | 'acompanhamento' | 'cenarios' | 'risco' | 'motor' | 'usuarios'
 
 export interface ItemNav { id: Tela; rotulo: string; grupo: string; icone: string; acesso: (p: Perfil) => boolean }
 const naoAdmin = (p: Perfil) => p !== 'administrador'
@@ -23,7 +24,7 @@ export const NAV: ItemNav[] = [
   { id: 'painel', rotulo: 'Visão geral', grupo: 'Início', icone: 'painel', acesso: naoAdmin },
   { id: 'acompanhamento', rotulo: 'Acompanhamento', grupo: 'Início', icone: 'indicador', acesso: naoAdmin },
   { id: 'assistente', rotulo: 'Assistente', grupo: 'Início', icone: 'comentario', acesso: naoAdmin },
-  { id: 'apresentacao', rotulo: 'Apresentação', grupo: 'Início', icone: 'expandir', acesso: demonstr },
+  { id: 'apresentacao', rotulo: 'Apresentação', grupo: 'Início', icone: 'apresentar', acesso: demonstr },
   { id: 'premissas', rotulo: 'Premissas', grupo: 'Planejar', icone: 'premissas', acesso: naoAdmin },
   { id: 'receita', rotulo: 'Receita e tarifa', grupo: 'Planejar', icone: 'receita', acesso: (p) => p === 'controladoria' || demonstr(p) },
   { id: 'folha', rotulo: 'Folha', grupo: 'Planejar', icone: 'pessoas', acesso: naoAdmin },
@@ -43,6 +44,7 @@ export const NAV: ItemNav[] = [
   { id: 'metas', rotulo: 'Sensibilidade e metas', grupo: 'Acompanhar', icone: 'alvo', acesso: demonstr },
   { id: 'cenarios', rotulo: 'Cenários', grupo: 'Acompanhar', icone: 'rede', acesso: demonstr },
   { id: 'risco', rotulo: 'Faixas de risco', grupo: 'Acompanhar', icone: 'tendencia', acesso: demonstr },
+  { id: 'motor', rotulo: 'Motor de dados', grupo: 'Acompanhar', icone: 'motor', acesso: demonstr },
   { id: 'versoes', rotulo: 'Versões e aprovações', grupo: 'Gestão', icone: 'versoes', acesso: naoAdmin },
   { id: 'importacao', rotulo: 'Importações', grupo: 'Gestão', icone: 'importar', acesso: (p) => p === 'controladoria' },
   { id: 'usuarios', rotulo: 'Usuários e perfis', grupo: 'Gestão', icone: 'pessoas', acesso: (p) => p === 'controladoria' || p === 'administrador' },
@@ -271,7 +273,7 @@ function Interno({ inicial, armazem, children }: { inicial: Estado; armazem: Ret
     restaurarBackup, podeDesfazer: nPilha > 0, rotuloDesfazer: pilha.current[pilha.current.length - 1]?.descricao ?? '', desfazer,
     trocarVersao: setVersaoId, agir, agora: agoraLocal, avisos, avisar, rastro, abrirRastro, restaurar,
   }
-  const entrar = <label className="campo" style={{ minWidth: 260 }}><span className="rotulo">Entrar como</span><select value={usuario.id} onChange={(e) => valor.trocarUsuario(e.target.value)}>{!comAcesso && <option value="">Escolha</option>}{usuarios.filter((u) => !u.inativo).map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}</select></label>
+  const entrar = <label className="campo" style={{ minWidth: 260 }}><span className="rotulo">Entrar como</span><Seletor value={usuario.id} onChange={(e) => valor.trocarUsuario(e.target.value)}>{!comAcesso && <option value="">Escolha</option>}{usuarios.filter((u) => !u.inativo).map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}</Seletor></label>
   if (!comAcesso) return <main className="carregando" style={{ maxWidth: 520, margin: '0 auto', textAlign: 'center' }}><h1>Acesso encerrado</h1><p>Este usuário não tem mais acesso ao planejamento. Fale com o Administrador ou entre com outro usuário.</p>{entrar}</main>
   if (!calc && erroPlano) {
     return (

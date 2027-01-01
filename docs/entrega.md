@@ -4,7 +4,7 @@ Valores em R$ mil. Todas as regras citadas vêm do documento "Documentação do 
 
 ## O que roda hoje
 
-Aplicativo web com 27 telas, calculando 30 anos (360 meses) na hora. Dados fictícios. Tudo no navegador: sem servidor, sem Protheus, sem login corporativo.
+Aplicativo web com 28 telas, calculando 30 anos (360 meses) na hora. Dados fictícios. Tudo no navegador: sem servidor, sem Protheus, sem login corporativo.
 
 Cobertura dos 47 requisitos funcionais: 39 prontos, 7 parciais e 1 fora (integração com o Protheus).
 
@@ -12,8 +12,8 @@ Cobertura dos 47 requisitos funcionais: 39 prontos, 7 parciais e 1 fora (integra
 
 | Verificação | Resultado |
 |---|---|
-| Testes unitários | 254 passam (motor, gestão, plano completo, fórmulas, exportação, importação .xlsx, backup, diferenças entre versões, armazenamento, cálculo no Worker, desempenho, passos dos botões − e +, glossário) |
-| Testes de ponta a ponta (Edge) | 56 passam (rodados na última versão): usabilidade US-01 a US-05, backup e restauração, importação .xlsx, comparação de versões, praça nova, endereço próprio por tela, cascatas da DRE e do Fluxo, aprovação até a reprovação do Conselho, bloqueio durante a aprovação, acesso por perfil, Opex com justificativa e Desfazer, persistência após recarregar, teclado na DRE, detalhe por CC, `.xlsx` baixado, Indicadores, Simulador, celular (390 px), tela grande (1920 px), erro de plano guardado, navegador sem IndexedDB e console sem erro |
+| Testes unitários | 269 passam (motor, motor de dados, gestão, plano completo, fórmulas, exportação, importação .xlsx, backup, diferenças entre versões, armazenamento, cálculo no Worker, desempenho, passos dos botões − e +, glossário) |
+| Testes de ponta a ponta (Edge) | 62 passam (rodados na última versão): motor de dados, origem do número, deslizar para aprovar, lista própria pelo teclado, usabilidade US-01 a US-05, backup e restauração, importação .xlsx, comparação de versões, praça nova, endereço próprio por tela, cascatas da DRE e do Fluxo, aprovação até a reprovação do Conselho, bloqueio durante a aprovação, acesso por perfil, Opex com justificativa e Desfazer, persistência após recarregar, teclado na DRE, detalhe por CC, `.xlsx` baixado, Indicadores, Simulador, celular (390 px), tela grande (1920 px), erro de plano guardado, navegador sem IndexedDB e console sem erro |
 | `react-doctor` | nota 55 de 100, 0 erros (começou em 41, com 5 erros). Sobram avisos de estilo e falsos positivos avaliados um a um |
 | Critérios de aceite CA-01 a CA-14 | Todos têm teste com o ID no nome |
 | Check do Balanço | Zero em todos os meses: 360 meses da concessão fictícia e 40 cenários aleatórios com prejuízo, captação e dividendos |
@@ -35,6 +35,27 @@ Cobertura dos 47 requisitos funcionais: 39 prontos, 7 parciais e 1 fora (integra
 - **Sensibilidade e metas:** qual premissa mais mexe com cada resultado e quanto ela precisa mudar para chegar a uma meta.
 - **De cada R$ 100 arrecadados** (DRE) e **o caixa mês a mês em todos os anos** (Fluxo de caixa).
 - **Regras completadas:** dívida de curto e longo prazo no Balanço, com ajuste entre os dois; pagamento de custos dividido em até quatro meses; numerário em trânsito.
+
+## Motor de dados e reforma visual
+
+O motor liga os setores do plano de dois jeitos, descritos em `docs/motor-de-dados.md` (regras MD-01 a MD-13): pelas regras de cálculo (muda uma premissa em 10% e recalcula o plano inteiro) e pelo histórico (estatística, com critério de aprovação). O histórico é de exemplo, fictício, até a carga do histórico real em Importações.
+
+| Pedido | Onde está |
+|---|---|
+| 1. Sem menu lateral | Barra única com cinco áreas; no celular, folha que desce do topo |
+| 2. Cabeçalho menor | Barra de 52 px |
+| 3. Sem subtítulos explicativos | Uma frase por bloco, no máximo; o resto fica no botão de ajuda |
+| 4 e 7. Mais espaço e menos rolagem | Quase todas as telas cabem em uma janela de 1440 x 900. Passam disso: Simulador, Opex, Importações, Análise livre, Usuários e o Histórico do motor |
+| 5. Números grandes | Números principais da Visão geral e efeito em reais no Motor de dados |
+| 6. Texto em gráfico | Situação do plano, ligações entre setores, limites por ano |
+| 8. Telas menores | Dezoito telas divididas em partes |
+| 9. Ícones sólidos | Um conjunto único (Phosphor, licença MIT) |
+| 10. Contraste | Medido em 27 telas e em todas as partes, em claro e escuro: nenhum texto abaixo de 4,5:1 (3:1 para letra grande) |
+| 11. Sem listas do navegador | Lista própria em todas as telas, com teclado e leitor de tela |
+| 12. Botões padronizados | Principal, comum e perigo, mais um só botão de ajuda |
+| 13. 3D com função | Receita por praça na estrada e efeito das premissas em colunas; os mesmos números existem em quadro |
+| 14. Deslizar para aprovar | Em Versões e aprovações, com o botão Aprovar ao lado |
+| 15. Origem dos números | Tocar em um número principal, do quadro plurianual ou dos demonstrativos |
 
 ## Requisitos funcionais
 
@@ -135,7 +156,7 @@ Regras US-01 a US-05 em `docs/usabilidade.md`, com teste de aceite para cada uma
 
 - US-01 alvos de toque de 44 px no celular e no tablet;
 - US-02 botão "Letras maiores", guardado no aparelho;
-- US-03 "?" ao lado de EBITDA, VDM, Opex, Capex, CDI, Payout e outros 19 termos, com a explicação em palavras simples;
+- US-03 botão de ajuda ao lado de EBITDA, VDM, Opex, Capex, CDI, Payout e outros 19 termos, com a explicação em palavras simples;
 - US-04 botões − e + nos campos de número em tela de toque, com as mesmas validações da digitação;
 - US-05 Orçado x real em cartões no celular, sem rolagem lateral.
 

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import { abrir } from './ajuda'
 
 // Regras US-01 a US-05 de docs/usabilidade.md.
-const abrir = async (page: Page) => { await page.goto('/'); await expect(page.getByRole('heading', { level: 1, name: 'Visão geral' })).toBeVisible() }
 const irNoCelular = async (page: Page, nome: string) => {
   await page.getByRole('button', { name: 'Abrir menu' }).click()
   await page.locator('.gaveta .nav', { hasText: new RegExp(`^${nome}$`) }).click()
@@ -9,7 +9,7 @@ const irNoCelular = async (page: Page, nome: string) => {
 }
 /** Lista os controles visíveis menores que 44 px, com o nome de cada um, para o erro dizer qual é. */
 const pequenos = (page: Page) => page.evaluate(() => {
-  const sel = 'header.topo :is(button, select, input), main :is(button, select, a.btn, input:not([type=checkbox]):not([type=radio]):not([type=file]))'
+  const sel = 'header.barra :is(button, input), main :is(button, a.btn, input:not([type=checkbox]):not([type=radio]):not([type=file]))'
   return [...document.querySelectorAll<HTMLElement>(sel)].filter((el) => {
     const r = el.getBoundingClientRect(), st = getComputedStyle(el)
     if (r.width === 0 || r.height === 0 || st.visibility === 'hidden') return false
@@ -46,7 +46,7 @@ test.describe('tela de toque, 390 px', () => {
     test.setTimeout(120_000)
     await abrir(page)
     await page.getByRole('button', { name: 'Abrir menu' }).click()
-    const nomes = (await page.locator('.gaveta .nav').allTextContents()).map((t) => t.trim())
+    const nomes = (await page.locator('.menu-folha .nav').allTextContents()).map((t) => t.trim())
     await page.keyboard.press('Escape')
     const largas: string[] = []
     for (const nome of nomes) {
@@ -70,11 +70,12 @@ test('CA-US-02: Letras maiores aumenta o texto, continua depois de recarregar e 
   await abrir(page)
   const altura = async () => (await page.locator('main h1').boundingBox())!.height
   const normal = await altura()
-  const botao = page.getByRole('button', { name: 'Letras maiores' })
+  const conta = page.getByRole('button', { name: /^Conta de/ }), botao = page.getByRole('button', { name: 'Letras maiores' })
+  await conta.click()
   await botao.click()
   await expect(botao).toHaveAttribute('aria-pressed', 'true')
   expect(await altura()).toBeGreaterThan(normal * 1.1)
-  await page.reload()
+  await page.reload(); await conta.click()
   await expect(page.getByRole('button', { name: 'Letras maiores' })).toHaveAttribute('aria-pressed', 'true')
   expect(await altura()).toBeGreaterThan(normal * 1.1)
   await page.getByRole('button', { name: 'Letras maiores' }).click()

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Aviso, Cabecalho, Cartao, Chip, Gaveta, Icone, Titulo } from '../comp'
+import { useMemo, useState } from 'react'
+import { Aviso, Cabecalho, Cartao, Chip, Gaveta, Icone, Titulo, Seletor, useVisao, Info } from '../comp'
 import { Grade, type LinhaGrade } from '../Grade'
 import { Arvore, type No } from '../Arvore'
 import { Cascata } from '../cascata'
@@ -15,6 +15,7 @@ import { marcasAnuais } from '../marcos'
 import { anosDe, ratear } from '../../engine/longoprazo'
 import { exigeJustificativa } from '../../engine/opex'
 import { cronogramaContrato } from '../../engine/emprestimos'
+import { Estrada3D } from '../Estrada3D'
 import { justificar, lancar, pode } from '../../gestao/gestao'
 import { NOME_CC } from '../../dominio/usuarios'
 import type { CodigoTributo, Premissas } from '../../dominio/premissas'
@@ -31,25 +32,17 @@ function AvisoEdicao() {
 function Secao({ id, titulo, texto, children }: { id: string; titulo: string; texto?: string; children: React.ReactNode }) {
   return (
     <section className="secao" id={id} style={{ scrollMarginTop: 90 }}>
-      <header><h3>{titulo}</h3>{texto && <p>{texto}</p>}</header>
+      <header><h3>{titulo}</h3>{texto && <Info sobre={titulo}>{texto}</Info>}</header>
       <div>{children}</div>
     </section>
   )
 }
 
-const SECOES = [['cfg-alavancas', 'O que mais move o resultado'], ['cfg-horizonte', 'Horizonte do plano'], ['cfg-receita', 'Receita e tarifa'], ['cfg-anos', 'Valores próprios por ano'], ['cfg-custos', 'Folha, caixa e dívida'], ['cfg-pagamento', 'Prazo de pagamento'], ['cfg-lalur', 'IR e CSLL (LALUR)'], ['cfg-tributos', 'Tributos com vigência']]
-
 export function TelaPremissas() {
   const { podeEditar, alterar, p } = useEditor()
   const { plano, usuario } = useApp()
   const d = !podeEditar
-  // Índice lateral: marca a seção que está no topo da tela enquanto a pessoa rola.
-  const [secao, setSecao] = useState(SECOES[0][0])
-  useEffect(() => {
-    const obs = new IntersectionObserver((es) => { const v = es.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]; if (v) setSecao(v.target.id) }, { rootMargin: '-90px 0px -60% 0px' })
-    SECOES.forEach(([id]) => { const el = document.getElementById(id); if (el) obs.observe(el) })
-    return () => obs.disconnect()
-  }, [])
+  const [vis, abas] = useVisao('premissas', [['alavancas', 'O que mais pesa'], ['receita', 'Receita'], ['anos', 'Ano a ano'], ['custos', 'Folha e caixa'], ['tributos', 'Tributos']])
   const r = plano.resultado
   const ano1 = () => ({ rec: anosDe(r.dre.DRE100, 'soma')[0], ebitda: anosDe(r.dre.DRE910, 'soma')[0], liq: anosDe(r.dre.DRE900, 'soma')[0], caixa: r.fluxo.saldoFinal[11] })
   const agoraV = ano1()
@@ -72,12 +65,16 @@ export function TelaPremissas() {
   }
   return (
     <>
-      <Cabecalho titulo="Premissas" texto="Tudo que o cálculo usa: tarifas, tráfego, índices, prazos, alíquotas e vigências. Cada alteração é validada na hora, recalcula o plano e fica registrada." />
+      <Cabecalho abas={abas} titulo="Premissas" texto="Tudo que o cálculo usa: tarifas, tráfego, índices, prazos, alíquotas e vigências. Cada alteração é validada na hora, recalcula o plano e fica registrada." />
       <AvisoEdicao />
-      <div className="pagina-cfg">
-        <nav className="indice-cfg" aria-label="Seções das premissas">{SECOES.map(([id, nome]) => <a key={id} href={`#${id}`} aria-current={secao === id ? 'true' : undefined}>{nome}</a>)}</nav>
-        <div className="card" style={{ padding: '8px 28px' }}>
-          <Secao id="cfg-alavancas" titulo="O que mais move o resultado" texto={`Mude um destes valores e veja o efeito em ${p.anoInicial} na faixa de resultados, enquanto digita.`}>
+      {pode(usuario.perfil, 'consultarDemonstrativos') && <div className="faixa-efeito fixa ordem-1" aria-live="polite">
+        {efeito(`Receita em ${p.anoInicial}`, agoraV.rec, base.rec)}
+        {efeito(`EBITDA em ${p.anoInicial}`, agoraV.ebitda, base.ebitda)}
+        {efeito('Resultado líquido', agoraV.liq, base.liq)}
+        {efeito('Caixa em dezembro', agoraV.caixa, base.caixa)}
+      </div>}
+      <div className="card secoes">
+          {vis === 'alavancas' && <Secao id="cfg-alavancas" titulo="O que mais move o resultado" texto={`Mude um destes valores e veja o efeito em ${p.anoInicial} na faixa de resultados, enquanto digita.`}>
             <div style={{ display: 'grid', gap: 20 }}>
               <div className="forma forma-4">
                 <CampoNum rotulo="Tarifa leve (R$)" passo={0.1} valor={p.tarifaLeve} desabilitado={d} aoVivo ajuda="Valor da passagem do veículo leve" onChange={(v) => alterar('Tarifa leve (R$)', (x) => { x.tarifaLeve = v }, fmt(p.tarifaLeve, 2), fmt(v, 2))} />
@@ -85,28 +82,22 @@ export function TelaPremissas() {
                 {pc('Crescimento do tráfego por ano', p.crescimentoVegetativo, (x, v) => { x.crescimentoVegetativo = v }, { aoVivo: true, ajuda: 'Crescimento do VDM, o volume diário médio de veículos' })}
                 {pc('Payout', p.payoutDividendos ?? 0, (x, v) => { x.payoutDividendos = v }, { aoVivo: true, max: 1, ajuda: 'Parte do lucro do mês anterior que é distribuída como dividendos' })}
               </div>
-              {pode(usuario.perfil, 'consultarDemonstrativos') && <div className="faixa-efeito fixa ordem-1" aria-live="polite">
-                {efeito(`Receita em ${p.anoInicial}`, agoraV.rec, base.rec)}
-                {efeito(`EBITDA em ${p.anoInicial}`, agoraV.ebitda, base.ebitda)}
-                {efeito('Resultado líquido', agoraV.liq, base.liq)}
-                {efeito('Caixa em dezembro', agoraV.caixa, base.caixa)}
-              </div>}
             </div>
-          </Secao>
-          <Secao id="cfg-horizonte" titulo="Horizonte do plano" texto="Até 30 anos, calculados mês a mês.">
+          </Secao>}
+          {vis === 'alavancas' && <Secao id="cfg-horizonte" titulo="Horizonte do plano" texto="Até 30 anos, calculados mês a mês.">
             <div className="forma">
               <CampoNum rotulo="Anos do plano" valor={p.meses / 12} inteiro min={1} max={30} desabilitado={d} sufixo="anos"
                 onChange={(v) => alterar('Horizonte', (x) => { x.meses = v * 12 }, `${p.meses / 12} anos`, `${v} anos`)} />
               <CampoNum rotulo="Primeiro ano" valor={p.anoInicial} inteiro semMilhar min={2020} max={2100} desabilitado={d}
                 onChange={(v) => alterar('Primeiro ano', (x) => { x.anoInicial = v }, String(p.anoInicial), String(v))} />
             </div>
-          </Secao>
-          <Secao id="cfg-receita" titulo="Receita e tarifa" texto="O VDM de cada praça está na tela Receita e tarifa.">
+          </Secao>}
+          {vis === 'receita' && <Secao id="cfg-receita" titulo="Receita e tarifa" texto="O VDM de cada praça está na tela Receita e tarifa.">
             <div className="forma">
               {nm('Fator do veículo pesado', p.multiplicadorPesado, (x, v) => { x.multiplicadorPesado = v }, { min: 1, ajuda: 'Quantas vezes a tarifa do leve o pesado paga' })}
               {pc('Participação de pesados', p.participacaoPesado, (x, v) => { x.participacaoPesado = v }, { max: 1 })}
               <label className="campo"><span className="rotulo">Mês do aniversário tarifário</span>
-                <select className="sel" value={p.mesReajuste} disabled={d} onChange={(e) => { const v = Number(e.target.value); alterar('Mês do reajuste', (x) => { x.mesReajuste = v }, nomeMes(p.mesReajuste - 1), nomeMes(v - 1)) }}>{Array.from({ length: 12 }, (_, m) => <option key={m} value={m + 1}>{nomeMes(m)}</option>)}</select>
+                <Seletor className="sel" value={p.mesReajuste} disabled={d} onChange={(e) => { const v = Number(e.target.value); alterar('Mês do reajuste', (x) => { x.mesReajuste = v }, nomeMes(p.mesReajuste - 1), nomeMes(v - 1)) }}>{Array.from({ length: 12 }, (_, m) => <option key={m} value={m + 1}>{nomeMes(m)}</option>)}</Seletor>
                 <small>A tarifa sobe uma vez por ano, neste mês.</small></label>
               {pc('Cobrança manual (participação)', p.participacaoManual, (x, v) => { x.participacaoManual = v }, { max: 1 })}
               {pc('Desconto da cobrança AVI', p.descontoAVI, (x, v) => { x.descontoAVI = v }, { max: 1 })}
@@ -121,11 +112,11 @@ export function TelaPremissas() {
                   onChange={(v) => alterar(`Sazonalidade ${nomeMes(m)}`, (x) => { x.sazonalidade[m] = v }, fmt(s, 2), fmt(v, 2))} />
               ))}
             </div>
-          </Secao>
-          <Secao id="cfg-anos" titulo="Valores próprios por ano" texto="Para quando um ano foge do padrão, como o 2º ano do orçamento. Cada ano compõe sobre o anterior.">
+          </Secao>}
+          {vis === 'anos' && <Secao id="cfg-anos" titulo="Valores próprios por ano" texto="Para quando um ano foge do padrão, como o 2º ano do orçamento. Cada ano compõe sobre o anterior.">
             <PremissasPorAno />
-          </Secao>
-          <Secao id="cfg-custos" titulo="Folha, caixa e dívida" texto="Encargos, provisões, rendimento do caixa e o piso de caixa.">
+          </Secao>}
+          {vis === 'custos' && <Secao id="cfg-custos" titulo="Folha, caixa e dívida" texto="Encargos, provisões, rendimento do caixa e o piso de caixa.">
             <div className="forma">
               {pc('Encargos sociais e trabalhistas', p.folha.encargos, (x, v) => { x.folha.encargos = v })}
               {pc('Provisão de férias e 13º', p.folha.provisaoFeriasDecimo, (x, v) => { x.folha.provisaoFeriasDecimo = v })}
@@ -140,11 +131,11 @@ export function TelaPremissas() {
                 <small>Política a confirmar com a Tesouraria. Desligada, a captação fica em aberto até o fim.</small>
               </label>
             </div>
-          </Secao>
-          <Secao id="cfg-pagamento" titulo="Prazo de pagamento" texto="Quanto de cada custo é pago no próprio mês e nos três seguintes. Muda o caixa e os fornecedores do Balanço, não a DRE.">
+          </Secao>}
+          {vis === 'custos' && <Secao id="cfg-pagamento" titulo="Prazo de pagamento" texto="Quanto de cada custo é pago no próprio mês e nos três seguintes. Muda o caixa e os fornecedores do Balanço, não a DRE.">
             <PrazosDePagamento />
-          </Secao>
-          <Secao id="cfg-lalur" titulo="IR e CSLL (LALUR)" texto="Base de cálculo do lucro real, com compensação de prejuízos limitada a 30% do lucro.">
+          </Secao>}
+          {vis === 'tributos' && <Secao id="cfg-lalur" titulo="IR e CSLL (LALUR)" texto="Base de cálculo do lucro real, com compensação de prejuízos limitada a 30% do lucro.">
             <div className="forma">
               {pc('Alíquota de IR', p.lalur.aliquotaIR, (x, v) => { x.lalur.aliquotaIR = v }, { max: 1 })}
               {pc('Adicional de IR', p.lalur.aliquotaAdicional, (x, v) => { x.lalur.aliquotaAdicional = v }, { max: 1 })}
@@ -153,8 +144,8 @@ export function TelaPremissas() {
               {nm('Prejuízo fiscal inicial, IR', p.lalur.prejuizoInicial, (x, v) => { x.lalur.prejuizoInicial = v }, { sufixo: 'R$ mil', min: 0 })}
               {nm('Base negativa inicial, CSLL', p.lalur.baseNegativaInicial, (x, v) => { x.lalur.baseNegativaInicial = v }, { sufixo: 'R$ mil', min: 0 })}
             </div>
-          </Secao>
-          <Secao id="cfg-tributos" titulo="Tributos com vigência" texto="O cálculo usa a alíquota vigente no mês projetado.">
+          </Secao>}
+          {vis === 'tributos' && <Secao id="cfg-tributos" titulo="Tributos com vigência" texto="O cálculo usa a alíquota vigente no mês projetado.">
             <div style={{ marginBottom: 12 }}><Aviso><div><b>Pendente de confirmação da área fiscal.</b> O calendário e as alíquotas da reforma tributária abaixo são exemplos, neutros em relação ao regime atual.</div></Aviso></div>
             {(Object.keys(NOME_TRIBUTO) as CodigoTributo[]).map((t) => (
               <div key={t} className="tributo">
@@ -167,8 +158,7 @@ export function TelaPremissas() {
                 </div>
               </div>
             ))}
-          </Secao>
-        </div>
+          </Secao>}
       </div>
     </>
   )
@@ -192,6 +182,8 @@ function ReceitaAnterior() {
 }
 
 export function TelaReceita() {
+  const [anoE, setAnoE] = useState(0)
+  const [vis, abas] = useVisao('receita', [['resumo', 'Resumo'], ['estrada', 'Estrada'], ['pracas', 'Praças'], ['ajustes', 'Ajustes']])
   const { plano, usuario } = useApp()
   const { podeEditar, alterar, p } = useEditor()
   const r = plano.resultado
@@ -217,7 +209,8 @@ export function TelaReceita() {
   const invalido = !(fatorNum > 0 && fatorNum < 3) || !form.motivo.trim() || !p.pracas.length
   return (
     <>
-      <Cabecalho titulo="Receita e tarifa" destaque={`${a0}: receita de R$ ${fmtCompacto(r.dre.DRE100.slice(0, 12).reduce((x, y) => x + y, 0)).v} ${fmtCompacto(r.dre.DRE100.slice(0, 12).reduce((x, y) => x + y, 0)).u} em ${p.pracas.length} ${p.pracas.length === 1 ? 'praça' : 'praças'}, com ${fmt(p.pracas.reduce((x, y) => x + y.vdm, 0))} veículos por dia.`} texto="Receita de pedágio por praça, categoria, canal e tipo de tarifa. O VDM (volume diário médio) cresce pelo crescimento vegetativo e pela sazonalidade; a tarifa é reajustada uma vez por ano." />
+      <Cabecalho abas={abas} titulo="Receita e tarifa" destaque={`${a0}: receita de R$ ${fmtCompacto(r.dre.DRE100.slice(0, 12).reduce((x, y) => x + y, 0)).v} ${fmtCompacto(r.dre.DRE100.slice(0, 12).reduce((x, y) => x + y, 0)).u} em ${p.pracas.length} ${p.pracas.length === 1 ? 'praça' : 'praças'}, com ${fmt(p.pracas.reduce((x, y) => x + y.vdm, 0))} veículos por dia.`} texto="Receita de pedágio por praça, categoria, canal e tipo de tarifa. O VDM (volume diário médio) cresce pelo crescimento vegetativo e pela sazonalidade; a tarifa é reajustada uma vez por ano." />
+      {vis === 'resumo' && <>
       <Cartao titulo={`Da praça à receita líquida, ${a0}`} sub={`Barras: ${a0} a ${a0 + Math.min(5, bruta.length - 1)}.`}><Arvore nos={nosR} irPara={irPara} rotulosSerie={bruta.slice(0, 6).map((_, i) => String(a0 + i))} cols={4} lins={linsR} /></Cartao>
       <div className="grade g2">
         <Cartao titulo={`Tarifa leve, ${a0} e ${a0 + 1}`} sub="R$ por passagem. Sobe no mês do aniversário tarifário.">
@@ -233,6 +226,11 @@ export function TelaReceita() {
         </Cartao>
       </div>
       {!!plano.premissas.receitaReal?.length && <ReceitaAnterior />}
+      </>}
+      {vis === 'estrada' && <Cartao titulo={`Quanto cada praça arrecada, ${a0 + anoE}`} sub="A altura do bloco é a receita do ano. Toque numa praça para ver os detalhes. A distância entre as praças não está em escala: o cadastro não tem o quilômetro." acoes={<label className="campo-inline">Ano <Seletor value={anoE} onChange={(e) => setAnoE(Number(e.target.value))}>{bruta.map((_, i) => <option key={i} value={i}>{a0 + i}</option>)}</Seletor></label>}>
+        <Estrada3D titulo={`Receita por praça em ${a0 + anoE}`} pracas={pracasR.map((x, i) => ({ id: x.id, nome: x.nome, local: x.municipio, receita: anosDe(plano.receitaPraca[i], 'soma')[anoE], vdm: x.vdm * plano.fatorTrafego[anoE] })).filter((x) => x.receita > 0)} />
+      </Cartao>}
+      {vis === 'pracas' && <>
       <Cartao titulo="Praças" sub={`Receita de ${a0}: R$ ${fmtCompacto(porAno[0]).v} ${fmtCompacto(porAno[0]).u}. O ISS varia por município.`}>
         <p className="dica-rolagem">Role ou deslize a tabela para o lado para ver todas as colunas.</p>
         <div className="rolagem livre"><table className="tab"><thead><tr><th>Praça</th><th className="col-municipio" style={{ textAlign: 'left' }}>Município</th><th>VDM (veículos por dia)</th><th>ISS do município</th><th style={{ textAlign: 'left' }}>Entra em</th><th style={{ textAlign: 'left' }}>Sai em</th></tr></thead>
@@ -251,6 +249,8 @@ export function TelaReceita() {
                     }, pr[campo] ?? '', e.target.value)} />
                 </td>))}</tr>))}</tbody></table></div>
       </Cartao>
+      </>}
+      {vis === 'ajustes' && <>
       <Cartao titulo="Nova praça" sub="Uma praça nova entra no plano só a partir do mês de entrada e vale até o fim do plano; a saída, se houver, se ajusta na tabela acima.">
         <form className="forma" onSubmit={(e) => {
           e.preventDefault()
@@ -275,8 +275,8 @@ export function TelaReceita() {
           alterar('Ajuste de VDM', (x) => { x.ajustesVdm.push({ praca: form.praca, mes: form.mes - 1, fator: fatorNum, motivo: form.motivo.trim(), autor: usuario.nome }) }, '', `${form.praca} mês ${form.mes} x${fatorNum}`)
           setForm({ ...form, motivo: '' })
         }}>
-          <label className="campo larga-celular">Praça<select value={form.praca} onChange={(e) => setForm({ ...form, praca: e.target.value })}>{p.pracas.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}</select></label>
-          <label className="campo">Mês do plano<select value={form.mes} onChange={(e) => setForm({ ...form, mes: Number(e.target.value) })}>{Array.from({ length: Math.min(p.meses, 36) }, (_, i) => <option key={i} value={i + 1}>{mesCurto(i, a0)}</option>)}</select></label>
+          <label className="campo larga-celular">Praça<Seletor value={form.praca} onChange={(e) => setForm({ ...form, praca: e.target.value })}>{p.pracas.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}</Seletor></label>
+          <label className="campo">Mês do plano<Seletor value={form.mes} onChange={(e) => setForm({ ...form, mes: Number(e.target.value) })}>{Array.from({ length: Math.min(p.meses, 36) }, (_, i) => <option key={i} value={i + 1}>{mesCurto(i, a0)}</option>)}</Seletor></label>
           <label className="campo">Fator sobre o VDM<input value={form.fator} onChange={(e) => setForm({ ...form, fator: e.target.value })} className={`num ${fatorNum > 0 && fatorNum < 3 ? '' : 'invalido'}`} /></label>
           <label className="campo" style={{ gridColumn: 'span 2' }}>Motivo (obrigatório)<input value={form.motivo} onChange={(e) => setForm({ ...form, motivo: e.target.value })} placeholder="Ex.: feriado prolongado" /></label>
           <div style={{ display: 'flex', alignItems: 'flex-end' }}><button className="btn prim" type="submit" disabled={invalido || !podeEditar}>Registrar ajuste</button></div>
@@ -286,11 +286,13 @@ export function TelaReceita() {
             <tbody>{plano.ajustes.map((a, k) => <tr key={k}><td>{a.praca}</td><td>{mesCurto(a.mes, a0)}</td><td>{fmt(a.valorCalculado)}</td><td>{fmt(a.valorAjustado)}</td><td style={{ textAlign: 'left' }}>{a.motivo}</td><td style={{ textAlign: 'left' }}>{a.autor}</td></tr>)}</tbody></table></div>
         )}
       </Cartao>
+      </>}
     </>
   )
 }
 
 export function TelaFolha() {
+  const [vis, abas] = useVisao('folha', [['resumo', 'Resumo'], ['cc', 'Centros de custo'], ['sind', 'Sindicatos']])
   const { plano, ccs, usuario } = useApp()
   const { podeEditar, alterar, p } = useEditor()
   const a0 = p.anoInicial
@@ -300,18 +302,23 @@ export function TelaFolha() {
   const pessoas = p.folha.linhas.filter((l) => verTudo || ccs.includes(l.cc)).reduce((a, l) => a + l.quantidade, 0)
   return (
     <>
-      <Cabecalho titulo="Folha" destaque={`${a0}: folha de R$ ${fmtCompacto(total[0]).v} ${fmtCompacto(total[0]).u} para ${fmt(pessoas)} pessoas, com encargos e provisões.`} texto="Custo médio por centro de custo, função e nível, multiplicado pelo quantitativo, com dissídio de cada sindicato a partir da sua data-base. Os dados aparecem agregados, sem identificar pessoas. Encargos, dissídio e quadro de um ano específico ficam em Premissas, Valores próprios por ano." />
+      <Cabecalho abas={abas} titulo="Folha" destaque={`${a0}: folha de R$ ${fmtCompacto(total[0]).v} ${fmtCompacto(total[0]).u} para ${fmt(pessoas)} pessoas, com encargos e provisões.`} texto="Custo médio por centro de custo, função e nível, multiplicado pelo quantitativo, com dissídio de cada sindicato a partir da sua data-base. Os dados aparecem agregados, sem identificar pessoas. Encargos, dissídio e quadro de um ano específico ficam em Premissas, Valores próprios por ano." />
+      {vis === 'resumo' && <>
       <div className="grade g3 tira">
         <Cartao className="kpi"><div className="rot">Quadro de pessoal</div><div className="val num">{fmt(pessoas)}<small>pessoas</small></div></Cartao>
         <Cartao className="kpi"><div className="rot">Custo de folha em {a0}</div><div className="val num">R$ {fmtCompacto(total[0]).v}<small>{fmtCompacto(total[0]).u}</small></div></Cartao>
         <Cartao className="kpi"><div className="rot">Encargos e provisões</div><div className="val num">{fmtPct(p.folha.encargos, 0)}<small>+ {fmtPct(p.folha.provisaoFeriasDecimo, 0)} de férias e 13º</small></div></Cartao>
       </div>
       {porCC.length > 1 && <Cartao titulo={`Quem compõe a folha, ${a0}`} sub="Cada degrau é um centro de custo, com encargos e provisões."><Cascata titulo={`Folha de ${a0} por centro de custo`} altura={230} etapas={[...porCC.map((d) => ({ rotulo: NOME_CC[d.cc], valor: d.valores.slice(0, 12).reduce((x, y) => x + y, 0) })), { rotulo: 'Folha total', valor: total[0], total: true }]} /></Cartao>}
+      </>}
+      {vis === 'cc' && <>
       <Cartao titulo={`Custo por centro de custo, ${a0}`} sub="R$ mil por mês, incluindo a provisão de férias e 13º (paga nos meses parametrizados).">
         <p className="dica-rolagem">Role ou deslize a tabela para o lado para ver os outros meses.</p>
         <div className="rolagem livre"><table className="tab"><thead><tr><th>Centro de custo</th><th className="ano">Total {a0}</th>{Array.from({ length: 12 }, (_, i) => <th key={i}>{mesCurto(i, a0)}</th>)}</tr></thead>
           <tbody>{porCC.map((d) => <tr key={d.cc}><td><div>{NOME_CC[d.cc]}</div><div className="muted peq">Centro de custo {d.cc}</div></td><td className="ano">{fmt(d.valores.slice(0, 12).reduce((a, b) => a + b, 0))}</td>{d.valores.slice(0, 12).map((v, i) => <td key={i}>{fmt(v)}</td>)}</tr>)}</tbody></table></div>
       </Cartao>
+      </>}
+      {vis === 'sind' && <>
       <Cartao titulo="Sindicatos e dissídio" sub="O dissídio vale a partir da data-base de cada sindicato.">
         <p className="dica-rolagem">Role ou deslize a tabela para o lado para ver todas as colunas.</p>
         <div className="rolagem livre"><table className="tab">
@@ -322,11 +329,14 @@ export function TelaFolha() {
             return (
               <tr key={si.id}><th scope="row">{si.nome}</th>
                 <td style={{ width: 150 }}><CampoNum rotulo="" valor={si.percentual} escala={100} sufixo="%" min={0} max={0.5} desabilitado={!podeEditar} onChange={(v) => alterar(`Dissídio ${si.nome}`, (x) => { x.folha.sindicatos[k].percentual = v }, fmtPct(si.percentual), fmtPct(v))} /></td>
-                <td style={{ width: 170, textAlign: 'left' }}><select className="sel" style={{ width: 140 }} aria-label={`Mês da data-base de ${si.nome}`} value={si.mesDataBase} disabled={!podeEditar} onChange={(e) => { const v = Number(e.target.value); alterar(`Data-base ${si.nome}`, (x) => { x.folha.sindicatos[k].mesDataBase = v }, nomeMes(si.mesDataBase - 1), nomeMes(v - 1)) }}>{Array.from({ length: 12 }, (_, m) => <option key={m} value={m + 1}>{nomeMes(m)}</option>)}</select></td>
+                <td style={{ width: 170, textAlign: 'left' }}><Seletor className="sel" style={{ width: 140 }} aria-label={`Mês da data-base de ${si.nome}`} value={si.mesDataBase} disabled={!podeEditar} onChange={(e) => { const v = Number(e.target.value); alterar(`Data-base ${si.nome}`, (x) => { x.folha.sindicatos[k].mesDataBase = v }, nomeMes(si.mesDataBase - 1), nomeMes(v - 1)) }}>{Array.from({ length: 12 }, (_, m) => <option key={m} value={m + 1}>{nomeMes(m)}</option>)}</Seletor></td>
                 <td style={{ textAlign: 'left' }}>R$ {fmt(quadro * si.percentual * meses)} mil a mais em {a0}, a partir de {nomeMes(si.mesDataBase - 1)}</td></tr>)
           })}</tbody></table></div>
       </Cartao>
+      </>}
+      {vis === 'resumo' && <>
       <Cartao titulo="Custo de folha por ano" sub="R$ por ano, soma dos 12 meses, com encargos e provisões."><Grafico titulo="Custo de folha por ano" marcas={marcasAnuais(plano)} tipo="barras" rotulos={total.map((_, i) => String(a0 + i))} altura={200} formatar={(n) => fmtCompacto(n).v + ' ' + fmtCompacto(n).u} series={[{ nome: 'Folha', cor: COR.dest, valores: total }]} /></Cartao>
+      </>}
     </>
   )
 }
@@ -430,8 +440,8 @@ export function TelaOpex() {
         ? <div className="lim-opex"><CampoNum rotulo="Desvio que exige justificativa" valor={limite} escala={100} sufixo="%" min={0} max={5} dec={0} onChange={(v) => alterar('Limite de desvio do Opex', (x) => { x.limiteDesvioOpex = v }, fmtPct(limite, 0), fmtPct(v, 0))} /><span className="muted peq">Mês orçado contra a média do realizado, já corrigida.</span></div>
         : <span className="muted peq">Desvio acima de <b>{fmtPct(limite, 0)}</b> exige justificativa. Valor definido pela Controladoria.</span>} />
       <div className="ferr nao-imprimir" role="toolbar" aria-label="Ferramentas do Opex">
-        {nAnosOpex > 1 && <label className="ferr-campo"><span>Ano</span><select className="sel" value={ano} onChange={(e) => { setAnoOpex(Number(e.target.value)); setPend(null) }}><option value={0}>{a0}</option><option value={1}>{a0 + 1}</option></select></label>}
-        <label className="ferr-campo"><span>Centro de custo</span><select className="sel" value={filtroCc} onChange={(e) => setFiltroCc(e.target.value)}><option value="todos">Todos</option>{centros.map((cc) => <option key={cc} value={cc}>{cc} {NOME_CC[cc]}</option>)}</select></label>
+        {nAnosOpex > 1 && <label className="ferr-campo"><span>Ano</span><Seletor className="sel" value={ano} onChange={(e) => { setAnoOpex(Number(e.target.value)); setPend(null) }}><option value={0}>{a0}</option><option value={1}>{a0 + 1}</option></Seletor></label>}
+        <label className="ferr-campo"><span>Centro de custo</span><Seletor className="sel" value={filtroCc} onChange={(e) => setFiltroCc(e.target.value)}><option value="todos">Todos</option>{centros.map((cc) => <option key={cc} value={cc}>{cc} {NOME_CC[cc]}</option>)}</Seletor></label>
         <label className="ferr-campo"><span className="sr">Buscar conta</span><input type="search" placeholder="Buscar conta" value={busca} onChange={(e) => setBusca(e.target.value)} /></label>
         <i />
         <button className="ferr-b" onClick={() => setRecolhidos(recolhidos.size ? new Set() : new Set(centros))}><Icone n={recolhidos.size ? 'expandir' : 'recolher'} />{recolhidos.size ? 'Expandir tudo' : 'Recolher tudo'}</button>
@@ -512,9 +522,9 @@ function RatearOpex({ alvo, aoFechar, aoAplicar, sazonalidade }: { alvo: { nome:
       <p className="muted">{alvo.nome}. O total digitado é repartido pelos 12 meses sem mudar o valor do ano.</p>
       <CampoNum rotulo="Total do ano (R$ mil)" valor={total} dec={2} min={0} onChange={setTotal} />
       <label className="campo"><span className="rotulo">Como ratear</span>
-        <select value={modo} onChange={(e) => setModo(e.target.value as typeof modo)}>
+        <Seletor value={modo} onChange={(e) => setModo(e.target.value as typeof modo)}>
           <option value="igual">Igual em todos os meses</option><option value="proporcional">Proporcional à sazonalidade</option><option value="peso">Por pesos que eu informo</option>
-        </select></label>
+        </Seletor></label>
       {modo === 'peso' && <label className="campo"><span className="rotulo">12 pesos separados por ponto e vírgula</span><input value={pesos} onChange={(e) => setPesos(e.target.value)} /></label>}
       {erro ? <Aviso>{erro}</Aviso> : (
         <div className="rolagem livre"><table className="tab"><tbody>{valores.map((v, i) => <tr key={i}><td>Mês {i + 1}</td><td>{fmt(v, 2)}</td></tr>)}
@@ -525,6 +535,7 @@ function RatearOpex({ alvo, aoFechar, aoAplicar, sazonalidade }: { alvo: { nome:
 }
 
 export function TelaCapex() {
+  const [vis, abas] = useVisao('capex', [['resumo', 'Resumo'], ['obras', 'Obras']])
   const { plano } = useApp()
   const { podeEditar, alterar, p } = useEditor()
   const a0 = p.anoInicial
@@ -536,12 +547,15 @@ export function TelaCapex() {
   const ok = form.classe.trim() && valor > 0 && dataOk(form.entrada) && dataOk(form.desembolso)
   return (
     <>
-      <Cabecalho titulo="Capex e depreciação" destaque={`${a0}: investimento de R$ ${fmtCompacto(capexAno[0]).v} ${fmtCompacto(capexAno[0]).u} e depreciação de R$ ${fmtCompacto(dep[0]).v} ${fmtCompacto(dep[0]).u}.`} texto="Cada investimento informa classe, valor, cronograma de desembolso, data de entrada em operação e taxa. A depreciação é linear a partir do mês seguinte à entrada e termina, no máximo, no fim da concessão." />
+      <Cabecalho abas={abas} titulo="Capex e depreciação" destaque={`${a0}: investimento de R$ ${fmtCompacto(capexAno[0]).v} ${fmtCompacto(capexAno[0]).u} e depreciação de R$ ${fmtCompacto(dep[0]).v} ${fmtCompacto(dep[0]).u}.`} texto="Cada investimento informa classe, valor, cronograma de desembolso, data de entrada em operação e taxa. A depreciação é linear a partir do mês seguinte à entrada e termina, no máximo, no fim da concessão." />
+      {vis === 'resumo' && <>
       <Cartao titulo="Investimentos e depreciação por ano" sub="Valores em R$">
           <Grafico titulo="Capex e depreciação por ano" marcas={marcasAnuais(plano)} tipo="barras" rotulos={capexAno.map((_, i) => String(a0 + i))} altura={220} formatar={(n) => fmtCompacto(n).v + ' ' + fmtCompacto(n).u}
             series={[{ nome: 'Capex', cor: COR.dest, valores: capexAno }, { nome: 'Depreciação e amortização', cor: COR.ocre, valores: dep }]} />
       </Cartao>
       {p.investimentos.length > 0 && <Cartao titulo="Cronograma das obras" sub="Do primeiro desembolso à entrada em operação."><Cronograma anoInicial={a0} obras={p.investimentos.slice(0, todos ? undefined : 8).map((i) => { const ms = i.cronograma.map((c) => c.mes).sort(); return { rotulo: i.classe, valor: i.valor, inicio: ms[0] ?? i.entradaOperacao, fim: ms.at(-1) ?? i.entradaOperacao, entrada: i.entradaOperacao } })} /></Cartao>}
+      </>}
+      {vis === 'obras' && <>
       <Cartao titulo="Investimentos cadastrados">
         <p className="dica-rolagem">Role ou deslize a tabela para o lado para ver todas as colunas.</p>
         <div className="rolagem livre"><table className="tab"><thead><tr><th>Investimento</th><th>Valor (R$ mil)</th><th>Entrada em operação</th><th>Taxa anual</th><th>Parcelas de desembolso</th></tr></thead>
@@ -565,11 +579,13 @@ export function TelaCapex() {
       <div className="card compacto linha-h" style={{ justifyContent: 'space-between' }}>
         <div><h3 style={{ marginBottom: 4 }}>Renovação de frota</h3><p className="muted peq">Nenhum veículo cadastrado. Quando a frota for importada, o sistema aponta quais veículos passam do limite de idade ou quilometragem e sugere o investimento de renovação.</p></div>
       </div>
+      </>}
     </>
   )
 }
 
 export function TelaDivida() {
+  const [vis, abas] = useVisao('divida', [['resumo', 'O que muda'], ['evolucao', 'Evolução'], ['contratos', 'Contratos']])
   const { plano } = useApp()
   const { podeEditar, alterar, p } = useEditor()
   const a0 = p.anoInicial
@@ -592,9 +608,12 @@ export function TelaDivida() {
   const etapasDivida = fechar({ rotulo: 'Dívida no início', valor: iniD }, [{ rotulo: 'Captação em contratos', valor: captTotal[anoD] - capt[anoD] }, { rotulo: 'Captação sugerida', valor: capt[anoD] }, { rotulo: 'Amortização', valor: -Math.abs(amort[anoD]) }], { rotulo: 'Dívida em dezembro', valor: saldo[anoD] })
   return (
     <>
-      <Cabecalho titulo="Dívida e caixa" destaque={`A dívida de R$ ${fmtCompacto(plano.entrada.emprestimo.saldoInicial).v} ${fmtCompacto(plano.entrada.emprestimo.saldoInicial).u} termina ${a0} em R$ ${fmtCompacto(saldo[0]).v} ${fmtCompacto(saldo[0]).u}, com R$ ${fmtCompacto(amort[0]).v} ${fmtCompacto(amort[0]).u} amortizados no ano.`} texto="Juros vão para a DRE; a amortização do principal só aparece no Fluxo e no Balanço. Quando o saldo cairia abaixo do caixa mínimo, o sistema sugere a captação e os juros dela começam no mês seguinte." />
-      <Cartao titulo={`O que muda a dívida, ${a0 + anoD}`} sub={`Juros de R$ ${dinheiro(Math.abs(anosDe(r.fluxo.juros, 'soma')[anoD])).v} ${dinheiro(1e3).u.replace('R$ ', '')} no ano saem do caixa e não mudam o saldo.`} acoes={<label className="campo-inline">Ano <select className="sel" value={anoD} onChange={(e) => setAnoD(Number(e.target.value))}>{anos.map((y, i) => <option key={y} value={i}>{y}</option>)}</select></label>}>
-        <Cascata titulo={`Dívida em ${a0 + anoD}`} etapas={etapasDivida} altura={220} aproximar /></Cartao>
+      <Cabecalho abas={abas} titulo="Dívida e caixa" destaque={`A dívida de R$ ${fmtCompacto(plano.entrada.emprestimo.saldoInicial).v} ${fmtCompacto(plano.entrada.emprestimo.saldoInicial).u} termina ${a0} em R$ ${fmtCompacto(saldo[0]).v} ${fmtCompacto(saldo[0]).u}, com R$ ${fmtCompacto(amort[0]).v} ${fmtCompacto(amort[0]).u} amortizados no ano.`} texto="Juros vão para a DRE; a amortização do principal só aparece no Fluxo e no Balanço. Quando o saldo cairia abaixo do caixa mínimo, o sistema sugere a captação e os juros dela começam no mês seguinte." />
+      {vis === 'resumo' && <>
+      <Cartao titulo={`O que muda a dívida, ${a0 + anoD}`} sub={`Juros de R$ ${dinheiro(Math.abs(anosDe(r.fluxo.juros, 'soma')[anoD])).v} ${dinheiro(1e3).u.replace('R$ ', '')} no ano saem do caixa e não mudam o saldo.`} acoes={<label className="campo-inline">Ano <Seletor className="sel" value={anoD} onChange={(e) => setAnoD(Number(e.target.value))}>{anos.map((y, i) => <option key={y} value={i}>{y}</option>)}</Seletor></label>}>
+        <Cascata titulo={`Dívida em ${a0 + anoD}`} etapas={etapasDivida} altura={220} cheia={340} aproximar /></Cartao>
+      </>}
+      {vis === 'evolucao' && <>
       <div className="grade g2">
         <Cartao titulo="Saldo devedor" sub={`Em dezembro de cada ano. Amortização em ${p.anoInicial}: R$ ${fmtCompacto(amort[0]).v} ${fmtCompacto(amort[0]).u}.${notaSubida}`}>
           <Grafico titulo="Saldo devedor por ano" marcas={marcasAnuais(plano)} rotulos={anos} altura={220} area formatar={(n) => fmtCompacto(n).v + ' ' + fmtCompacto(n).u}
@@ -605,6 +624,8 @@ export function TelaDivida() {
             series={[{ nome: 'Saldo final de caixa', cor: COR.ardosia, valores: caixa }]} area />
         </Cartao>
       </div>
+      </>}
+      {vis === 'contratos' && <>
       <Cartao titulo="Contratos" sub="Juros sobre o saldo do mês anterior, pela taxa mensal equivalente.">
         {cron.map(({ c, s }, k) => (
           <div key={c.id} style={{ marginBottom: 16 }}>
@@ -632,11 +653,12 @@ export function TelaDivida() {
           <label className="campo"><span className="rotulo">Taxa anual</span><span className="cx comun"><input style={{ paddingRight: 21 }} className="num" value={nc.taxa} onChange={(e) => setNc({ ...nc, taxa: e.target.value })} /><span className="un" aria-hidden="true">%</span></span></label>
           <label className="campo"><span className="rotulo">Prazo</span><span className="cx comun"><input className="num" style={{ paddingRight: 49 }} value={nc.prazo} onChange={(e) => setNc({ ...nc, prazo: e.target.value })} /><span className="un" aria-hidden="true">meses</span></span></label>
           <label className="campo"><span className="rotulo">Carência</span><span className="cx comun"><input className="num" style={{ paddingRight: 49 }} value={nc.carencia} onChange={(e) => setNc({ ...nc, carencia: e.target.value })} /><span className="un" aria-hidden="true">meses</span></span></label>
-          <label className="campo"><span className="rotulo">Sistema de amortização</span><select value={nc.sistema} onChange={(e) => setNc({ ...nc, sistema: e.target.value as 'SAC' | 'PRICE' })}><option value="SAC">SAC</option><option value="PRICE">Price</option></select><small>{nc.sistema === 'SAC' ? 'Principal constante: a parcela cai com o tempo.' : 'Parcela constante: juros e principal somam sempre o mesmo valor.'}</small></label>
-          <label className="campo larga-celular"><span className="rotulo">Contratado em</span><select value={nc.inicio} onChange={(e) => setNc({ ...nc, inicio: Number(e.target.value) })}>{Array.from({ length: Math.min(p.meses - 1, 120) }, (_, i) => i + 1).map((i) => <option key={i} value={i}>{mesCurto(i, a0)}</option>)}</select></label>
+          <label className="campo"><span className="rotulo">Sistema de amortização</span><Seletor value={nc.sistema} onChange={(e) => setNc({ ...nc, sistema: e.target.value as 'SAC' | 'PRICE' })}><option value="SAC">SAC</option><option value="PRICE">Price</option></Seletor><small>{nc.sistema === 'SAC' ? 'Principal constante: a parcela cai com o tempo.' : 'Parcela constante: juros e principal somam sempre o mesmo valor.'}</small></label>
+          <label className="campo larga-celular"><span className="rotulo">Contratado em</span><Seletor value={nc.inicio} onChange={(e) => setNc({ ...nc, inicio: Number(e.target.value) })}>{Array.from({ length: Math.min(p.meses - 1, 120) }, (_, i) => i + 1).map((i) => <option key={i} value={i}>{mesCurto(i, a0)}</option>)}</Seletor></label>
           <div className="linha-h" style={{ gridColumn: '1 / -1' }}><button className="btn prim" type="submit" disabled={!ncOk || !podeEditar}>Adicionar contrato</button>{(!ncOk || !podeEditar) && <small className="muted">{!podeEditar ? 'Só a Controladoria cadastra contratos.' : 'Preencha nome, valor, taxa e prazos válidos (a carência é menor que o prazo).'}</small>}</div>
         </form>
       </Cartao>
+      </>}
     </>
   )
 }

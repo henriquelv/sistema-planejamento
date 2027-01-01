@@ -1,5 +1,5 @@
 import { fmtCompacto } from './format'
-import { useLargura } from './largura'
+import { useAlto, useLargura } from './largura'
 import { useState } from 'react'
 import type { FaixaAno } from '../dominio/risco'
 
@@ -7,7 +7,7 @@ const curto = (n: number) => { const c = fmtCompacto(n); return `${c.v} ${c.u}` 
 
 /** Leque de resultados: a faixa clara cobre 90% das rodadas, a escura 50%, e a linha cheia é o plano. */
 export function Leque({ faixas, anoInicial, titulo }: { faixas: FaixaAno[]; anoInicial: number; titulo: string }) {
-  const { caixa, L } = useLargura(), [ativo, setAtivo] = useState<number | null>(null), altura = L > 640 ? 520 : 300
+  const { caixa, L } = useLargura(), [ativo, setAtivo] = useState<number | null>(null), altura = useAlto(300, L > 640 ? 330 : undefined)
   const n = faixas.length, todos = faixas.flatMap((f) => [...f.p, f.base]), menor = Math.min(...todos), min = menor > 0 && menor > Math.max(...todos) * 0.3 ? menor : Math.min(0, menor), max = Math.max(...todos, 1)
   const passo = [1, 2, 2.5, 5, 10].map((k) => k * 10 ** Math.floor(Math.log10((max - min) / 4))).find((k) => (max - min) / k <= 5)!, ini = Math.floor(min / passo) * passo, fim = Math.ceil(max / passo) * passo
   const ticks = Array.from({ length: Math.round((fim - ini) / passo) + 1 }, (_, i) => ini + i * passo)

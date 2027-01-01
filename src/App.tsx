@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Icone, Gaveta } from './ui/comp'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Icone, Gaveta, Seletor } from './ui/comp'
 import { Marca } from './ui/Marca'
 import { GLOSSARIO } from './ui/glossario'
 import { comentariosVisiveis, tarefasDe } from './gestao/gestao'
@@ -17,6 +17,7 @@ import { TelaAnalise, TelaMetas } from './ui/telas/Explorar'
 import { TelaApresentacao } from './ui/telas/Apresentacao'
 import { TelaAcompanhamento, TelaAssistente } from './ui/telas/Monitorar'
 import { TelaCenarios, TelaRisco } from './ui/telas/Cenarios'
+import { TelaMotor } from './ui/telas/Motor'
 import { MeuPerfil, TelaUsuarios } from './ui/telas/Usuarios'
 import { Avatar } from './ui/Avatar'
 import { TelaIndicadores } from './ui/telas/Indicadores'
@@ -31,15 +32,14 @@ const TELAS: Partial<Record<Tela, () => React.ReactElement>> = {
   premissas: TelaPremissas, receita: TelaReceita, folha: TelaFolha, opex: TelaOpex, capex: TelaCapex, divida: TelaDivida,
   consolidacao: TelaConsolidacao, orcadoreal: TelaOrcadoReal, forecast: TelaForecast, mapa: TelaMapa, simulador: TelaSimulador,
   analise: TelaAnalise, metas: TelaMetas, apresentacao: TelaApresentacao,
-  assistente: TelaAssistente, acompanhamento: TelaAcompanhamento, cenarios: TelaCenarios, risco: TelaRisco, usuarios: TelaUsuarios,
+  assistente: TelaAssistente, acompanhamento: TelaAcompanhamento, cenarios: TelaCenarios, risco: TelaRisco, usuarios: TelaUsuarios, motor: TelaMotor,
   indicadores: TelaIndicadores, versoes: TelaVersoes, importacao: TelaImportacao, auditoria: TelaAuditoria,
 }
 
 const DEMO = 'Dados de demonstração, sem ligação com sistemas reais.'
-const ICONE_AREA: Record<string, string> = { Início: 'painel', Planejar: 'premissas', Demonstrativos: 'dre', Acompanhar: 'alvo', Gestão: 'versoes' }
 const GRUPOS = [...new Set(NAV.map((n) => n.grupo))]
 
-/** Item de tela: nas abas da área (computador) e na lista do menu (celular). */
+/** Item de tela: no painel da área (computador) e na folha do menu (celular). */
 function ItemTela({ id, aoEscolher }: { id: Tela; aoEscolher?: () => void }) {
   const { tela, irPara, usuario, avisar } = useApp()
   const n = NAV.find((x) => x.id === id)!, ok = n.acesso(usuario.perfil)
@@ -48,41 +48,45 @@ function ItemTela({ id, aoEscolher }: { id: Tela; aoEscolher?: () => void }) {
       onClick={() => {
         if (!ok) { avisar('recusa', `O perfil ${NOME_PERFIL[usuario.perfil]} não acessa o módulo ${n.rotulo}. Cada perfil vê só o que é da sua responsabilidade.`); return }
         irPara(id); aoEscolher?.()
-      }}>{n.rotulo}{!ok && <span className="trava"><Icone n="cadeado" tam={13} /></span>}</button>)
+      }}><Icone n={ok ? n.icone : 'cadeado'} tam={20} />{n.rotulo}</button>)
 }
 
-/** Menu do celular: todas as áreas abertas em lista. */
+/** Menu do celular: uma folha que desce do topo, com todas as áreas abertas. */
 function Menu({ aoEscolher }: { aoEscolher: () => void }) {
   return (
-    <nav aria-label="Módulos">
-      <Marca altura={24} />
-      {GRUPOS.map((g) => <div key={g}><div className="grupo">{g}</div>{NAV.filter((n) => n.grupo === g).map((n) => <ItemTela key={n.id} id={n.id} aoEscolher={aoEscolher} />)}</div>)}
-      <p className="selo-demo">{DEMO}</p>
+    <nav aria-label="Módulos" className="menu-folha">
+      {GRUPOS.map((g) => <section key={g} aria-label={g}><h3>{g}</h3><div>{NAV.filter((n) => n.grupo === g).map((n) => <ItemTela key={n.id} id={n.id} aoEscolher={aoEscolher} />)}</div></section>)}
     </nav>)
 }
 
-/** Menu lateral: a área aberta mostra as suas telas. Cada área reabre na última tela usada nela. */
+/** Painel que desce de um botão da barra. Fecha com Esc, com um toque fora ou depois da escolha. */
+function Suspenso({ classe, fechar, children }: { classe: string; fechar: () => void; children: React.ReactNode }) {
+  const eu = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const fora = (e: PointerEvent) => { const t = e.target as Element; if (!eu.current?.parentElement?.contains(t) && !t.closest('.sel-lista')) fechar() }
+    const tecla = (e: KeyboardEvent) => { if (e.key === 'Escape') { fechar(); eu.current?.parentElement?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus() } }
+    addEventListener('pointerdown', fora); addEventListener('keydown', tecla)
+    return () => { removeEventListener('pointerdown', fora); removeEventListener('keydown', tecla) }
+  }, [fechar])
+  return <div ref={eu} className={`suspenso ${classe}`}>{children}</div>
+}
+
+/** Áreas na barra do topo: cada botão abre o painel com as suas telas. */
 function Areas() {
-  const { tela, irPara, usuario } = useApp()
+  const { tela, usuario } = useApp()
+  const [aberta, setAberta] = useState<string | null>(null), fechar = useCallback(() => setAberta(null), [])
   const atual = NAV.find((n) => n.id === tela)!.grupo
-  const [ultima, setUltima] = useState<Record<string, Tela>>({})
-  if (ultima[atual] !== tela) setUltima({ ...ultima, [atual]: tela })
   return (
-    <aside className="lado">
-      <div className="lado-marca"><Marca altura={26} /><span>Planejamento econômico</span></div>
-      <div className="areas" role="group" aria-label="Áreas">
-        {GRUPOS.map((g) => {
-          const doGrupo = NAV.filter((n) => n.grupo === g), abertas = doGrupo.filter((n) => n.acesso(usuario.perfil))
-          const destino = abertas.find((n) => n.id === ultima[g]) ?? abertas[0]
-          return (
-            <div key={g}>
-              <button className="area-b" disabled={!destino} aria-pressed={g === atual} onClick={() => irPara(destino.id)}><Icone n={ICONE_AREA[g]} tam={20} />{g}<Icone n={g === atual ? 'chevD' : 'chevR'} tam={15} /></button>
-              {g === atual && <nav className="telas" aria-label="Telas da área">{doGrupo.map((n) => <ItemTela key={n.id} id={n.id} />)}</nav>}
-            </div>)
-        })}
-      </div>
-      <p className="lado-pe">{DEMO}</p>
-    </aside>)
+    <div className="areas" role="group" aria-label="Áreas">
+      {GRUPOS.map((g) => {
+        const telas = NAV.filter((n) => n.grupo === g), alguma = telas.some((n) => n.acesso(usuario.perfil))
+        return (
+          <div key={g}>
+            <button className="area-b" disabled={!alguma && g !== atual} data-atual={g === atual || undefined} aria-expanded={aberta === g} onClick={() => setAberta(aberta === g ? null : g)}>{g}<Icone n="chevD" tam={12} /></button>
+            {aberta === g && <Suspenso classe="area-p" fechar={fechar}><nav aria-label={`Telas de ${g}`} className={telas.length > 6 ? 'duas' : ''}>{telas.map((n) => <ItemTela key={n.id} id={n.id} aoEscolher={fechar} />)}</nav></Suspenso>}
+          </div>)
+      })}
+    </div>)
 }
 
 function Avisos({ aberta, fechar }: { aberta: boolean; fechar: () => void }) {
@@ -182,11 +186,11 @@ function Paleta({ fechar }: { fechar: () => void }) {
 
 function Casca() {
   const { tela, usuario, usuarios, trocarUsuario, versao, estado, trocarVersao, tema, alternarTema, letrasGrandes, alternarLetras, avisos, podeDesfazer, rotuloDesfazer, desfazer, agora, calculando } = useApp()
-  const [menu, setMenu] = useState(false), [paleta, setPaleta] = useState(false), [sino, setSino] = useState(false), [guia, setGuia] = useState(false), [eu, setEu] = useState(false)
+  const [menu, setMenu] = useState(false), [paleta, setPaleta] = useState(false), [sino, setSino] = useState(false), [guia, setGuia] = useState(false), [eu, setEu] = useState(false), [conta, setConta] = useState(false)
   const pendentes = tarefasDe(estado, usuario, agora()).length
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      const campo = (e.target as HTMLElement | null)?.closest('input, textarea, select')
+      const campo = (e.target as HTMLElement | null)?.closest('input, textarea, [role="combobox"]')
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaleta(true) }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !campo) { e.preventDefault(); desfazer() }
     }
@@ -210,40 +214,44 @@ function Casca() {
   }, [])
   const [telaMenu, setTelaMenu] = useState(tela)
   if (telaMenu !== tela) { setTelaMenu(tela); setMenu(false) } // o botão Voltar também fecha o menu
-  // Perfil, letras e tema: na barra do topo no computador; no celular ficam no menu, para o topo caber em uma linha.
+  const fechaConta = useCallback(() => setConta(false), [])
+  // Perfil, letras e tema: no painel da conta no computador; no celular ficam na folha do menu.
   const ajustes = (
-    <>
-      <button className="btn btn-guia" onClick={() => { setMenu(false); setGuia(true) }} aria-label="Roteiro de demonstração" title="Roteiro de demonstração"><Icone n="guia" /></button>
-      <button className="btn btn-eu" onClick={() => { setMenu(false); setEu(true) }} aria-label="Meu perfil" title="Meu perfil e preferências"><Avatar nome={usuario.nome} tam={32} /></button>
-      <label className="campo topo-campo topo-user"><span className="rot-topo">Ver como</span>
-        <select value={usuario.id} onChange={(e) => { trocarUsuario(e.target.value); window.scrollTo({ top: 0 }) }} aria-label="Ver como">
+    <div className="ajustes">
+      <label className="campo topo-user"><span>Ver como</span>
+        <Seletor value={usuario.id} onChange={(e) => { trocarUsuario(e.target.value); window.scrollTo({ top: 0 }) }} aria-label="Ver como">
           {usuarios.filter((u) => !u.inativo).map((u) => <option key={u.id} value={u.id}>{u.nome} · {NOME_PERFIL[u.perfil]}</option>)}
-        </select>
+        </Seletor>
       </label>
-      <button className="btn btn-letras" onClick={alternarLetras} aria-pressed={letrasGrandes} aria-label="Letras maiores" title={letrasGrandes ? 'Voltar as letras ao tamanho normal' : 'Aumentar letras e botões'}><span aria-hidden="true" className="ic-letras">A<span>A</span></span></button>
-      <button className="btn btn-tema" onClick={alternarTema} aria-label={tema === 'claro' ? 'Tema escuro' : 'Tema claro'}><Icone n={tema === 'claro' ? 'lua' : 'sol'} /></button>
-    </>
+      <button className="nav" onClick={() => { setMenu(false); setConta(false); setEu(true) }}><Icone n="usuario" tam={20} />Meu perfil</button>
+      <button className="nav" onClick={alternarLetras} aria-pressed={letrasGrandes}><Icone n="busca" tam={20} />Letras maiores</button>
+      <button className="nav" onClick={alternarTema}><Icone n={tema === 'claro' ? 'lua' : 'sol'} tam={20} />{tema === 'claro' ? 'Tema escuro' : 'Tema claro'}</button>
+      <button className="nav" onClick={() => { setMenu(false); setConta(false); setGuia(true) }}><Icone n="guia" tam={20} />Roteiro de demonstração</button>
+      <p>{DEMO}</p>
+    </div>
   )
   const Tela = TELAS[tela]
   const acesso = NAV.find((n) => n.id === tela)?.acesso(usuario.perfil) ?? false
   return (
     <div className="app">
       <a className="pular" href="#conteudo" onClick={(e) => { e.preventDefault(); document.getElementById('conteudo')?.focus() }}>Pular para o conteúdo</a>
-      <Gaveta aberta={menu} aoFechar={() => setMenu(false)} titulo="Menu" esquerda><Menu aoEscolher={() => setMenu(false)} /><div className="gaveta-ajustes">{ajustes}</div></Gaveta>
-      <header className="topo">
-        <button className="btn menu-btn" aria-label="Abrir menu" onClick={() => setMenu(true)}><Icone n="menu" /></button>
-        <label className="campo topo-campo topo-versao"><span className="rot-topo">Versão</span>
-          <select value={versao.id} onChange={(e) => trocarVersao(e.target.value)} aria-label="Versão">{estado.versoes.map((v) => <option key={v.id} value={v.id}>{v.nome}</option>)}</select>
-        </label>
-        <span className="topo-sit">{versao.situacao}</span>
+      <Gaveta aberta={menu} aoFechar={() => setMenu(false)} titulo="Menu" folha><Menu aoEscolher={() => setMenu(false)} />{ajustes}</Gaveta>
+      <header className="barra">
+        <button className="topo-b menu-btn" aria-label="Abrir menu" onClick={() => setMenu(true)}><Icone n="menu" tam={22} /></button>
+        <span className="topo-marca"><Marca altura={22} /></span>
+        <Areas />
         <span className="esp" />
         {calculando && <span className="calculando-chip area-calc" role="status"><span className="girando" aria-hidden="true" />Calculando</span>}
-          <button className="btn btn-undo" onClick={desfazer} disabled={!podeDesfazer} aria-label={podeDesfazer ? 'Desfazer' : 'Nada para desfazer'} aria-describedby={podeDesfazer ? 'o-que-desfaz' : undefined} title={podeDesfazer ? `Desfazer: ${rotuloDesfazer} (Ctrl Z)` : 'Nada para desfazer'}><Icone n="desfazer" /><span id="o-que-desfaz" hidden>{rotuloDesfazer}</span></button>
-          <button className="btn btn-busca" onClick={() => setPaleta(true)} aria-label="Buscar (Ctrl K)"><Icone n="busca" /><span className="muted rot-busca">Buscar ou perguntar</span><kbd className="chip dica-teclado">Ctrl K</kbd></button>
-          <button className="btn btn-sino" onClick={() => setSino(true)} aria-label={`Avisos e pendências${pendentes ? `: ${pendentes}` : ''}`} style={{ position: 'relative' }}><Icone n="sino" />{pendentes > 0 && <span className="selo">{pendentes}</span>}</button>
-          {ajustes}
+        <Seletor className="topo-versao" value={versao.id} onChange={(e) => trocarVersao(e.target.value)} aria-label="Versão">{estado.versoes.map((v) => <option key={v.id} value={v.id}>{v.nome}</option>)}</Seletor>
+        <span className="topo-sit">{versao.situacao}</span>
+        <button className="topo-b btn-undo" onClick={desfazer} disabled={!podeDesfazer} aria-label={podeDesfazer ? 'Desfazer' : 'Nada para desfazer'} aria-describedby={podeDesfazer ? 'o-que-desfaz' : undefined} title={podeDesfazer ? `Desfazer: ${rotuloDesfazer} (Ctrl Z)` : 'Nada para desfazer'}><Icone n="desfazer" tam={20} /><span id="o-que-desfaz" hidden>{rotuloDesfazer}</span></button>
+        <button className="topo-b btn-busca" onClick={() => setPaleta(true)} aria-label="Buscar (Ctrl K)" title="Buscar uma tela ou perguntar um número (Ctrl K)"><Icone n="busca" tam={20} /></button>
+        <button className="topo-b btn-sino" onClick={() => setSino(true)} aria-label={`Avisos e pendências${pendentes ? `: ${pendentes}` : ''}`}><Icone n="sino" tam={20} />{pendentes > 0 && <span className="selo">{pendentes}</span>}</button>
+        <div className="conta">
+          <button className="topo-b" aria-expanded={conta} aria-label={`Conta de ${usuario.nome}`} title={`${usuario.nome} · ${NOME_PERFIL[usuario.perfil]}`} onClick={() => setConta(!conta)}><Avatar nome={usuario.nome} tam={32} /></button>
+          {conta && <Suspenso classe="conta-p" fechar={fechaConta}><div className="eu"><Avatar nome={usuario.nome} tam={40} /><div><b>{usuario.nome}</b><span className="muted">{NOME_PERFIL[usuario.perfil]}</span></div></div>{ajustes}</Suspenso>}
+        </div>
       </header>
-      <Areas />
         <main className="pagina" id="conteudo" tabIndex={-1}>
           {!acesso ? <Aviso tom="neg"><b>Sem acesso.</b> O perfil {NOME_PERFIL[usuario.perfil]} não acessa este módulo (RNF-01).</Aviso>
             : Tela ? <Tela /> : <Pendente id={tela} />}

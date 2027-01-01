@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { CENTROS_DE_CUSTO, NOME_CC, NOME_PERFIL } from '../../dominio/usuarios'
 import { ACOES, pode, salvarUsuario, type Acao, type Perfil, type Usuario } from '../../gestao/gestao'
 import { Avatar } from '../Avatar'
-import { Cabecalho, Gaveta, Icone } from '../comp'
+import { Cabecalho, Gaveta, Icone, Seletor } from '../comp'
 import { dataHora } from '../format'
 import { NAV, useApp, type Tela } from '../store'
 
@@ -45,7 +45,7 @@ export function TelaUsuarios() {
       <Gaveta aberta={!!ed} aoFechar={() => setEd(null)} titulo={novo ? 'Novo usuário' : 'Editar usuário'}>
         {ed && <form className="meu-form" onSubmit={(e) => { e.preventDefault(); salvar(ed, novo ? 'Usuário criado.' : 'Usuário atualizado.') }}>
           <label className="campo"><span className="rotulo">Nome</span><input value={ed.nome} onChange={(e) => setEd({ ...ed, nome: e.target.value })} /></label>
-          <label className="campo"><span className="rotulo">Perfil</span><select value={ed.perfil} onChange={(e) => setEd({ ...ed, perfil: e.target.value as Perfil })}>{PERFIS.map((p) => <option key={p} value={p}>{NOME_PERFIL[p]}</option>)}</select><small>{PAPEL[ed.perfil]}</small></label>
+          <label className="campo"><span className="rotulo">Perfil</span><Seletor value={ed.perfil} onChange={(e) => setEd({ ...ed, perfil: e.target.value as Perfil })}>{PERFIS.map((p) => <option key={p} value={p}>{NOME_PERFIL[p]}</option>)}</Seletor><small>{PAPEL[ed.perfil]}</small></label>
           {usaCC && <fieldset className="ccs"><legend>Centros de custo</legend>{CENTROS_DE_CUSTO.map((c) => <label key={c.cc} className="base"><input type="checkbox" checked={ed.ccs.includes(c.cc)} onChange={(e) => setEd({ ...ed, ccs: e.target.checked ? [...ed.ccs, c.cc].sort() : ed.ccs.filter((x) => x !== c.cc) })} />{c.cc} {c.nome}</label>)}</fieldset>}
           <div><h3 style={{ marginBottom: 8 }}>O que este perfil pode fazer</h3><Permissoes perfil={ed.perfil} /></div>
           <button className="btn prim" type="submit">{novo ? 'Criar usuário' : 'Salvar'}</button>
@@ -64,7 +64,7 @@ export function MeuPerfil({ aberta, fechar }: { aberta: boolean; fechar: () => v
       <div className="eu"><Avatar nome={usuario.nome} tam={64} /><div><b>{usuario.nome}</b><span>{NOME_PERFIL[usuario.perfil]}</span><span className="muted">{ccsDe(usuario)}</span></div></div>
       <p>{PAPEL[usuario.perfil]}</p>
       <section><h3>Preferências</h3>
-        <label className="campo"><span className="rotulo" style={{ minHeight: 0 }}>Tela que abre primeiro</span><select value={telaInicial} onChange={(e) => definirTelaInicial(e.target.value as Tela)}>{NAV.filter((n) => n.acesso(usuario.perfil)).map((n) => <option key={n.id} value={n.id}>{n.rotulo}</option>)}</select></label>
+        <label className="campo"><span className="rotulo" style={{ minHeight: 0 }}>Tela que abre primeiro</span><Seletor value={telaInicial} onChange={(e) => definirTelaInicial(e.target.value as Tela)}>{NAV.filter((n) => n.acesso(usuario.perfil)).map((n) => <option key={n.id} value={n.id}>{n.rotulo}</option>)}</Seletor></label>
         <label className="base"><input type="checkbox" checked={tema === 'escuro'} onChange={alternarTema} />Tema escuro</label>
         <label className="base"><input type="checkbox" checked={letrasGrandes} onChange={alternarLetras} />Letras e botões maiores</label></section>
       <section><h3>O que você pode fazer</h3><Permissoes perfil={usuario.perfil} /></section>
