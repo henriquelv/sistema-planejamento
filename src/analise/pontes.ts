@@ -55,7 +55,7 @@ export function nosDoPlano(plano: Plano, ano: number, origem?: Plano): No[] {
   // Na ordem em que a conta é lida: no celular os nós viram uma lista com os sinais.
   return [
     no('trafego', 'Tráfego por dia', 'vdm', 'premissas', 0, 0.5, 'receita', { valor: fmt(s.vdm[ano]), unidade: 'veíc.', grupo: 'Receita' }),
-    no('tarifa', 'Tarifa leve', 'tarifa', 'premissas', 0, 1.5, 'receita', { valor: fmt(s.tarifa[ano], 2), unidade: 'R$ em dez', sinal: '×' }),
+    no('tarifa', 'Tarifa leve, dez.', 'tarifa', 'premissas', 0, 1.5, 'receita', { valor: fmt(s.tarifa[ano], 2), unidade: 'R$', sinal: '×' }),
     no('receita', 'Receita bruta', 'receita', 'receita', 1, 1, 'ebitda', fecha), no('tributos', 'Tributos', 'tributos', 'dre', 1, 3, 'ebitda', saida),
     no('pessoal', 'Folha', 'pessoal', 'folha', 0, 4, 'custos', { saida: true, grupo: 'Custos' }), no('operacao', 'Opex', 'operacao', 'opex', 0, 5, 'custos', soma), no('contratuais', 'Contratuais', 'contratuais', 'opex', 0, 6, 'custos', soma),
     no('custos', 'Custos', 'custos', 'mapa', 1, 5, 'ebitda', { saida: true, ...fecha }),

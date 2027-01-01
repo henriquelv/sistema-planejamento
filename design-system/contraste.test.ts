@@ -18,7 +18,7 @@ const sobre = (v: string, fundo: Rgb): Rgb => { const { c, a } = ler(v); return 
 
 // Texto pede 4,5:1. Borda de controle, foco e marca de gráfico pedem 3:1.
 const TEXTO: [string, string[]][] = [
-  ['texto', ['fundo', 'sup', 'sup-2']], ['texto-2', ['fundo', 'sup', 'sup-2']], ['acao-texto', ['acao', 'acao-aperta']], ['acao-2', ['sup', 'acao-2-aperta']],
+  ['texto', ['fundo', 'sup', 'sup-2', 'vidro-solido']], ['texto-2', ['fundo', 'sup', 'sup-2', 'vidro-solido']], ['acao-texto', ['acao', 'acao-aperta']], ['acao-2', ['sup', 'acao-2-aperta']],
   ['sel-texto', ['sel']], ['perigo-texto', ['perigo', 'perigo-aperta']], ['dif-bom', ['sup', 'sup-2']], ['dif-ruim', ['sup', 'sup-2']],
   ['ok-texto', ['ok']], ['nao-texto', ['nao']], ['trava-texto', ['trava']],
 ]
