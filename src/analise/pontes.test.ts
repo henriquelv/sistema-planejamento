@@ -1,13 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { premissasDemo } from '../dominio/demo'
 import { calcularPlano, gerarRealizado } from '../dominio/plano'
-import { fechar, nosDoPlano, ponteEbitda, resumoAnual } from './pontes'
+import { fechar, nosDoPlano, ponteEbitda, reparteDaReceita, resumoAnual } from './pontes'
 import { BALANCO, DRE, FLUXO, PARTES, partesDe, serieAnual, serieMensal } from './relatorio'
 
 const soma = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0)
 const plano = calcularPlano({ ...premissasDemo(), meses: 36 })
 
 describe('Cascatas e árvore', () => {
+  it('a repartição da receita soma a receita, sem sobra escondida em "Outros"', () => {
+    for (const ano of [0, 1, 2]) {
+      const r = reparteDaReceita(plano, ano)
+      expect(soma(r.partes.map((p) => p.valor))).toBeCloseTo(soma(plano.resultado.dre.DRE100.slice(ano * 12, ano * 12 + 12)), 4)
+      expect(r.partes.some((p) => p.rotulo === 'Outros')).toBe(false)
+    }
+  })
+
   it('a cascata do EBITDA orçado ao real fecha com o real, sem "Outros"', () => {
     const real = gerarRealizado(plano.premissas, 12, 6)
     const e = ponteEbitda(plano, real, 0, 6, 'Orçado', 'Real')

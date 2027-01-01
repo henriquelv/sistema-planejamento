@@ -65,8 +65,8 @@ export function acompanhar(plano: Plano, real: Plano, mesCorte: number, op: { ma
     }
     const capt = anosDe(plano.resultado.captacaoAutomatica, 'soma'), i = capt.findIndex((v) => v > 0.5)
     if (i >= 0) {
-      const anos = capt.filter((v) => v > 0.5).length
-      saida.push({ tom: 'atencao', titulo: `Caixa precisa de ${reais(soma(capt))} de captação`, texto: `Para manter o caixa mínimo de ${reais(plano.premissas.caixaMinimo)}, a partir de ${a0 + i}, em ${anos} ${anos === 1 ? 'ano' : 'anos'}.`, impacto: soma(capt), tela: 'divida', macro: true })
+      const anos = capt.filter((v) => v > 0.5).length, fim = a0 + capt.findLastIndex((v) => v > 0.5), quando = anos === 1 ? `em ${fim}` : `entre ${a0 + i} e ${fim}`
+      saida.push({ tom: 'atencao', titulo: `Caixa precisa de ${reais(soma(capt))} de captação ${quando}`, texto: `Para manter o caixa mínimo de ${reais(plano.premissas.caixaMinimo)}, a partir de ${a0 + i}, em ${anos} ${anos === 1 ? 'ano' : 'anos'}.`, impacto: soma(capt), tela: 'divida', macro: true })
     }
     const pracas = plano.premissas.pracas.map((p, k) => { const o = ac(plano.receitaPraca[k]), r = ac(real.receitaPraca[k] ?? []); return { nome: p.nome, o, d: r - o } }).sort((x, y) => x.d - y.d)
     const pior = pracas[0]
