@@ -1,6 +1,6 @@
 # Entrega: situação, cobertura e pendências
 
-> A interface foi retirada desta pasta e está na marca `interface-completa` do git. O que este documento diz sobre telas vale para aquela versão; os cálculos, regras e análises continuam aqui. O que vem a seguir está em [roteiro.md](roteiro.md), e a aparência das telas, no [sistema de design](../design-system/README.md).
+> Este documento descreve a primeira interface, que está na marca `interface-completa` do git. As telas atuais são outras, feitas com o sistema de design, e estão em [telas.md](telas.md); os cálculos, regras e análises continuam os mesmos. O que vem a seguir está em [roteiro.md](roteiro.md), e a aparência das telas, no [sistema de design](../design-system/README.md).
 
 Valores em R$ mil. Todas as regras citadas vêm do documento "Documentação do sistema de planejamento".
 

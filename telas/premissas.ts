@@ -1,19 +1,22 @@
 // Premissas: cada valor que alimenta o plano. Muda no lugar, recalcula na hora, mostra o efeito e oferece Desfazer.
 import { calcularPlano } from '../src/dominio/plano'
-import type { Premissas } from '../src/dominio/premissas'
+import type { CodigoTributo, Premissas } from '../src/dominio/premissas'
 import { reais } from '../src/analise/alertas'
-import { anoMesLegivel, fmt, lerNumero, nomeMes, semQuebra } from '../src/analise/format'
+import { fmt, fmtPct, lerNumero, nomeMes, semQuebra } from '../src/analise/format'
 import { desfazerAlteracao, pode } from '../src/gestao/gestao'
+import { colunas, type Coluna } from '../design-system/graficos'
 import { ic } from '../design-system/icones'
 import { abas, campo, el, esc, folha, seletor, situacao } from '../design-system/pecas'
 import type { App } from './app'
-import { $, num } from './blocos'
-import { valorDe, type Contas } from './contas'
-import { camposDe, frase, gravarPremissas, GRUPOS, mediaDaConta, mudarCampo, nomeCC, orcarConta, textoDo, trava, type Campo, type Grupo } from './regras'
+import { $, mi, num } from './blocos'
+import { nomeDe, valorDe, type Contas } from './contas'
+import { adiarObra, anoAAno, camposDe, frase, gravarPremissas, GRUPOS, lerMes, mediaDaConta, mesBr, mudarAliquota, mudarAnos, mudarCampo, nomeCC, orcarConta, textoDo, tirarVigencia, trava, type Campo, type Grupo } from './regras'
 
 const soma = (v: readonly number[]) => v.reduce((a, b) => a + b, 0)
-const dosCentros = (c: Contas) => soma(c.plano.detalheCustos.filter((d) => c.ccs.includes(d.cc)).map((d) => soma(d.valores.slice(0, 12))))
+const dosCentros = (c: Contas, ano = 0) => soma(c.plano.detalheCustos.filter((d) => c.ccs.includes(d.cc)).map((d) => soma(d.valores.slice(ano * 12, ano * 12 + 12))))
 const muda = (nome: string, v: number) => (Math.abs(v) < 0.5 ? '' : `${nome} ${v > 0 ? 'sobe' : 'cai'} ${semQuebra(reais(Math.abs(v)))}`)
+type Celula = string | HTMLElement
+type Secao = { secao: string; total: string; /** Coluna em que o total cai. */ na: number }
 /** O que a mudança fez: no 1º ano, e só se ele não mexeu, no plano inteiro. */
 function efeito(a: Contas, b: Contas): string {
   if (!a.macro) return muda(`o custo dos seus centros em ${a.ano0}`, dosCentros(b) - dosCentros(a)) || `o custo de ${a.ano0} não muda`
@@ -21,14 +24,25 @@ function efeito(a: Contas, b: Contas): string {
   return junta([muda(`EBITDA de ${a.ano0}`, d('DRE910', 0, 12)), muda('caixa de dezembro', d('saldoFinal', 0, 12))]) || (junta([muda(`EBITDA em ${n / 12} anos`, d('DRE910', 0, n)), muda('caixa final', d('saldoFinal', 0, n))]) || 'nenhum resultado muda')
 }
 
-let grupo: Grupo = 'receita'
+/** O plano de cada versão como estava quando a pessoa chegou: é o contorno que mostra o que ela mudou. */
+const aoAbrir = new Map<string, Contas>()
+let grupo: Grupo = 'receita', serieViva: 'ebitda' | 'caixa' = 'ebitda'
 export function telaPremissas(app: App, s: HTMLElement) {
   const area = app.u.perfil === 'areas', grupos = (Object.keys(GRUPOS) as Grupo[]).filter((g) => !area || g === 'pessoas' || g === 'custos'), visivel = (cc?: string) => !cc || app.c.ccs.includes(cc)
   if (!grupos.includes(grupo)) grupo = grupos[0]
   s.append(app.cabeca('Premissas'))
 
-  const p = el(`<div class="rm-painel premissas"><div class="sub dem"><div id="p-grupos"></div><dl class="saldo" aria-live="polite"></dl></div><div id="p-trava"></div></div>`), corpo = el('<div class="g" id="p-corpo"></div>')
-  const resumo = () => { const c = app.c; $('.saldo', p).innerHTML = (area ? [[`Seus centros em ${c.ano0}`, dosCentros(c)]] : [[`EBITDA de ${c.ano0}`, valorDe(c.plano, 'DRE910', 0, 12)], ['Caixa em dezembro', valorDe(c.plano, 'saldoFinal', 0, 12)]] as const).map(([n, v]) => `<div><dt>${n}</dt><dd>${num(v as number)}</dd></div>`).join('') }
+  const vivo = el(`<div class="rm-painel vivo" data-superficie="azul"><div class="esq"><dl class="saldo" aria-live="polite"></dl><p class="t-legenda" id="p-leg"></p></div><div class="dir"><div id="p-serie"></div><div id="p-graf"></div></div></div>`), p = el('<div class="premissas"><div id="p-grupos"></div><div id="p-trava"></div></div>'), corpo = el('<div class="g" id="p-corpo"></div>')
+  // O efeito de cada mudança aparece aqui na hora: cheio é como está, contorno é como estava.
+  const antes = aoAbrir.get(app.v.id) ?? app.c; aoAbrir.set(app.v.id, antes)
+  const porAnoDe = (c: Contas) => Array.from({ length: Math.floor(c.plano.meses / 12) }, (_, i) => (area ? dosCentros(c, i) : valorDe(c.plano, serieViva === 'ebitda' ? 'DRE910' : 'saldoFinal', i * 12, i * 12 + 12)))
+  const pontos = (): Coluna[] => { const a = porAnoDe(antes); return porAnoDe(app.c).map((v, i) => ({ rotulo: String(app.c.ano0 + i), valor: v, base: a[i], natureza: 'projetado' })) }
+  const resumo = () => {
+    const c = app.c, linhas: [string, (x: Contas) => number][] = area ? [[`Custo orçado dos seus centros em ${c.ano0}`, (x) => dosCentros(x)]] : [[`EBITDA orçado de ${c.ano0}`, (x) => valorDe(x.plano, 'DRE910', 0, 12)], [`Caixa em dezembro de ${c.ano0}`, (x) => valorDe(x.plano, 'saldoFinal', 0, 12)]]
+    $('.saldo', vivo).innerHTML = linhas.map(([n, f]) => { const d = f(c) - f(antes); return `<div><dt>${n}</dt><dd class="t-indicador">${num(f(c))}</dd><dd class="t-rotulo">${Math.abs(d) < 0.5 ? '' : `${d > 0 ? '+' : ''}${mi(d)} desde que você abriu`}</dd></div>` }).join('')
+    redesenhar?.(pontos()); pesoDosTributos?.()
+  }
+  let redesenhar: ((n: Coluna[]) => void) | undefined, pesoDosTributos: (() => void) | undefined
 
   /** Grava pelo caminho do perfil, diz o efeito e guarda a volta. */
   const gravar = (nova: Premissas, cc: string | undefined, descricao: string, antes: string, depois: string, quieto: boolean) => {
@@ -39,41 +53,100 @@ export function telaPremissas(app: App, s: HTMLElement) {
   }
   const motivoDe = (c: { grupo: Grupo; cc?: string; lanca?: boolean }) => trava(app.e, app.v, app.u, { grupo: c.grupo, cc: c.lanca ? c.cc : undefined }, app.agora())
   const entrada = (c: Campo, classe: string) => {
-    const k = campo({ rotulo: c.nome, valor: textoDo(c, app.v.premissas), numero: true, travado: !!motivoDe(c), ...(c.un.startsWith('R$') ? { antes: 'R$', unidade: c.un.slice(3) } : { unidade: c.un }), aoMudar: (t) => {
+    const k = campo({ rotulo: c.nome, valor: textoDo(c, app.v.premissas), numero: true, travado: !!motivoDe(c), ...(c.un.startsWith('R$') ? { antes: 'R$', unidade: c.un.slice(3) } : { unidade: c.id.startsWith('regra:') ? '% da receita' : c.un }), aoMudar: (t) => {
       try { const r = mudarCampo(app.v.premissas, c, t); if (r.antes !== r.depois) gravar(r.premissas, c.lanca ? c.cc : undefined, c.nome, r.antes, r.depois, true); k.por(textoDo(c, app.v.premissas)) } catch (x) { return frase(x) }
     } })
     k.raiz.classList.add(classe)
     return k.raiz
   }
   const mesDoReajuste = (c: Campo) => { const r = el(`<div class="rm-campo linha-campo"><span class="nome">${esc(c.nome)}</span></div>`); r.append(seletor({ rotulo: c.nome, valor: String(c.ler(app.v.premissas)), travado: !!motivoDe(c), opcoes: Array.from({ length: 12 }, (_, i) => ({ v: String(i + 1), nome: nomeMes(i) })), aoMudar: (v) => app.tentar(() => { const q = app.v.premissas, r2 = mudarCampo(q, c, v); gravar(r2.premissas, undefined, c.nome, nomeMes(c.ler(q) - 1), nomeMes(Number(v) - 1), true) }) })); return r }
-  const bloco = (nome: string, cs: Campo[]) => { const b = el(`<div class="rm-painel"><h2 class="t-destaque">${esc(nome)}</h2><div class="campos"></div></div>`); $('.campos', b).append(...cs.map((c) => (c.id === 'mesReajuste' ? mesDoReajuste(c) : entrada(c, 'linha-campo')))); return b }
-  /** Tabela com campos nas células; cada célula recebe um elemento pronto ou texto. */
-  const tabela = (titulo: string, cab: string[], linhas: (string | HTMLElement)[][], nota = '') => {
-    const t = el(`<div class="rm-painel"><h2 class="t-destaque">${esc(titulo)}</h2><div class="rm-rola"><table class="rm-tabela editavel"><thead><tr>${cab.map((x) => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody></tbody></table></div>${nota ? `<p class="t-legenda t-2">${esc(nota)}</p>` : ''}</div>`)
-    $('tbody', t).append(...linhas.map((l) => { const r = document.createElement('tr'); l.forEach((x, i) => { const q = document.createElement(i ? 'td' : 'th'); if (!i) q.scope = 'row'; q.append(x); r.append(q) }); return r }))
+  const bloco = (nome: string, cs: Campo[]) => { const b = el(`<div class="rm-painel"><h2 class="t-destaque">${esc(nome)}</h2><div class="campos"></div></div>`); $('.campos', b).append(...cs.map((c) => (c.id === 'mesReajuste' ? mesDoReajuste(c) : entrada(c, 'linha-campo'))))
+    const mais = [...(anoAAno(app.v.premissas)[nome] ?? []).map((x) => botao(`${x.nome}${quantos(app.v.premissas.porAno?.[x.chave]) ? ` (${quantos(app.v.premissas.porAno?.[x.chave])})` : ''}`, () => porAno(x))), ...(nome === 'Tráfego' ? [botao('Mês a mês', sazonalidade, 'Tráfego mês a mês')] : [])]
+    if (mais.length) { const l = el('<div class="linha series"></div>'); l.append(...mais); b.append(l) }
+    return b }
+  /** Tabela com campos nas células. Seção junta as linhas de um centro de custo com o subtotal; no celular cada linha vira um bloco com os nomes das colunas. */
+  const tabela = (titulo: string, cab: string[], linhas: (Celula[] | Secao)[], nota = '') => {
+    const t = el(`<div class="rm-painel"><h2 class="t-destaque">${esc(titulo)}</h2><div class="rm-rola"><table class="rm-tabela editavel empilha"><thead><tr>${cab.map((x) => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody></tbody></table></div>${nota ? `<p class="t-legenda t-2">${esc(nota)}</p>` : ''}</div>`)
+    $('tbody', t).append(...linhas.map((l) => {
+      if (!Array.isArray(l)) return el(`<tr class="grupo"><th scope="colgroup" colspan="${l.na}">${esc(l.secao)}</th><td><b>${esc(l.total)}</b></td>${l.na < cab.length - 1 ? `<td colspan="${cab.length - 1 - l.na}"></td>` : ''}</tr>`)
+      const r = document.createElement('tr')
+      r.append(...l.map((x, i) => { const q = document.createElement(i ? 'td' : 'th'); if (i) q.dataset.nome = cab[i]; else q.scope = 'row'; q.append(x); return q }))
+      return r
+    }))
     return t
   }
+  /** Junta as linhas por centro de custo, com o orçado do ano em cada um. */
+  const porCentro = <T extends { cc: string }>(itens: T[], linha: (x: T) => Celula[], total: (cc: string) => number, coluna: number) => [...new Set(itens.map((x) => x.cc))].sort().flatMap((cc): (Celula[] | Secao)[] => [{ secao: nomeCC(cc), total: semQuebra(reais(total(cc))), na: coluna }, ...itens.filter((x) => x.cc === cc).map(linha)])
 
+  /** Uma série em uma folha: um campo por mês ou por ano, e vazio segue o padrão escrito no campo. */
+  const serie = (o: { titulo: string; topo: string; nomes: string[]; valores: (string | undefined)[]; dicas: string[]; un?: string; motivo: string | null; limpar: string; /** Frase com o total, refeita a cada tecla. */ total?: (vs: (number | null)[]) => string; justificativa?: { dica: string; valor: string }; aoGravar: (vs: (number | null)[], porque: string) => () => void }) => {
+    const f = folha(o.titulo, `${o.topo}${o.motivo ? `<p class="linha t-rotulo">${situacao('bloqueado')}${esc(o.motivo)}</p>` : ''}<div class="g meses"></div><div class="bloco" id="por-mes"></div>`, app.raiz)
+    const ms = o.nomes.map((n, i) => campo({ rotulo: n, valor: o.valores[i] ?? '', dica: o.dicas[i], unidade: o.un, numero: true, travado: !!o.motivo })), j = o.justificativa && campo({ rotulo: 'Justificativa', dica: o.justificativa.dica, valor: o.justificativa.valor, linhas: 2, travado: !!o.motivo }), erro = el('<p class="erro-folha" role="alert" hidden></p>'), pe = $('#por-mes', f)
+    $('.meses', f).append(...ms.map((m) => m.raiz)); if (j) pe.append(j.raiz)
+    const ler = () => ms.map((m) => (m.texto() ? lerNumero(m.texto().replace('%', '')) ?? undefined : null))
+    if (o.total) { const t = el('<p class="t-destaque" aria-live="polite"></p>'), somar = () => { const v = ler(); t.textContent = v.includes(undefined) ? 'Há um número inválido.' : semQuebra(o.total!(v as (number | null)[])) }; $('.meses', f).after(t); ms.forEach((m) => m.entrada.addEventListener('input', somar)); f.addEventListener('click', () => queueMicrotask(somar)); somar() }
+    if (o.motivo) return
+    const b = el<HTMLButtonElement>(`<button type="button" class="rm-bt">${ic('salvar', 18)}Gravar</button>`), limpa = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro">${o.limpar}</button>`), botoes = el('<div class="linha"></div>')
+    limpa.onclick = () => { ms.forEach((m) => m.por('')); j?.por('') }
+    b.onclick = () => {
+      const vs = ms.map((m) => (m.texto() ? lerNumero(m.texto().replace('%', '')) : undefined)), ruim = vs.indexOf(null)
+      ms.forEach((m) => m.erro()); erro.hidden = true
+      if (ruim >= 0) { ms[ruim].erro('Número inválido.'); ms[ruim].entrada.focus(); return }
+      try { const grava = o.aoGravar(vs.map((v) => v ?? null), j?.texto() ?? ''); f.close(); grava() } catch (x) { erro.hidden = false; erro.innerHTML = ic('recusado', 16) + esc(frase(x)); (j ?? ms[0]).entrada.focus() }
+    }
+    botoes.append(b, limpa); pe.append(erro, botoes)
+  }
+  const meses = Array.from({ length: 12 }, (_, i) => nomeMes(i)), anos = Array.from({ length: Math.floor(app.c.plano.meses / 12) }, (_, i) => String(app.c.ano0 + i))
   /** Os 12 meses de uma conta: vazio segue a média. */
   const porMes = (id: string) => {
-    const l = app.v.premissas.opex.find((x) => x.id === id)!, media = mediaDaConta(l), motivo = motivoDe({ grupo: 'custos', cc: l.cc, lanca: true }), limite = app.v.premissas.limiteDesvioOpex ?? 0.2
-    const f = folha(l.nome, `<div><p class="t-indicador">${num(media)}</p><p class="t-rotulo t-2">Média por mês, com reajuste de ${fmt(l.indice * 100, 1)}%. ${esc(nomeCC(l.cc))}</p></div>${motivo ? `<p class="linha t-rotulo">${situacao('bloqueado')}${esc(motivo)}</p>` : ''}<div class="g meses"></div><div class="bloco" id="por-mes"></div>`, app.raiz)
-    const ms = Array.from({ length: 12 }, (_, i) => campo({ rotulo: nomeMes(i), valor: l.manual?.[i] == null ? '' : fmt(l.manual[i], l.manual[i]! % 1 ? 1 : 0), dica: fmt(media), numero: true, travado: !!motivo })), j = campo({ rotulo: 'Justificativa', dica: `Obrigatória acima de ${fmt(limite * 100)}% da média`, valor: l.justificativa ?? '', linhas: 2, travado: !!motivo })
-    $('.meses', f).append(...ms.map((m) => m.raiz)); $('#por-mes', f).append(j.raiz)
-    if (motivo) return
-    const b = el<HTMLButtonElement>(`<button type="button" class="rm-bt">${ic('salvar', 18)}Gravar</button>`), limpa = el<HTMLButtonElement>('<button type="button" class="rm-bt neutro">Voltar todos para a média</button>'), pe = el('<div class="linha"></div>')
-    limpa.onclick = () => { ms.forEach((m) => m.por('')); j.por('') }
+    const l = app.v.premissas.opex.find((x) => x.id === id)!, media = mediaDaConta(l), limite = app.v.premissas.limiteDesvioOpex ?? 0.2
+    const ano = (x: Premissas) => soma(calcularPlano({ ...x, meses: 12 }).detalheCustos.find((d) => d.conta === l.conta && d.cc === l.cc)!.valores)
+    serie({
+      titulo: l.nome, topo: `<div><p class="t-indicador">${num(media)}</p><p class="t-rotulo t-2">Média por mês, com reajuste de ${fmt(l.indice * 100, 1)}%. ${esc(nomeCC(l.cc))}</p></div>`,
+      nomes: meses, valores: meses.map((_, i) => (l.manual?.[i] == null ? undefined : fmt(l.manual[i], l.manual[i]! % 1 ? 1 : 0))), dicas: meses.map(() => `média ${fmt(media)}`), total: (vs) => (vs.some((v) => v !== null && v < 0) ? 'O valor não pode ser negativo.' : `${reais(ano(orcarConta(app.v.premissas, id, vs, '-')))} em ${app.c.ano0}`), motivo: motivoDe({ grupo: 'custos', cc: l.cc, lanca: true }), limpar: 'Voltar todos para a média',
+      justificativa: { dica: `Obrigatória acima de ${fmt(limite * 100)}% da média`, valor: l.justificativa ?? '' },
+      aoGravar: (vs, porque) => {
+        const q = app.v.premissas, n = orcarConta(q, id, vs, porque)
+        return () => gravar(n, l.cc, l.nome, semQuebra(reais(ano(q))), semQuebra(reais(ano(n))), false)
+      },
+    })
+  }
+  const quantos = (v?: readonly (number | null)[]) => v?.filter((x) => x !== null).length ?? 0, resumoAnos = (v?: readonly (number | null)[]) => (quantos(v) ? `${quantos(v)} ${quantos(v) === 1 ? 'ano próprio' : 'anos próprios'}` : 'igual em todos os anos')
+  const porAno = ({ chave, nome, padrao, dec }: ReturnType<typeof anoAAno>[string][number]) => {
+    const tem = app.v.premissas.porAno?.[chave]
+    serie({ titulo: nome, topo: `<p>Ano vazio usa o padrão de <b>${fmt(padrao * 100, dec)}%</b>.${chave === 'crescimentoVegetativo' ? ` ${app.c.ano0} é a base e não cresce.` : ''}</p>`, nomes: anos, valores: anos.map((_, i) => (tem?.[i] == null ? undefined : fmt(tem[i]! * 100, dec))), dicas: anos.map(() => fmt(padrao * 100, dec)), un: '%', motivo: motivoDe({ grupo }), limpar: 'Voltar todos ao padrão',
+      aoGravar: (vs) => { const fracao = vs.map((v) => (v === null ? null : v / 100)); if (fracao.some((v) => v !== null && (v < -0.5 || v > 2))) throw new Error('use valores de -50% a 200%'); const n = mudarAnos(app.v.premissas, chave, fracao); return () => gravar(n, undefined, nome, resumoAnos(tem), resumoAnos(fracao), false) } })
+  }
+  const sazonalidade = () => {
+    const tem = app.v.premissas.sazonalidade, media = (v: readonly number[]) => `${fmt((soma(v) / 12) * 100, 1)}%`
+    serie({ titulo: 'Tráfego mês a mês', topo: `<p>100% é um mês médio. A média dos 12 meses hoje é <b>${media(tem)}</b>; acima de 100%, o ano inteiro cresce.</p>`, nomes: meses, valores: tem.map((v) => fmt(v * 100, 1)), dicas: meses.map(() => '100'), un: '%', motivo: motivoDe({ grupo }), limpar: 'Todos os meses iguais',
+      aoGravar: (vs) => { const novo = vs.map((v) => (v ?? 100) / 100); if (novo.some((v) => v < 0 || v > 3)) throw new Error('use valores de 0% a 300%'); const n = { ...app.v.premissas, sazonalidade: novo }; calcularPlano(n); return () => gravar(n, undefined, 'Tráfego mês a mês', `média ${media(tem)}`, `média ${media(novo)}`, false) } })
+  }
+  /** As alíquotas de um imposto no tempo: a lei já cadastrada e a próxima mudança. */
+  const aliquotas = (cod: CodigoTributo) => {
+    const nome = nomeDe(cod), motivo = motivoDe({ grupo }), f = folha(nome, `${cod === 'DRE133' ? '<p>100% é a alíquota cheia de cada município. A reforma tributária reduz essa parte ano a ano.</p>' : ''}<ul class="rm-lista solta"></ul>`, app.raiz), c = f.lastElementChild!
+    const aplicar = (n: Premissas, antes: string, depois: string) => { f.close(); gravar(n, undefined, nome, antes, depois, false) }
+    $('ul', f).append(...app.v.premissas.vigencias[cod].map((x, i) => {
+      const l = el(`<li><div class="rm-linha parada"><span class="nome">${fmt(x.aliquota * 100, 2)}%<small class="t-legenda t-2">${x.fim ? `De ${esc(mesBr(x.inicio))} a ${esc(mesBr(x.fim))}` : `Desde ${esc(mesBr(x.inicio))}`}</small></span></div></li>`)
+      if (i && !motivo) { const b = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro pequeno" aria-label="Tirar a mudança de ${esc(mesBr(x.inicio))}">${ic('excluir', 16)}Tirar</button>`); b.onclick = () => app.tentar(() => aplicar(tirarVigencia(app.v.premissas, cod, x.inicio), `${fmt(x.aliquota * 100, 2)}% em ${mesBr(x.inicio)}`, 'sem essa mudança')); l.firstElementChild!.append(b) }
+      return l
+    }))
+    if (motivo) { c.append(el(`<p class="linha t-rotulo">${situacao('bloqueado')}${esc(motivo)}</p>`)); return }
+    const quando = campo({ rotulo: 'Muda a partir de', dica: 'mm/aaaa' }), quanto = campo({ rotulo: 'Nova alíquota', unidade: '%', numero: true }), b = el<HTMLButtonElement>(`<button type="button" class="rm-bt" style="justify-self:start">${ic('salvar', 18)}Gravar mudança</button>`), dois = el('<div class="g g2 dois"></div>')
     b.onclick = () => {
-      const vs = ms.map((m) => (m.texto() ? lerNumero(m.texto()) : undefined)), ruim = vs.indexOf(null)
-      ms.forEach((m) => m.erro()); j.erro()
-      if (ruim >= 0) { ms[ruim].erro('Número inválido.'); ms[ruim].entrada.focus(); return }
-      try {
-        const q = app.v.premissas, n = orcarConta(q, id, vs.map((v) => v ?? null), j.texto()), ano = (x: Premissas) => soma(calcularPlano({ ...x, meses: 12 }).detalheCustos.find((d) => d.conta === l.conta && d.cc === l.cc)!.valores)
-        const [a, d] = [ano(q), ano(n)]; gravarPremissas(app.e, app.v, app.u, l.cc, { agora: app.agora(), premissas: n, descricao: l.nome, antes: '', depois: '' })
-        f.close(); gravar(n, l.cc, l.nome, semQuebra(reais(a)), semQuebra(reais(d)), false)
-      } catch (x) { j.erro(frase(x)); j.entrada.focus() }
+      quando.erro(); quanto.erro(); const v = lerNumero(quanto.texto().replace('%', '')); let mes = ''
+      try { mes = lerMes(quando.texto()) } catch (x) { quando.erro(frase(x)); quando.entrada.focus(); return }
+      if (v === null || v < 0 || v > 100) { quanto.erro('Use um número de 0 a 100.'); quanto.entrada.focus(); return }
+      try { aplicar(mudarAliquota(app.v.premissas, cod, mes, v / 100), 'como estava', `${fmt(v, 2)}% a partir de ${mesBr(mes)}`) } catch (x) { quando.erro(frase(x)) }
     }
-    pe.append(b, limpa); $('#por-mes', f).append(pe)
+    dois.append(quando.raiz, quanto.raiz); c.append(dois, b)
+  }
+  const botao = (nome: string, aoTocar: () => void, rotulo = nome) => { const b = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro pequeno" aria-label="${esc(rotulo)}">${esc(nome)}</button>`); b.onclick = aoTocar; return b }
+  /** Entrada em operação: muda no lugar e leva as parcelas junto. */
+  const entradaObra = (classe: string) => {
+    const de = () => mesBr(app.v.premissas.investimentos.find((x) => x.classe === classe)!.entradaOperacao)
+    const k = campo({ rotulo: `${classe}, entra em operação`, valor: de(), numero: true, travado: !!motivoDe({ grupo }), aoMudar: (t) => { try { const antes = de(), n = adiarObra(app.v.premissas, classe, lerMes(t)); gravar(n, undefined, `${classe}, entrada em operação`, antes, mesBr(lerMes(t)), true); k.por(de()) } catch (x) { return frase(x) } } })
+    k.raiz.classList.add('celula', 'curta'); return k.raiz
   }
 
   const pintar = () => {
@@ -81,22 +154,36 @@ export function telaPremissas(app: App, s: HTMLElement) {
     const motivo = motivoDe({ grupo, cc: app.c.ccs[0], lanca: area })
     $('#p-trava', p).replaceChildren(...(motivo ? [el(`<p class="linha trava">${situacao('bloqueado')}<span>${esc(motivo)}</span></p>`)] : []))
     if (motivo && pode(app.u.perfil, 'abrirPlanejamento') && app.v.situacao === 'Aprovada') { const b = el<HTMLButtonElement>('<button type="button" class="rm-bt secundario pequeno">Criar nova versão</button>'); b.onclick = () => app.ir('versoes'); $('.trava', p).append(b) }
-    corpo.replaceChildren(); corpo.className = 'g'
+    corpo.replaceChildren(); corpo.className = 'g'; pesoDosTributos = undefined
     if (grupo === 'pessoas') {
       const eq = q.folha.linhas.map((l, i) => ({ l, i })).filter(({ l }) => visivel(l.cc)), ate = app.c.plano.detalheCustos.filter((d) => d.rubrica === 'DRE211' && visivel(d.cc))
-      corpo.append(tabela('Equipe', ['Função', 'Centro de custo', 'Quantidade', 'Salário', 'Benefícios'], eq.map(({ l, i }) => [`${l.funcao}, ${l.nivel.toLowerCase()}`, nomeCC(l.cc), ...['quantidade', 'salario', 'beneficios'].map((k) => entrada(por(`equipe:${i}:${k}`), 'celula'))]), `Folha de ${app.c.ano0} com encargos: ${semQuebra(reais(soma(ate.map((d) => soma(d.valores.slice(0, 12))))))}. Salário e benefício são por pessoa e por mês.`))
+      corpo.append(tabela('Equipe', ['Função', 'Quantidade', 'Salário', 'Benefícios'], porCentro(eq.map((x) => ({ ...x, cc: x.l.cc })), ({ l, i }) => [`${l.funcao}, ${l.nivel.toLowerCase()}`, ...['quantidade', 'salario', 'beneficios'].map((k) => entrada(por(`equipe:${i}:${k}`), 'celula'))], (cc) => soma(ate.filter((d) => d.cc === cc).map((d) => soma(d.valores.slice(0, 12)))), 3), `O total de cada centro é a folha de ${app.c.ano0} com encargos. Salário e benefício são por pessoa e por mês.`))
       if (!area) corpo.append(...blocos(['Regras da folha']))
     } else if (grupo === 'custos') {
       const linhas = q.opex.filter((l) => visivel(l.cc)), det = new Map(app.c.plano.detalheCustos.map((d) => [`${d.conta}/${d.cc}`, soma(d.valores.slice(0, 12))]))
-      corpo.append(tabela('Contas', ['Conta', 'Centro de custo', 'Média por mês', 'Reajuste por ano', `Orçado em ${app.c.ano0}`, ''], linhas.map((l) => {
+      const doAno = (l: { conta: string; cc: string }) => det.get(`${l.conta}/${l.cc}`) ?? 0
+      corpo.append(tabela('Contas', ['Conta', 'Média por mês', 'Reajuste por ano', `Orçado em ${app.c.ano0}`, ''], porCentro(linhas, (l) => {
         const b = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro pequeno" aria-label="Orçar ${esc(l.nome)} por mês">${ic('calendario', 16)}Por mês</button>`), dig = l.manual?.slice(0, 12).some((v) => v != null)
         b.onclick = () => porMes(l.id)
-        return [l.nome, nomeCC(l.cc), l.regra ? 'Parte da receita' : fmt(mediaDaConta(l)), area ? `${fmt((l.regra?.pct ?? l.indice) * 100, 1)}%` : entrada(por(`${l.regra ? 'regra' : 'indice'}:${l.id}`), 'celula'), `${fmt(det.get(`${l.conta}/${l.cc}`) ?? 0)}${dig ? ' *' : ''}`, l.regra ? '' : b]
-      }), `Valores em R$ mil.${linhas.some((l) => l.manual?.slice(0, 12).some((v) => v != null)) ? ' * Tem mês digitado no lugar da média.' : ''}`))
+        const orcado = `${fmt(doAno(l))}${dig ? ' *' : ''}`
+        // Conta que é parte da receita não tem média nem reajuste: a parte fica no lugar da média.
+        if (l.regra) return [l.nome, area ? `${fmt(l.regra.pct * 100, 1)}% da receita` : entrada(por(`regra:${l.id}`), 'celula'), '-', orcado, '']
+        return [l.nome, fmt(mediaDaConta(l)), area ? `${fmt(l.indice * 100, 1)}%` : entrada(por(`indice:${l.id}`), 'celula'), orcado, b]
+      }, (cc) => soma(linhas.filter((l) => l.cc === cc).map(doAno)), 3), `Valores em R$ mil.${linhas.some((l) => l.manual?.slice(0, 12).some((v) => v != null)) ? ' * Tem mês digitado no lugar da média.' : ''}`))
     } else if (grupo === 'obras') {
-      corpo.append(tabela('Investimentos', ['Obra', 'Entra em operação', 'Valor', 'Depreciação por ano'], q.investimentos.map((x) => [x.classe, anoMesLegivel(x.entradaOperacao), entrada(por(`obra:${x.classe}`), 'celula'), entrada(por(`taxa:${x.classe}`), 'celula')]), 'Mudar o valor redistribui as parcelas na mesma proporção.'), ...blocos(['Bens existentes']))
-    } else { const nomes = [...new Set(cs.map((c) => c.bloco))]; corpo.className = 'g g3 lado'; corpo.append(...blocos(nomes)) }
+      corpo.append(tabela('Investimentos', ['Obra', 'Entra em operação', 'Valor', 'Depreciação por ano'], q.investimentos.map((x) => [x.classe, entradaObra(x.classe), entrada(por(`obra:${x.classe}`), 'celula'), entrada(por(`taxa:${x.classe}`), 'celula')]), 'Mudar o valor redistribui as parcelas na mesma proporção. Mudar a entrada em operação leva as parcelas junto.'), ...blocos(['Bens existentes']))
+    } else { const nomes = [...new Set(cs.map((c) => c.bloco))]; corpo.className = 'g g3 lado'; corpo.append(...blocos(nomes))
+      if (grupo === 'receita') { const hoje = `${app.c.ano0}-01`, t = tabela('Tributos sobre a receita', ['Tributo', `Em ${app.c.ano0}`, 'Próxima mudança', ''], (Object.keys(q.vigencias) as CodigoTributo[]).map((cod) => { const l = q.vigencias[cod], ja = l.findLast((x) => x.inicio <= hoje), vem = l.find((x) => x.inicio > hoje); return [nomeDe(cod), `${fmt((ja?.aliquota ?? 0) * 100, 2)}%`, vem ? `${fmt(vem.aliquota * 100, 2)}% em ${mesBr(vem.inicio)}` : '-', botao('Alíquotas', () => aliquotas(cod), `Alíquotas de ${nomeDe(cod)}`)] }), 'No ISS, 100% é a alíquota cheia de cada município.'); t.classList.add('dupla')
+        // A reforma tributária muda o peso ano a ano: o gráfico mostra o que as alíquotas da tabela fazem.
+        const peso = el('<div class="rm-painel rm-cartao"><header><div><h3>Quanto da receita vai em tributos?</h3><p class="resposta"></p></div></header><div></div></div>'), iss = corpo.lastElementChild!, pilha = el('<div class="g"></div>')
+        const partes = (x: Contas) => anos.map((_, i) => valorDe(x.plano, 'DRE130', i * 12, i * 12 + 12) / valorDe(x.plano, 'DRE110', i * 12, i * 12 + 12)), itens = (): Coluna[] => { const a = partes(antes); return partes(app.c).map((v, i) => ({ rotulo: anos[i], valor: v, base: a[i], natureza: 'projetado' })) }
+        const dizer = () => { const v = partes(app.c); $('.resposta', peso).textContent = anos.length > 1 ? `${fmtPct(v[0])} em ${anos[0]} e ${fmtPct(v.at(-1)!)} em ${anos.at(-1)}.` : `${fmtPct(v[0])} em ${anos[0]}.` }
+        pilha.append(iss, peso); corpo.append(pilha, t); dizer(); const redes = colunas(peso.lastElementChild as HTMLElement, itens(), { fmt: fmtPct, titulo: 'Tributos sobre a receita, por ano', nomeBase: 'Quando você abriu', altura: 130 }); pesoDosTributos = () => { dizer(); redes(itens()) } } }
   }
   $('#p-grupos', p).append(abas(grupos.map((g) => ({ v: g, nome: GRUPOS[g] })), { rotulo: 'Grupo de premissas', valor: grupo, aoMudar: (g) => { grupo = g as Grupo; pintar() } }))
-  s.append(p, corpo); resumo(); pintar()
+  s.append(vivo, p, corpo); resumo(); pintar()
+  const oQue = () => (area ? 'Custo dos seus centros por ano' : serieViva === 'ebitda' ? 'EBITDA por ano' : 'Caixa no fim de cada ano')
+  redesenhar = colunas($('#p-graf', vivo), pontos(), { fmt: mi, titulo: oQue(), nomeBase: 'Quando você abriu', altura: 210 })
+  $('#p-leg', vivo).textContent = 'Cheio é como está agora. Contorno é como estava quando você abriu.'
+  $('#p-serie', vivo).append(area ? el(`<h2 class="t-rotulo">${oQue()}</h2>`) : abas([{ v: 'ebitda', nome: 'EBITDA por ano' }, { v: 'caixa', nome: 'Caixa no fim do ano' }], { rotulo: 'Série do gráfico', valor: serieViva, escolha: true, classe: '', aoMudar: (x) => { serieViva = x as typeof serieViva; redesenhar!(pontos()) } }))
 }

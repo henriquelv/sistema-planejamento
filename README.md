@@ -2,14 +2,15 @@
 
 Substitui as planilhas de orçamento de uma concessionária de rodovias. Projeta receita, folha, Opex, Capex, dívida e tributos e gera DRE, Fluxo de Caixa e Balanço integrados, com versões de até 30 anos, forecast de 24 meses, aprovações, acesso por perfil e análise.
 
-Esta pasta tem só o núcleo: cálculos, regras, análises, importação e exportação, com dados fictícios de uma concessão fictícia. Não há telas nem servidor: o núcleo é uma biblioteca em TypeScript que uma interface ou uma API pode chamar. A interface anterior está guardada na marca `interface-completa` do git.
+Os dados são fictícios, de uma concessão fictícia. Não há servidor nem login: o aplicativo roda no navegador e guarda tudo nele. O núcleo (`src/`) tem os cálculos, as regras e as análises e não depende das telas, então uma API pode chamar as mesmas funções. A primeira interface está guardada na marca `interface-completa` do git.
 
-A aparência das próximas telas está definida no [sistema de design](design-system/README.md), com um catálogo vivo que usa os números do núcleo.
+As telas estão descritas em [docs/telas.md](docs/telas.md) e usam só as peças do [sistema de design](design-system/README.md), que tem um catálogo vivo com os números do núcleo.
 
 ## Como rodar
 
 ```
 npm install
+npm run dev        # abre o aplicativo em http://localhost:5173
 npm test           # testes dos cálculos, das regras e das análises
 npm run build      # confere os tipos
 npm run catalogo   # abre o catálogo do sistema de design
@@ -28,6 +29,8 @@ Ponto de partida: `calcularPlano(premissasDemo())`, em `src/dominio/plano.ts` e 
 | `src/analise/` | Relatórios, alertas, cascatas, marcos e respostas em texto |
 | `src/exportar/` | Leitura e escrita de Excel |
 | `design-system/` | Cores, letras, peças, gráficos, maquetes e o catálogo |
+| `telas/` | O aplicativo: uma tela por arquivo, blocos comuns e as regras de tela |
+| `docs/telas.md` | Quem vê cada tela, regras TL-01 a TL-19 e critérios de aceite |
 | `docs/fonte/` | Fonte principal do projeto: o método de análise e o conhecimento do domínio |
 | `docs/roteiro.md` | Os 70 itens de melhoria, com situação, peça e ordem |
 | `docs/motor-de-dados.md` | Regras do motor de dados, MD-01 a MD-13 |

@@ -83,6 +83,7 @@ describe('histórico (CA-MD-13)', () => {
     const a = analisarHistorico(p), e = (de: string, para: string) => a.relacoes.find((r) => r.hipotese.de === de && r.hipotese.para === para)!
     expect(a.exemplo).toBe(true); expect(a.problemas.map((x) => x.tipo).sort()).toEqual(['digitacao', 'lacuna'])
     expect(e('trafego', 'receita').estado).toBe('aprovada'); expect(e('tarifa', 'trafego').estado).toBe('reprovada'); expect(e('trafego', 'energia').estado).toBe('reprovada')
+    expect(e('trafego', 'receita').frase).toMatch(/^Tráfego e .+ sobem no mesmo mês\.$/)
     const ok = a.relacoes.filter((r) => r.estado === 'aprovada').length; expect(sintese(a)).toContain(`${ok} de 12 relações`) // CA-MD-11
   })
 })

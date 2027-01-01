@@ -5,10 +5,11 @@ import type { Plano } from '../src/dominio/plano'
 import { reais } from '../src/analise/alertas'
 import { fmt, lerNumero, semQuebra } from '../src/analise/format'
 import { pode, versaoDeSimulacao } from '../src/gestao/gestao'
+import { colunas, type Coluna } from '../design-system/graficos'
 import { ic } from '../design-system/icones'
 import { campo, el, esc, folha, natureza, seletor } from '../design-system/pecas'
 import type { App } from './app'
-import { $, arvore, calcularAte, difTexto, faixaDeRisco, impacto, num, oQueMexe, regulador } from './blocos'
+import { $, arvore, calcularAte, difTexto, faixaDeRisco, impacto, mi, num, oQueMexe, regulador } from './blocos'
 import { dif, valorDe } from './contas'
 import { frase, novoId } from './regras'
 
@@ -39,8 +40,8 @@ export function telaSimular(app: App, s: HTMLElement) {
   const simular = () => {
     const c = cenario(), mudou = Object.values(c).some(Boolean); volta.disabled = !mudou; if (salva) salva.disabled = !mudou
     const sim = mudou ? calcularAte(aplicarCenario(p, c), ano) : base, de = ano * 12
-    desenho.mudar(sim, base, ano)
-    $('.efeito', q).innerHTML = (['DRE910', 'DRE900', 'saldoFinal'] as const).map((cod, i) => { const v = valorDe(sim, cod, de, de + 12), o = valorDe(base, cod, de, de + 12); return `<div class="rm-grupo"><h3 class="t-rotulo t-2">${['EBITDA', 'Resultado líquido', 'Caixa em dezembro'][i]} de ${ano0 + ano}</h3><p class="t-titulo">${num(v)}</p>${mudou ? (Math.abs(v - o) < 0.5 ? '<span class="rm-dif t-rotulo t-2">não muda</span>' : `${Math.abs(dif(v, o)) >= 0.0005 && o > 0 ? difTexto(dif(v, o), true) : ''} <span class="t-rotulo t-2">${v > o ? '+' : '−'}${semQuebra(reais(Math.abs(v - o)))}</span>`) : '<span class="t-rotulo t-2">igual ao plano</span>'}</div>` }).join('')
+    app.simulado = sim; desenho.mudar(sim, base, ano)
+    $('.efeito', q).innerHTML = (['DRE910', 'DRE900', 'saldoFinal'] as const).map((cod, i) => { const v = valorDe(sim, cod, de, de + 12), o = valorDe(base, cod, de, de + 12); return `<div class="rm-grupo${mudou && Math.abs(v - o) >= 0.5 ? ' mexeu' : ''}"><h3 class="t-rotulo t-2">${['EBITDA', 'Resultado líquido', 'Caixa em dezembro'][i]} de ${ano0 + ano}</h3><button type="button" class="rm-numero t-titulo" data-origem="${cod}" data-tipo="${mudou ? 'simulado' : 'orcado'}" data-de="${de}" data-fim="${de + 12}" aria-haspopup="dialog">${num(v)}</button>${mudou ? (Math.abs(v - o) < 0.5 ? '<p class="linha t-rotulo t-2">não muda</p>' : `<p class="linha">${Math.abs(dif(v, o)) >= 0.0005 && o > 0 ? difTexto(dif(v, o), true) : ''}<span class="t-rotulo t-2">${v > o ? '+' : '−'}${semQuebra(reais(Math.abs(v - o)))}</span></p>`) : '<p class="linha t-rotulo t-2">orçado, sem mudança</p>'}</div>` }).join('')
   }
   const regs = ALAVANCAS.map((a) => [a.id, regulador({ id: a.id, nome: a.rotulo, min: -ALCANCE[a.id][0], max: ALCANCE[a.id][0], passo: ALCANCE[a.id][1], sufixo: sufixo(a.id), aoMudar: simular })] as const)
   $('.regs', q).append(...regs.map(([, r]) => r.raiz))
@@ -51,11 +52,12 @@ export function telaSimular(app: App, s: HTMLElement) {
     b.onclick = () => { if (!n.texto()) { n.erro('Dê um nome.'); return } try { const id = novoId(app.e), e = versaoDeSimulacao(app.e, app.v.id, id, n.texto(), app.u, { agora: app.agora(), premissas: aplicarCenario(p, c) }); f.close(); app.gravar(e, { quieto: true, recado: `${n.texto()} criada.` }); app.ir('versoes', id) } catch (x) { n.erro(frase(x)) } }
     f.lastElementChild!.append(n.raiz, b); n.entrada.select()
   }
+  if (app.cenario) { for (const [id, r] of regs) r.por((app.cenario[id] ?? 0) * 100); app.cenario = undefined }
   simular()
 
   // Meta: o caminho inverso, do resultado para a premissa
-  const meta = el(`<div class="rm-painel meta" data-superficie="azul"><h2 class="t-destaque">Quanto precisa mudar para chegar lá?</h2><div class="g g2" id="m-campos"></div><div id="m-saida" aria-live="polite"></div></div>`), lado = el('<div class="g g2"></div>'), mexe = el('<div class="casca"></div>')
-  let metrica: Metrica = 'DRE910', alavanca: Alavanca = 'trafego'
+  const meta = el(`<div class="rm-painel meta" data-superficie="azul"><h2 class="t-destaque">Quanto precisa mudar para chegar lá?</h2><div class="g g3" id="m-campos"></div><div id="m-saida" aria-live="polite"></div><div id="m-graf"></div></div>`), lado = el('<div class="g g2"></div>'), mexe = el('<div class="casca"></div>')
+  let metrica: Metrica = 'DRE910', alavanca: Alavanca = 'trafego', grafMeta: ((n: Coluna[]) => void) | undefined
   const atual = () => { const r = base; return metrica === 'saldoFinal' ? r.resultado.fluxo.saldoFinal[ano * 12 + 11] : valorDe(r, metrica, ano * 12, ano * 12 + 12) }
   const redondo = () => fmt(Math.round((atual() + Math.abs(atual()) * 0.05) / 100) * 100)
   const alvo = campo({ rotulo: 'Chegar a', valor: redondo(), antes: 'R$', unidade: 'mil', numero: true, aoMudar: () => achar() })
@@ -63,6 +65,8 @@ export function telaSimular(app: App, s: HTMLElement) {
     const v = lerNumero(alvo.texto()), saida = $('#m-saida', meta)
     if (v === null) return 'Digite um número.'
     const r = buscarMeta(p, alavanca, metrica, ano, v), nome = ALAVANCAS.find((a) => a.id === alavanca)!.rotulo, m = METRICAS.find((x) => x.v === metrica)!.nome
+    const pontos: Coluna[] = [{ rotulo: 'Como está', valor: atual(), natureza: 'projetado' }, { rotulo: r.atingida ? 'Com a mudança' : 'O mais perto', valor: r.resultado, base: v, natureza: 'projetado' }]
+    if (grafMeta) grafMeta(pontos); else grafMeta = colunas($('#m-graf', meta), pontos, { fmt: mi, titulo: 'Resultado hoje e com a mudança', nomeBase: 'Meta', altura: 170 })
     saida.innerHTML = r.atingida ? `<p class="t-indicador">${comSinal(r.valor, alavanca, 2).replace(/(%| pontos)$/, '<span class="t-unidade">$1</span>')}</p><p class="t-rotulo">${esc(nome)}, para ${esc(m)} de ${semQuebra(reais(r.resultado))} em ${ano0 + ano}. Hoje o plano dá ${semQuebra(reais(atual()))}.</p>` : `<p class="t-titulo">Só com ${esc(nome.toLowerCase())} não chega</p><p class="t-rotulo">O mais perto é ${semQuebra(reais(r.resultado))}, com ${comSinal(r.valor, alavanca, 1)}.</p>`
   }
   const rotulado = (t: string, x: HTMLElement) => { const r = el(`<div class="rm-campo"><span class="t-rotulo">${t}</span></div>`); r.append(x); return r }

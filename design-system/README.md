@@ -143,6 +143,14 @@ Uma só no sistema inteiro: `seletor()`. Nunca o `<select>` do navegador.
 
 **Abas** horizontais, em vidro no topo e sólidas dentro de painel. O marcador desliza.
 
+**Campo** com rótulo, unidade e erro embaixo. Número inválido não grava e diz por quê.
+
+**Recado** embaixo da tela confirma o que foi feito, com o efeito e o Desfazer.
+
+**Etapas** mostram onde a versão está. No tablet só a atual tem nome; no celular a lista fica em pé.
+
+**Tabela no celular** tem duas formas: a primeira coluna fica parada e o resto rola (`rm-rola`), ou cada linha vira um bloco com o nome do valor ao lado (`empilha`).
+
 **Busca universal** com Ctrl K: aceita valor, pergunta e simulação ("E se o tráfego cair 10%?").
 
 ### Natureza e situação
@@ -217,6 +225,7 @@ Todo cartão tem: pergunta, resposta em número, desenho e botão **Tabela**.
 | Leque | `leque` | Dica por ano |
 | Régua | `regua` | Trilho cheio é o lado permitido; selo Dentro ou Fora ao lado do nome |
 | Arco | `medidor` | |
+| Colunas por mês ou ano | `colunas` | Contorno é a referência. Dica com os dois valores |
 | Colunas de uso | `colunasUso` | Dica com valor e total |
 | Par orçado e realizado | `par` | |
 | Mapa de calor | classe `rm-calor` | Dica com o efeito em reais |

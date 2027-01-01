@@ -31,8 +31,9 @@ export function valorDe(p: Plano, cod: string, de: number, fim: number): number 
   const s = serieMensal(p, l)
   return l.anual === 'soma' ? soma(s.slice(de, fim)) : s[l.anual === 'primeiro' ? de : fim - 1]
 }
-/** Linhas que formam um total, com o sinal que entram nele e sem as zeradas. */
-export const partesNoPeriodo = (p: Plano, cod: string, de: number, fim: number) => (PARTES[cod] ?? []).map((c) => { const q = c.replace('-', ''); return { cod: q, nome: nomeDe(q), v: valorDe(p, q, de, fim) * (c[0] === '-' ? -1 : 1) } }).filter((x) => Math.abs(x.v) > 0.5)
+/** Linhas que formam um total, com o sinal que entram nele e sem as zeradas. Total de uma parte só abre direto nas partes dela. */
+export const partesNoPeriodo = (p: Plano, cod: string, de: number, fim: number): { cod: string; nome: string; v: number }[] => { const q = partesDiretas(p, cod, de, fim); return q.length === 1 && PARTES[q[0].cod] ? partesNoPeriodo(p, q[0].cod, de, fim) : q }
+const partesDiretas = (p: Plano, cod: string, de: number, fim: number) => (PARTES[cod] ?? []).map((c) => { const q = c.replace('-', ''); return { cod: q, nome: nomeDe(q), v: valorDe(p, q, de, fim) * (c[0] === '-' ? -1 : 1) } }).filter((x) => Math.abs(x.v) > 0.5)
 
 export const OPEX = ['DRE212', 'DRE213', 'DRE214', 'DRE215', 'DRE216']
 export const opexDe = (p: Plano, fim: number) => OPEX.reduce((t, c) => t + valorDe(p, c, 0, fim), 0)

@@ -106,8 +106,8 @@ export function abas(itens: { v: string; nome: string }[], { rotulo, valor, aoMu
   const r = el(`<div class="rm-abas ${classe}" role="${escolha ? 'radiogroup' : 'tablist'}" aria-label="${esc(rotulo)}"><span class="marca"></span>${itens.map((i) => `<button type="button" role="${escolha ? 'radio' : 'tab'}" data-v="${esc(i.v)}">${esc(i.nome)}</button>`).join('')}</div>`)
   const bs = [...r.querySelectorAll('button')], marca = r.querySelector<HTMLElement>('.marca')!
   let atual = valor
-  const pintar = () => { for (const b of bs) { const s = b.dataset.v === atual; b.setAttribute(attr, String(s)); b.tabIndex = s ? 0 : -1; if (s && b.offsetWidth) { marca.style.width = `${b.offsetWidth}px`; marca.style.transform = `translateX(${b.offsetLeft}px)` } } }
-  const ir = (i: number, foco = false) => { const b = bs[(i + bs.length) % bs.length]; if (foco) b.focus(); if (b.dataset.v === atual) return; atual = b.dataset.v!; pintar(); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); aoMudar?.(atual) }
+  const pintar = () => { for (const b of bs) { const s = b.dataset.v === atual; b.setAttribute(attr, String(s)); b.tabIndex = s ? 0 : -1; if (s && b.offsetWidth) { marca.style.width = `${b.offsetWidth}px`; marca.style.transform = `translateX(${b.offsetLeft}px)`; r.scrollLeft = b.offsetLeft - (r.clientWidth - b.offsetWidth) / 2 } } } // a escolhida fica sempre à vista, no meio da faixa
+  const ir = (i: number, foco = false) => { const b = bs[(i + bs.length) % bs.length]; if (foco) b.focus(); if (b.dataset.v === atual) return; atual = b.dataset.v!; pintar(); aoMudar?.(atual) }
   bs.forEach((b, i) => { b.onclick = () => ir(i); b.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); ir(i + d, true) } } })
   new ResizeObserver(pintar).observe(r); pintar()
   return r

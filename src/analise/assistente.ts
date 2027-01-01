@@ -1,6 +1,6 @@
 // Assistente do plano: entende perguntas comuns em português e responde com os números calculados aqui.
 // Não usa modelo de linguagem nem serviço externo: cada resposta sai do motor, então nunca inventa um valor.
-import { ALAVANCAS, aplicarCenario, buscarMeta, NEUTRO, type Alavanca, type Metrica } from '../dominio/cenario'
+import { ALAVANCAS, aplicarCenario, buscarMeta, NEUTRO, type Alavanca, type Cenario, type Metrica } from '../dominio/cenario'
 import { calcularPlano, chaveCusto, type Plano } from '../dominio/plano'
 import { NOME_CC } from '../dominio/usuarios'
 import { anosDe } from '../engine/longoprazo'
@@ -20,6 +20,8 @@ export interface Resposta {
   grafico?: { nome: string; rotulos: string[]; valores: number[]; formato: Formato; foco?: number[] }
   etapas?: Etapa[]
   tela?: Tela
+  /** A mudança que foi testada, para o simulador abrir já com ela. */
+  cenario?: Partial<Cenario>
   /** Como o número foi obtido, em uma frase. */
   como?: string
   sugestoes: string[]
@@ -111,7 +113,7 @@ export function responder(pergunta: string, c: ContextoAssistente): Resposta {
       texto: `Com ${a.rotulo.toLowerCase()} ${quanto} ${v < 0 ? 'menor' : 'maior'}, o EBITDA de ${a0 + i} vai de ${reais(de)} para ${reais(para)}${de ? ` (${para >= de ? '+' : '−'}${fmtPct(Math.abs(para / de - 1))})` : ''}. ${Math.abs(cap[1] - cap[0]) < 0.5 ? 'A captação sugerida não muda.' : `A captação sugerida no horizonte vai de ${reais(cap[0])} para ${reais(cap[1])}.`}${limite}`,
       tabela: { cab: [String(a0 + i), 'Plano', 'Cenário', 'Diferença'], linhas: linhas.map(([n, x, y]) => [n, reais(x), reais(y), `${y >= x ? '+' : '−'}${reais(Math.abs(y - x))}`]) },
       etapas: [{ rotulo: 'EBITDA do plano', valor: de, total: true }, { rotulo: a.rotulo, valor: para - de }, { rotulo: 'EBITDA do cenário', valor: para, total: true }],
-      como: 'Recalculei o plano inteiro com essa única mudança. A versão de origem não foi alterada.', tela: 'simulador', sugestoes: ['E se a tarifa subir 2 pontos?', 'E se as obras custarem 20% a mais?', ...sugestoes.slice(0, 2)],
+      como: 'Recalculei o plano inteiro com essa única mudança. A versão de origem não foi alterada.', tela: 'simulador', cenario: { [a.id]: v }, sugestoes: ['E se a tarifa subir 2 pontos?', 'E se as obras custarem 20% a mais?', ...sugestoes.slice(0, 2)],
     }
   }
 

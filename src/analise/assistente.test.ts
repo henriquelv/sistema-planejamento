@@ -34,6 +34,7 @@ describe('assistente do plano', () => {
     const antes = JSON.stringify(p), r = responder('E se o tráfego cair 10%?', c)
     expect(r.texto).toMatch(/Com tráfego 10% menor, o EBITDA de 2027 vai de/); expect(r.tabela!.linhas).toHaveLength(3)
     expect(JSON.stringify(p)).toBe(antes)
+    expect(r.cenario).toEqual({ trafego: -0.1 })
     expect(responder('e se o tráfego cair?', c).naoEntendi).toBe(true)
     expect(responder('e se o tráfego cair 90%?', c).texto).toContain('passava do limite')
   })

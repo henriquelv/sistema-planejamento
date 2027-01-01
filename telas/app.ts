@@ -7,6 +7,8 @@ import './telas.css'
 import { armazemIndexedDB, carregarEstado, gravarComPausa } from '../src/dominio/armazem'
 import { estadoInicial } from '../src/dominio/inicial'
 import { MES_CORTE } from '../src/dominio/importar'
+import type { Cenario } from '../src/dominio/cenario'
+import type { Plano } from '../src/dominio/plano'
 import type { Premissas } from '../src/dominio/premissas'
 import { NOME_PERFIL, USUARIOS_DEMO } from '../src/dominio/usuarios'
 import { acompanhar } from '../src/analise/alertas'
@@ -20,10 +22,13 @@ import { contasDe, TODOS_CCS, type Contas } from './contas'
 import { ABAS, abasDe, frase, situacaoCurta, type IdAba } from './regras'
 import { telaResultado } from './resultado'
 import { telaCustos } from './custos'
+import { telaAnalisar } from './analisar'
 import { telaSimular } from './simular'
 import { telaPremissas } from './premissas'
 import { telaVersoes } from './versoes'
 import { telaDados } from './dados'
+import { sigla, telaAcessos } from './acessos'
+import { apresentar } from './apresentar'
 
 export interface App {
   readonly raiz: HTMLElement; readonly e: Estado; readonly u: Usuario; readonly v: Versao; readonly corte: number; readonly c: Contas
@@ -32,6 +37,10 @@ export interface App {
   ir(aba: IdAba, versaoId?: string): void
   /** Guarda o novo estado e refaz a tela; `quieto` deixa a tela como está, para não tirar o foco de quem digita. */
   gravar(e: Estado, o?: { quieto?: boolean; recado?: string; desfazer?: () => Estado }): void
+  /** Cenário que a busca testou e o Simular abre já aplicado. */
+  cenario?: Partial<Cenario>
+  /** O plano que está na tela Simular, para os números dela também abrirem a origem. */
+  simulado?: Plano
   /** Roda uma ação que pode ser recusada pelo núcleo e mostra o motivo. */
   tentar(f: () => void): void
   cabeca(titulo: string, o?: { corte?: boolean; ticks?: boolean }): HTMLElement
@@ -50,8 +59,7 @@ const canal = new BroadcastChannel('rota-mogiana')
 canal.onmessage = (m: MessageEvent<Estado>) => { estado = m.data; fecharTudo(); desenhar() }
 
 let estado: Estado = await carregarEstado(armazem, () => null, () => estadoInicial(new Date()))
-// Sem login, o Administrador não teria o que fazer aqui: ele gere acessos e não vê números.
-const usuarios = () => (estado.usuarios ?? USUARIOS_DEMO).filter((x) => !x.inativo && abasDe(x.perfil).length)
+const usuarios = () => (estado.usuarios ?? USUARIOS_DEMO).filter((x) => !x.inativo)
 const usuario = () => usuarios().find((x) => x.id === lembrado.u) ?? usuarios()[0], versao = () => estado.versoes.find((x) => x.id === lembrado.v) ?? estado.versoes[0]
 const fecharTudo = (quais = 'dialog, .rm-recado, .rm-lista-esc') => { raiz.querySelectorAll(quais).forEach((x) => x.remove()) }
 
@@ -87,13 +95,14 @@ const bBusca = el<HTMLButtonElement>(`<button type="button" class="rm-vidro rm-c
 const tema = botaoTema((t) => lembrar({ tema: t })), inicio = el(`<a class="topo-logo" href="#" aria-label="Rota Mogiana, início">${logo(24)}</a>`)
 topo.append(inicio, nav, el('<span class="vao"></span>'), bBusca, bAvisos, tema.raiz, bQuem)
 tema.aplicar(lembrado.tema === 'marinho' ? 'marinho' : 'claro')
-ligarOrigem(raiz, () => app.c); ligarDicas(raiz)
+ligarOrigem(raiz, () => ({ ...app.c, simulado: app.simulado })); ligarDicas(raiz)
 
 // A resposta da busca aponta para uma tela do núcleo; aqui cada uma cai na aba que a mostra.
-const ONDE: Partial<Record<Tela, IdAba>> = { painel: 'painel', dre: 'resultado', fluxo: 'resultado', balanco: 'resultado', orcadoreal: 'custos', opex: 'custos', folha: 'custos', simulador: 'simular', cenarios: 'simular', risco: 'simular', metas: 'simular', mapa: 'simular', premissas: 'premissas', receita: 'premissas', capex: 'premissas', divida: 'premissas', versoes: 'versoes', auditoria: 'versoes', importacao: 'dados', motor: 'dados' }
+const ONDE: Partial<Record<Tela, IdAba>> = { painel: 'painel', dre: 'resultado', fluxo: 'resultado', balanco: 'resultado', orcadoreal: 'custos', opex: 'custos', folha: 'custos', analise: 'analisar', usuarios: 'acessos', simulador: 'simular', cenarios: 'simular', risco: 'simular', metas: 'simular', mapa: 'simular', premissas: 'premissas', receita: 'premissas', capex: 'premissas', divida: 'premissas', versoes: 'versoes', auditoria: 'versoes', importacao: 'dados', motor: 'dados' }
 const abrirBusca = () => app.tentar(() => {
+  if (bBusca.hidden) return
   const minhas = abasDe(app.u.perfil), telas = (Object.entries(ONDE) as [Tela, IdAba][]).filter(([, a]) => minhas.some((m) => m.v === a)).map(([id, a]) => ({ id, rotulo: ABAS.find((x) => x.v === a)!.nome }))
-  buscar(app.c, raiz, { telas, aoAbrir: (t) => app.ir(ONDE[t]!) })
+  buscar(app.c, raiz, { telas, aoAbrir: (t, cenario) => { app.cenario = cenario; app.ir(ONDE[t]!) } })
 })
 bBusca.onclick = abrirBusca
 document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); abrirBusca() } })
@@ -109,7 +118,6 @@ bAvisos.onclick = () => app.tentar(() => {
   d.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => { b.onclick = () => { d.close(); app.ir('versoes', b.dataset.v) } })
 })
 
-const sigla = (n: string) => n.split(' ').map((p) => p[0]).slice(0, 2).join('')
 bQuem.onclick = () => {
   const d = folha('Ver como', `<p class="t-rotulo t-2">Sem login nesta versão: troque de pessoa para ver o que cada perfil acessa.</p><ul class="rm-lista solta">${usuarios().map((x) => `<li><button type="button" class="rm-linha" data-u="${esc(x.id)}"${x.id === app.u.id ? ' aria-current="true"' : ''}><span class="rm-icone grande sigla">${esc(sigla(x.nome))}</span><span class="nome">${esc(x.nome)}<small class="t-legenda t-2">${esc(NOME_PERFIL[x.perfil])}${x.ccs.length ? `, ${x.ccs.join(', ')}` : ''}</small></span>${x.id === app.u.id ? ic('certo', 18) : ''}</button></li>`).join('')}</ul>`, raiz)
   d.querySelectorAll<HTMLElement>('[data-u]').forEach((b) => { b.onclick = () => { lembrar({ u: b.dataset.u }); fecharTudo(); montarAbas(); desenhar() } })
@@ -117,12 +125,16 @@ bQuem.onclick = () => {
 
 /* ---------- Telas ---------- */
 const TELAS: Record<IdAba, (app: App, s: HTMLElement) => void> = {
-  painel: (a, s) => { s.append(a.cabeca(`Desempenho de ${a.c.ano0}`, { corte: true, ticks: true })); painel(s, a.c) },
-  resultado: telaResultado, custos: telaCustos, simular: telaSimular, premissas: telaPremissas, versoes: telaVersoes, dados: telaDados,
+  painel: (a, s) => {
+    const t = a.cabeca(`Desempenho de ${a.c.ano0}`, { corte: true, ticks: true }), b = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro">${ic('apresentar', 20)}Apresentar</button>`)
+    b.onclick = () => a.tentar(() => apresentar(a)); $('.linha:last-of-type', t).append(b); s.append(t); painel(s, a.c)
+  },
+  resultado: telaResultado, custos: telaCustos, analisar: telaAnalisar, simular: telaSimular, premissas: telaPremissas, versoes: telaVersoes, dados: telaDados, acessos: telaAcessos,
 }
 const abaAtual = (): IdAba => { const minhas = abasDe(app.u.perfil), h = location.hash.slice(1); return minhas.find((a) => a.v === h)?.v ?? minhas[0].v }
 function montarAbas() {
   nav.replaceChildren(abas(abasDe(app.u.perfil), { rotulo: 'Telas', valor: abaAtual(), classe: 'rm-vidro', aoMudar: (v) => { if (abaAtual() !== v) location.hash = v } }))
+  bBusca.hidden = bAvisos.hidden = app.u.perfil === 'administrador' // busca e avisos respondem com números
   bQuem.innerHTML = `<b>${esc(sigla(app.u.nome))}</b>`; bQuem.setAttribute('aria-label', `${app.u.nome}, ${NOME_PERFIL[app.u.perfil]}. Trocar de pessoa`)
 }
 let aberta = ''

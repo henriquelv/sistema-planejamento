@@ -90,7 +90,7 @@ export function cascata(lugar: HTMLElement, etapas: Degrau[], { fmt, titulo, alt
       const lin = 58, X = (v: number) => ((Math.max(v, piso) - piso) / (mx - piso)) * (w - 2)
       return `<svg width="${w}" height="${N * lin}" viewBox="0 0 ${w} ${N * lin}" role="group" aria-label="${esc(titulo)}">${etapas.map((e, i) => { const [a, b] = faixas[i], x = X(Math.min(a, b)), l = Math.max(3, Math.abs(X(b) - X(a))), y = i * lin; return `<g ${attr(e, i)}><rect x="0" y="${y}" width="${w}" height="${lin - 4}" fill="transparent"/><text class="forte${e.abre ? ' rm-abre-svg' : ''}" x="0" y="${y + 18}">${esc(e.rotulo)}</text><text class="forte" x="${w}" y="${y + 18}" text-anchor="end">${sinal(e)}</text><rect x="${r1(x)}" y="${y + 28}" width="${r1(l)}" height="18" rx="4" ${cor(e)}/></g>` }).join('')}</svg>${nota()}`
     }
-    const P = { t: 34, b: 44 }, y = (v: number) => P.t + (altura - P.t - P.b) * (1 - (Math.max(v, piso) - piso) / (mx - piso)), passo = w / N, larg = Math.min(96, passo * 0.66)
+    const P = { t: 34, b: Math.max(44, 28 + 16 * Math.max(...etapas.map((e) => quebrar(e.rotulo, w / N).length))) }, y = (v: number) => P.t + (altura - P.t - P.b) * (1 - (Math.max(v, piso) - piso) / (mx - piso)), passo = w / N, larg = Math.min(96, passo * 0.66)
     return `<svg width="${w}" height="${altura}" viewBox="0 0 ${w} ${altura}" role="group" aria-label="${esc(titulo)}">${etapas.map((e, i) => {
       const [a, b] = faixas[i], x = passo * i + (passo - larg) / 2, t = y(Math.max(a, b)), h = Math.max(3, y(Math.min(a, b)) - t), chao = altura - P.b
       const onda = (dy: number, cor: string, esp: number, m: number) => `<path d="M${x - m} ${chao - 18 + dy}l${larg / 4 + m} -7 ${larg / 4} 7 ${larg / 4} -7 ${larg / 4 + m} 7" fill="none" stroke="${cor}" stroke-width="${esp}"/>`
@@ -106,7 +106,7 @@ export function cascata(lugar: HTMLElement, etapas: Degrau[], { fmt, titulo, alt
   function attr(e: Degrau, i: number) { return e.abre ? `role="button" tabindex="0" data-i="${i}" data-dica="${esc(e.abre)}" aria-label="${esc(e.rotulo)}: ${sinal(e)}. ${esc(e.abre)}"` : `data-dica="${esc(e.rotulo)}: ${sinal(e)}"` }
   function nota() { return corta ? `<p class="t-legenda t-2">Escala começa em ${esc(fmt(piso))}</p>` : '' }
 }
-function quebrar(t: string, larg: number) { const max = Math.max(8, Math.floor(larg / 7.4)), r: string[] = []; for (const p of t.split(' ')) { const u = r[r.length - 1]; if (u !== undefined && `${u} ${p}`.length <= max) r[r.length - 1] = `${u} ${p}`; else r.push(p) } return r.slice(0, 2) }
+function quebrar(t: string, larg: number) { const max = Math.max(8, Math.floor(larg / 7.4)), r: string[] = []; for (const p of t.split(' ')) { const u = r[r.length - 1]; if (u !== undefined && `${u} ${p}`.length <= max) r[r.length - 1] = `${u} ${p}`; else r.push(p) } return r.length > 3 ? [...r.slice(0, 2), `${r[2]}…`] : r }
 
 export interface NoFluxo { id: string; nome: string; valor: number; col: number; tom?: 'forte' | 'base' | 'saida' }
 /** Sankey: a espessura é o dinheiro. Cada faixa liga um nó à sua parte. */
@@ -136,13 +136,31 @@ export function tornado(lugar: HTMLElement, itens: { nome: string; passo: string
 export function leque(lugar: HTMLElement, anos: string[], faixas: { base: number; p: number[] }[], { fmt, eixo, titulo, altura = 300 }: { fmt: (v: number) => string; eixo: (v: number) => string; titulo: string; altura?: number }) {
   const s = escala(Math.min(0, ...faixas.map((f) => f.p[0])), Math.max(0, ...faixas.map((f) => f.p[4])), 4)
   return montar(lugar, (w) => {
-    const P = { t: 14, b: 28, d: 8 }, N = anos.length, x = (i: number) => 52 + ((w - 52 - P.d) * i) / (N - 1), y = (v: number) => P.t + (altura - P.t - P.b) * (1 - (v - s.min) / (s.max - s.min))
-    const banda = (i: number, j: number) => `${faixas.map((f, k) => `${r1(x(k))},${r1(y(f.p[j]))}`).join(' ')} ${faixas.map((f, k) => `${r1(x(k))},${r1(y(f.p[i]))}`).reverse().join(' ')}`, cada = Math.ceil(N / Math.floor(w / 54)), col = (w - 52) / N
-    return `<svg width="${w}" height="${altura}" viewBox="0 0 ${w} ${altura}" role="img" aria-label="${esc(titulo)}">${s.marcas.map((v) => `<line x1="52" x2="${w}" y1="${y(v)}" y2="${y(v)}" stroke="var(--linha)"/><text x="44" y="${y(v) + 4}" text-anchor="end">${esc(eixo(v))}</text>`).join('')}
-      <polygon points="${banda(0, 4)}" fill="var(--s-neutra)"/><polygon points="${banda(1, 3)}" fill="var(--s-real)"/><polyline points="${faixas.map((f, i) => `${r1(x(i))},${r1(y(f.base))}`).join(' ')}" fill="none" stroke="var(--sup)" stroke-width="3"/>
+    const P = { t: 14, b: 28, d: 8 }, N = anos.length, x = (i: number) => 74 + ((w - 74 - P.d) * i) / (N - 1), y = (v: number) => P.t + (altura - P.t - P.b) * (1 - (v - s.min) / (s.max - s.min))
+    const banda = (i: number, j: number) => `${faixas.map((f, k) => `${r1(x(k))},${r1(y(f.p[j]))}`).join(' ')} ${faixas.map((f, k) => `${r1(x(k))},${r1(y(f.p[i]))}`).reverse().join(' ')}`, cada = Math.ceil(N / Math.floor(w / 54)), col = (w - 74) / N
+    const h = id()
+    return `<svg width="${w}" height="${altura}" viewBox="0 0 ${w} ${altura}" role="img" aria-label="${esc(titulo)}"><defs>${hachura(h, 'var(--s-real)')}</defs>${s.marcas.map((v) => `<line x1="74" x2="${w}" y1="${y(v)}" y2="${y(v)}" stroke="var(--linha)"/><text x="66" y="${y(v) + 4}" text-anchor="end">${esc(eixo(v))}</text>`).join('')}
+      <polygon points="${banda(0, 4)}" fill="var(--s-neutra)"/><polygon points="${banda(1, 3)}" fill="var(--sup)"/><polygon points="${banda(1, 3)}" fill="url(#${h})" stroke="var(--s-real)" stroke-width="2"/><polyline points="${faixas.map((f, i) => `${r1(x(i))},${r1(y(f.base))}`).join(' ')}" fill="none" stroke="var(--sup)" stroke-width="7"/><polyline points="${faixas.map((f, i) => `${r1(x(i))},${r1(y(f.base))}`).join(' ')}" fill="none" stroke="var(--texto)" stroke-width="3"/>
       ${anos.map((a, i) => `${i % cada === 0 ? `<text x="${x(i)}" y="${altura - 6}" text-anchor="${i === N - 1 ? 'end' : 'middle'}">${a}</text>` : ''}<rect x="${x(i) - col / 2}" y="0" width="${col}" height="${altura - P.b}" fill="transparent" data-dica="${esc(`${a}\nPlano ${fmt(faixas[i].base)}\nMetade dos casos ${fmt(faixas[i].p[1])} a ${fmt(faixas[i].p[3])}\n9 em 10 casos ${fmt(faixas[i].p[0])} a ${fmt(faixas[i].p[4])}`)}"/>`).join('')}</svg>
-      <div class="rm-legenda" style="margin-top:12px"><span class="rm-natureza"><i class="plano"></i>Plano</span><span class="rm-natureza"><i style="background:var(--s-real)"></i>Metade dos casos</span><span class="rm-natureza"><i style="background:var(--s-neutra)"></i>9 em 10 casos</span></div>`
+      <div class="rm-legenda" style="margin-top:12px"><span class="rm-natureza"><i class="plano"></i>Plano</span><span class="rm-natureza"><i class="projetado"></i>Metade dos casos</span><span class="rm-natureza"><i style="background:var(--s-neutra)"></i>9 em 10 casos</span></div>`
   })
+}
+
+export interface Coluna { rotulo: string; valor: number; /** Contorno de referência: o orçado do mês ou o que valia antes da mudança. */ base?: number; natureza: 'real' | 'projetado' }
+/** Colunas no tempo: o contorno é a referência e o miolo é o valor, na mesma régua. Devolve a função que troca os números. */
+export function colunas(lugar: HTMLElement, itens: Coluna[], { fmt, titulo, nomeBase, altura = 200 }: { fmt: (v: number) => string; titulo: string; /** O que o contorno quer dizer, para a dica. */ nomeBase: string; altura?: number }) {
+  let d = itens
+  const pintar = montar(lugar, (w) => {
+    const h = id(), N = d.length, todos = d.flatMap((i) => [i.valor, i.base ?? i.valor]), mx = Math.max(0, ...todos), mn = Math.min(0, ...todos), P = { t: 24, b: 26 }, y = (v: number) => P.t + (altura - P.t - P.b) * (1 - (v - mn) / (mx - mn || 1)), passo = w / N, larg = Math.min(72, passo * 0.78), miolo = larg * 0.62
+    const cabe = passo >= maisLargo(d.map((i) => fmt(i.valor)), 7.8) + 6, nome = maisLargo(d.map((i) => i.rotulo), 7.6), cada = Math.ceil((nome + 10 + Math.max(0, (nome - passo) / 2)) / passo), ret = (v: number, l: number, x: number, cor: string) => `<rect x="${r1(x - l / 2)}" y="${r1(Math.min(y(v), y(0)))}" width="${r1(l)}" height="${r1(Math.max(2, Math.abs(y(v) - y(0))))}" rx="${Math.min(4, l / 4)}" ${cor}/>`
+    return `<svg width="${w}" height="${altura}" viewBox="0 0 ${w} ${altura}" role="img" aria-label="${esc(`${titulo}. ${d.map((i) => `${i.rotulo}: ${fmt(i.valor)}`).join('; ')}`)}"><defs>${hachura(h, 'var(--s-real)', 5)}</defs>${d.map((i, k) => {
+      // O número da ponta passa por cima das colunas vizinhas: sobe até livrar a mais alta delas.
+      const x = passo * (k + 0.5), ponta = k === 0 ? 'start' : 'end', fixo = cabe ? 'middle' : ponta, sob = Math.ceil((fmt(i.valor).length * 7.8) / passo), perto = cabe ? [i] : k ? d.slice(-sob) : d.slice(0, sob)
+      const meio = maisLargo([i.rotulo], 7.6) / 2, xr = Math.min(Math.max(x, meio), w - meio) // só sai do meio da coluna quando o nome passaria da borda
+      return `<g data-dica="${esc(`${i.rotulo}\n${fmt(i.valor)}${i.base === undefined ? '' : `\n${nomeBase} ${fmt(i.base)}`}`)}"><rect x="${passo * k}" y="0" width="${passo}" height="${altura}" fill="transparent"/>${i.base === undefined ? '' : ret(i.base, larg, x, 'fill="none" stroke="var(--s-base)" stroke-width="1.5"')}${ret(i.valor, miolo, x, i.natureza === 'real' ? 'fill="var(--s-real)"' : `fill="url(#${h})" stroke="var(--s-real)" stroke-width="1.5"`)}${cabe || k === 0 || k === N - 1 ? `<text class="forte" x="${r1(cabe ? x : k ? w : 0)}" y="${r1(Math.min(y(0), ...perto.flatMap((q) => [y(q.valor), y(q.base ?? q.valor)])) - 8)}" text-anchor="${fixo}">${esc(fmt(i.valor))}</text>` : ''}${k % cada === 0 && (k === 0 || k + cada <= N) ? `<text x="${r1(xr)}" y="${altura - 6}" text-anchor="middle">${esc(i.rotulo)}</text>` : ''}</g>`
+    }).join('')}<line x1="0" x2="${w}" y1="${r1(y(0))}" y2="${r1(y(0))}" stroke="var(--borda)"/></svg>`
+  })
+  return (novo: Coluna[]) => { d = novo; pintar() }
 }
 
 /** Régua de limite contratual: o trilho cheio é o lado permitido, o vazio é o proibido; o traço do limite se parte no trilho para não tapar o valor e, perto dele, fica só embaixo. */
@@ -158,13 +176,13 @@ export function regua(lugar: HTMLElement, { valor, limite, sinal, max, fmt, titu
 export function medidor(lugar: HTMLElement, { valor, limite, max, fmt, titulo }: { valor: number; limite: number; max: number; fmt: (v: number) => string; titulo: string }) {
   return montar(lugar, (w) => {
     const L = Math.min(w, 340), R = L / 2 - 18, cx = w / 2, cy = R + 20, esp = 30, ang = (v: number) => Math.PI * (1 - Math.max(0, Math.min(1, v / max))), pt = (v: number, r = R) => `${r1(cx + r * Math.cos(ang(v)))} ${r1(cy - r * Math.sin(ang(v)))}`
-    const arco = (a: number, b: number) => `M${pt(a)}A${R} ${R} 0 0 1 ${pt(b)}`, [px, py] = pt(valor).split(' ')
-    return `<svg width="${w}" height="${r1(cy + 26)}" viewBox="0 0 ${w} ${r1(cy + 26)}" role="img" aria-label="${esc(titulo)}: ${esc(fmt(valor))}; mínimo ${esc(fmt(limite))}"><path d="${arco(0, max)}" fill="none" stroke="var(--s-neutra)" stroke-width="${esp}"/><path d="${arco(0, valor)}" fill="none" stroke="var(--s-real)" stroke-width="${esp}"/><path d="M${pt(limite, R - esp / 2 - 6)}L${pt(limite, R + esp / 2 + 6)}" stroke="var(--texto)" stroke-width="3"/><circle cx="${px}" cy="${py}" r="${esp / 2 + 3}" fill="var(--s-real)"/><circle cx="${px}" cy="${py}" r="8" fill="var(--sup)"/><text x="${cx - R}" y="${cy + 20}" text-anchor="middle">0</text><text x="${cx + R}" y="${cy + 20}" text-anchor="middle">${esc(fmt(max))}</text></svg>`
+    const arco = (a: number, b: number) => `M${pt(a)}A${R} ${R} 0 0 1 ${pt(b)}`, [px, py] = pt(valor).split(' '), [lx, ly] = pt(limite, R - esp / 2 - 22).split(' ').map(Number)
+    return `<svg width="${w}" height="${r1(cy + 26)}" viewBox="0 0 ${w} ${r1(cy + 26)}" role="img" aria-label="${esc(titulo)}: ${esc(fmt(valor))}; mínimo ${esc(fmt(limite))}"><path d="${arco(0, max)}" fill="none" stroke="var(--s-neutra)" stroke-width="${esp}"/><path d="${arco(0, valor)}" fill="none" stroke="var(--s-real)" stroke-width="${esp}"/><path d="M${pt(limite, R - esp / 2 - 6)}L${pt(limite, R + esp / 2 + 6)}" stroke="var(--texto)" stroke-width="3"/><text class="forte" x="${r1(lx)}" y="${r1(ly)}" text-anchor="middle">${esc(fmt(limite))}</text><circle cx="${px}" cy="${py}" r="${esp / 2 + 3}" fill="var(--s-real)"/><circle cx="${px}" cy="${py}" r="8" fill="var(--sup)"/><text x="${cx - R}" y="${cy + 20}" text-anchor="middle">0</text><text x="${cx + R}" y="${cy + 20}" text-anchor="middle">${esc(fmt(max))}</text></svg>`
   })
 }
 
 /** Colunas de uso: o contorno é o orçado do ano, o cheio é o realizado e o traço é onde o ano já chegou. */
-export const colunasUso = (itens: { nome: string; parte: number; dica: string; tom: 1 | 2 }[], agora: number) => `<div class="rm-uso">${itens.map((i) => `<div data-dica="${esc(i.dica)}"><div class="tubo"><div class="nivel t${i.tom}" style="height:${Math.min(100, Math.max(2, i.parte * 100))}%"></div><b${i.parte < 0.2 ? ' class="fora"' : ''} style="bottom:${i.parte < 0.2 ? `calc(${i.parte * 100}% + 8px)` : `calc(${Math.min(100, i.parte * 100)}% - 34px)`}" >${Math.round(i.parte * 100)}%</b><span class="agora" style="bottom:${agora * 100}%"></span></div><span class="t-rotulo">${esc(i.nome)}</span></div>`).join('')}</div>`
+export const colunasUso = (itens: { nome: string; parte: number; dica: string; tom: 1 | 2 }[], agora: number) => `<div class="rm-uso">${itens.map((i) => `<div data-dica="${esc(i.dica)}"><div class="tubo"><div class="dentro"><div class="nivel t${i.tom}" style="height:${Math.min(100, Math.max(2, i.parte * 100))}%"></div><b${i.parte < 0.2 ? ' class="fora"' : ''} style="bottom:${i.parte < 0.2 ? `calc(${i.parte * 100}% + 8px)` : `calc(${Math.min(100, i.parte * 100)}% - 34px)`}" >${Math.round(i.parte * 100)}%</b></div><span class="agora" style="bottom:${agora * 100}%"></span></div><span class="t-rotulo">${esc(i.nome)}</span></div>`).join('')}</div>`
 
 /** Alterna entre o gráfico e a tabela com os mesmos números: obrigatório em todo gráfico. */
 export function cartao({ pergunta, resposta, tabela, acao }: { pergunta: string; resposta: string; tabela: { cab: string[]; linhas: (string | number)[][] }; acao?: HTMLElement }) {
@@ -176,4 +194,4 @@ export function cartao({ pergunta, resposta, tabela, acao }: { pergunta: string;
   b.onclick = () => { const v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(v)); tab.hidden = !v; des.hidden = v }
   return { raiz: r, desenho: des, resposta: (t: string) => { r.querySelector('.resposta')!.textContent = t }, tabela: pintarTabela }
 }
-export const tabelaHtml = (t: { cab: string[]; linhas: (string | number)[][] }) => `<table class="rm-tabela"><thead><tr>${t.cab.map((c) => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead><tbody>${t.linhas.map((l) => `<tr>${l.map((c, i) => (i ? `<td>${esc(c)}</td>` : `<th scope="row">${esc(c)}</th>`)).join('')}</tr>`).join('')}</tbody></table>`
+export const tabelaHtml = (t: { cab: string[]; linhas: (string | number)[][] }) => `<table class="rm-tabela"><thead><tr>${t.cab.map((c) => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead><tbody>${t.linhas.map((l) => `<tr>${l.map((c, i) => (i ? `<td data-nome="${esc(t.cab[i])}">${esc(c)}</td>` : `<th scope="row">${esc(c)}</th>`)).join('')}</tr>`).join('')}</tbody></table>`

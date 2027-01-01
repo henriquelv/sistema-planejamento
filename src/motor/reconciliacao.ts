@@ -1,7 +1,7 @@
 import type { Plano } from '../dominio/plano'
 import { PARAM } from './parametros'
 
-export interface Conferencia { nome: string; setores: [string, string]; bate: boolean; frase: string; /** Maior diferença do período, em R$ mil. */ maior: number; mes: number }
+export interface Conferencia { nome: string; setores: [string, string]; bate: boolean; frase: string; /** Maior diferença do período, em R$ mil. */ maior: number; mes: number; /** Quantos meses foram conferidos. */ meses: number }
 
 /** Confere se dois módulos contam a mesma história, mês a mês (MD-10). */
 export function reconciliar(plano: Plano): Conferencia[] {
@@ -22,6 +22,6 @@ export function reconciliar(plano: Plano): Conferencia[] {
   ]
   return casos.map(([nome, setores, dif]) => {
     const ds = meses.map((i) => Math.abs(dif(i))), maior = Math.max(...ds), mes = ds.indexOf(maior), ruins = ds.filter((d) => !(d < PARAM.toleranciaReconciliacao)).length
-    return { nome, setores, bate: ruins === 0, maior, mes, frase: ruins === 0 ? `Bate nos ${meses.length} meses.` : `Não bate em ${ruins} de ${meses.length} meses.` }
+    return { nome, setores, bate: ruins === 0, maior, mes, meses: meses.length, frase: ruins === 0 ? `Bate nos ${meses.length} meses.` : `Não bate em ${ruins} de ${meses.length} meses.` }
   })
 }

@@ -1,14 +1,18 @@
 // Resultado: por que o EBITDA mudou, os três demonstrativos e para onde vai a receita.
 import type { Plano } from '../src/dominio/plano'
-import { fmt, fmtPct, mesCurto, nomeMes } from '../src/analise/format'
+import { fmt, fmtPct, lerNumero, mesCurto, nomeMes, semQuebra } from '../src/analise/format'
+import { formatarMetrica, METRICAS, reais, serieMetrica } from '../src/analise/alertas'
+import { marcosDaConcessao } from '../src/analise/marcos'
+import { ALERTAS_EXEMPLO } from '../src/analise/tipos'
+import { pode, salvarAlertas, type MetricaAlerta, type RegraAlerta } from '../src/gestao/gestao'
 import { BALANCO, DRE, FLUXO, serieAnual, serieMensal } from '../src/analise/relatorio'
 import { baixarXlsx } from '../src/exportar/baixar'
 import { ic } from '../design-system/icones'
-import { abas, el, esc, natureza, situacao } from '../design-system/pecas'
+import { abas, campo, el, esc, etiqueta, folha, natureza, seletor, situacao } from '../design-system/pecas'
 import type { App } from './app'
-import { $, ligarAbre, limites, paraOndeVai, ponteDoEbitda, tabelaRubricas, type Rubrica } from './blocos'
+import { $, ligarAbre, limites, mi, paraOndeVai, ponteDoEbitda, tabelaRubricas, type Rubrica } from './blocos'
 import { desvios, folhasDe, linhaDe, nomeDe, valorDe, type Contas } from './contas'
-import { chaveDesvio, justificativaDe } from './regras'
+import { chaveDesvio, frase, grupoDe, justificativaDe } from './regras'
 
 type Demo = 'dre' | 'fluxo' | 'balanco'
 const NOMES: Record<Demo, string> = { dre: 'Resultado (DRE)', fluxo: 'Fluxo de caixa', balanco: 'Balanço' }
@@ -58,4 +62,38 @@ export function telaResultado(app: App, s: HTMLElement) {
   s.append(p); pintar()
 
   const g = el('<div class="g g32"></div>'); g.append(vai.raiz, lim.raiz); s.append(g); vai.pintar(); lim.pintar()
+  if (pode(app.u.perfil, 'cadastrarPremissas')) { const b = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro pequeno">${ic('ajustes', 16)}Mudar limites</button>`); b.onclick = () => mudarLimites(app); lim.raiz.append(b) }
+
+  const dois = el('<div class="g g2"></div>'); dois.append(marcos(c), grupo(c)); s.append(dois)
+}
+
+/** O que já está marcado até o fim da concessão, com o EBITDA do ano em que acontece. */
+function marcos(c: Contas) {
+  const ms = marcosDaConcessao(c.plano), fim = ms.at(-1)
+  return el(`<div class="rm-painel rm-cartao"><header><div><h3>O que vem até o fim do plano?</h3><p class="resposta">${ms.length ? `${ms.length} ${ms.length === 1 ? 'marco' : 'marcos'}, o último em ${Math.floor(fim!.t)}.` : 'Nenhum marco no período.'}</p></div></header><ol class="marcos">${ms.map((m) => { const ano = Math.floor(m.t), i = (ano - c.ano0) * 12; return `<li><b>${ano}</b><span>${esc(m.rot)}</span><span class="t-rotulo t-2">EBITDA <button type="button" class="rm-numero" data-origem="DRE910" data-tipo="orcado" data-de="${i}" data-fim="${i + 12}" aria-haspopup="dialog">${mi(valorDe(c.plano, 'DRE910', i, i + 12))}</button></span></li>` }).join('')}</ol></div>`)
+}
+/** As duas empresas somadas, sem o que uma cobra da outra (TL-17). */
+function grupo(c: Contas) {
+  const g = grupoDe(c.plano), linhas = [['Receita', 'receita', -g.entre], ['Custos', 'custo', -g.entre], ['Resultado líquido', 'resultadoLiquido', 0]] as const
+  return el(`<div class="rm-painel rm-cartao grupo"><header><div><h3>E o grupo, com a ${esc(g.nome)}?</h3><p class="resposta">${semQuebra(reais(g.grupo.resultadoLiquido))} de resultado em ${c.ano0}.</p></div>${etiqueta('Empresa de exemplo')}</header><div class="rm-rola"><table class="rm-tabela"><thead><tr><th scope="col">R$ mil</th><th scope="col">Concessionária</th><th scope="col">Serviços</th><th scope="col">Entre elas</th><th scope="col">Grupo</th></tr></thead><tbody>${linhas.map(([n, k, e]) => `<tr class="${k === 'resultadoLiquido' ? 'total' : ''}"><th scope="row">${n}</th><td>${fmt(g.concessionaria[k])}</td><td>${fmt(g.servicos[k])}</td><td>${fmt(e)}</td><td><b>${fmt(g.grupo[k])}</b></td></tr>`).join('')}</tbody></table></div><p class="t-legenda t-2">${g.fechado ? `"Entre elas" tira do grupo os ${semQuebra(reais(g.entre))} que a ${esc(g.nome)} cobra da concessionária.` : 'O que uma empresa lançou contra a outra não bate: confira a conta de serviços.'} A participação de outros sócios ainda não entra.</p></div>`)
+}
+
+/** Os limites valem para todas as versões. Percentual e vezes são digitados como a pessoa lê. */
+function mudarLimites(app: App) {
+  const regras = [...(app.e.alertas ?? ALERTAS_EXEMPLO)], f = folha('Limites do contrato', '<p>Valem para todas as versões. Quando o plano passa de um limite, o Resultado e os avisos mostram.</p><div class="bloco" id="l-lista"></div>', app.raiz), lista = $('#l-lista', f), erro = el('<p class="erro-folha" role="alert" hidden></p>')
+  const un = (m: MetricaAlerta) => METRICAS[m].formato, fator = (m: MetricaAlerta) => (un(m) === 'pct' ? 100 : 1), unidade = (m: MetricaAlerta) => ({ pct: '%', vezes: 'vezes', moeda: 'R$ mil' })[un(m)]
+  const falhou = (x: unknown) => { erro.hidden = false; erro.innerHTML = ic('recusado', 16) + esc(frase(x)) }
+  let campos: ReturnType<typeof campo>[] = []
+  const ler = () => campos.forEach((c, i) => { const v = lerNumero(c.texto().replace('%', '')); if (v === null) { c.erro('Digite um número.'); c.entrada.focus(); throw new Error('confira os limites marcados') } c.erro(); regras[i] = { ...regras[i], limite: v / fator(regras[i].metrica) } })
+  const pintar = () => {
+    campos = regras.map((r) => campo({ rotulo: `${r.nome}, ${r.sinal === 'abaixo' ? 'mínimo' : 'máximo'}`, valor: fmt(r.limite * fator(r.metrica), un(r.metrica) === 'moeda' ? 0 : un(r.metrica) === 'pct' ? 1 : 2), unidade: unidade(r.metrica), numero: true }))
+    lista.replaceChildren(...campos.map((c, i) => { const l = el('<div class="com-tirar"></div>'), b = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro pequeno" aria-label="Tirar o limite ${esc(regras[i].nome)}">${ic('excluir', 16)}Tirar</button>`); b.onclick = () => { try { ler(); regras.splice(i, 1); pintar() } catch (x) { falhou(x) } }; l.append(c.raiz, b); return l }))
+  }
+  let metrica: MetricaAlerta = 'caixa', sinal: RegraAlerta['sinal'] = 'abaixo'
+  const novo = el('<div class="rm-grupo bloco"><h3 class="t-rotulo">Novo limite</h3><div class="bloco dois"></div></div>'), mais = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro pequeno" style="justify-self:start">${ic('mais', 16)}Acrescentar</button>`), b = el<HTMLButtonElement>(`<button type="button" class="rm-bt" style="justify-self:start">${ic('salvar', 18)}Gravar limites</button>`)
+  $('.dois', novo).append(seletor({ rotulo: 'O que medir', valor: metrica, opcoes: (Object.keys(METRICAS) as MetricaAlerta[]).map((m) => ({ v: m, nome: METRICAS[m].rotulo })), aoMudar: (v) => { metrica = v as MetricaAlerta } }), seletor({ rotulo: 'Tipo de limite', valor: sinal, opcoes: [{ v: 'abaixo', nome: 'Mínimo' }, { v: 'acima', nome: 'Máximo' }], aoMudar: (v) => { sinal = v as RegraAlerta['sinal'] } }))
+  // O limite novo começa no valor de hoje: a pessoa ajusta a partir de algo que existe.
+  mais.onclick = () => { try { ler(); if (regras.some((r) => r.metrica === metrica && r.sinal === sinal)) throw new Error('esse limite já existe; mude o valor dele'); regras.push({ id: `l${Date.now()}`, nome: METRICAS[metrica].rotulo, metrica, sinal, limite: serieMetrica(app.c.plano, metrica)[0] ?? 0 }); erro.hidden = true; pintar(); campos.at(-1)!.entrada.focus() } catch (x) { falhou(x) } }
+  b.onclick = () => { try { ler(); const antes = app.e.alertas, e = salvarAlertas(app.e, regras, app.u, { agora: app.agora(), descricao: regras.map((r) => `${r.nome} ${r.sinal === 'abaixo' ? 'mínimo' : 'máximo'} ${formatarMetrica(r.metrica, r.limite)}`).join('; ') || 'nenhum limite' }); f.close(); app.gravar(e, { recado: 'Limites gravados.', desfazer: () => ({ ...app.e, alertas: antes, auditoria: [...app.e.auditoria, { em: app.agora(), usuario: app.u.id, registro: 'alertas', anterior: '', novo: 'mudança desfeita' }] }) }) } catch (x) { falhou(x) } }
+  novo.append(mais); f.lastElementChild!.append(novo, erro, b); pintar()
 }

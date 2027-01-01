@@ -1,17 +1,21 @@
 // O que cada pessoa vê e pode fazer nas telas. Funções puras, sem desenho; os códigos TL estão em docs/telas.md.
-import { calcularPlano, type Plano } from '../src/dominio/plano'
-import type { Premissas } from '../src/dominio/premissas'
+import { calcularPlano, consolidarPlanos, type Plano } from '../src/dominio/plano'
+import { fatosDe, pivotar, type Dimensao, type Medida, type Tabela } from '../src/dominio/analise'
+import { premissasServicos } from '../src/dominio/demo'
+import type { ChaveAno, CodigoTributo, Premissas } from '../src/dominio/premissas'
 import { NOME_CC } from '../src/dominio/usuarios'
 import { exigeJustificativa } from '../src/engine/opex'
 import { fmt, lerNumero, nomeMes } from '../src/analise/format'
 import { ponteEbitda } from '../src/analise/pontes'
 import { alterarPremissas, lancar, pode, type AcaoEtapa, type Estado, type Perfil, type RegistroAuditoria, type Usuario, type Versao } from '../src/gestao/gestao'
+import { indiceDoMes } from '../src/engine/util'
 import type { Degrau } from '../design-system/graficos'
+import type { Contas } from './contas'
 
 /* ---------- Abas ---------- */
-export type IdAba = 'painel' | 'resultado' | 'custos' | 'simular' | 'premissas' | 'versoes' | 'dados'
-export const ABAS: { v: IdAba; nome: string }[] = [{ v: 'painel', nome: 'Painel' }, { v: 'resultado', nome: 'Resultado' }, { v: 'custos', nome: 'Custos' }, { v: 'simular', nome: 'Simular' }, { v: 'premissas', nome: 'Premissas' }, { v: 'versoes', nome: 'Versões' }, { v: 'dados', nome: 'Dados' }]
-export const abasDe = (p: Perfil) => (pode(p, 'consultarDemonstrativos') ? ABAS : p === 'areas' ? ABAS.filter((a) => ['custos', 'premissas', 'versoes'].includes(a.v)) : [])
+export type IdAba = 'painel' | 'resultado' | 'custos' | 'analisar' | 'simular' | 'premissas' | 'versoes' | 'dados' | 'acessos'
+export const ABAS: { v: IdAba; nome: string }[] = [{ v: 'painel', nome: 'Painel' }, { v: 'resultado', nome: 'Resultado' }, { v: 'custos', nome: 'Custos' }, { v: 'analisar', nome: 'Analisar' }, { v: 'simular', nome: 'Simular' }, { v: 'premissas', nome: 'Premissas' }, { v: 'versoes', nome: 'Versões' }, { v: 'dados', nome: 'Dados' }, { v: 'acessos', nome: 'Acessos' }]
+export const abasDe = (p: Perfil) => ABAS.filter((a) => (a.v === 'acessos' ? pode(p, 'gerirUsuarios') : pode(p, 'consultarDemonstrativos') || (p === 'areas' && ['custos', 'analisar', 'premissas', 'versoes'].includes(a.v))))
 
 /** Erro do núcleo em frase de tela: maiúscula, ponto final e data do Brasil. */
 export const frase = (e: unknown) => { const t = (e instanceof Error ? e.message : String(e)).replace(/(\d{4})-(\d{2})-(\d{2})/g, '$3/$2/$1'); return `${t[0].toUpperCase()}${t.slice(1)}${/[.?!]$/.test(t) ? '' : '.'}` }
@@ -50,6 +54,8 @@ export function camposDe(p: Premissas): Campo[] {
     { ...r('Recebimento'), id: 'prazos.avi', nome: 'Automática cai em', ...inteiro('dias', 0, 120), ...em((q) => q.prazos, 'avi') },
     { ...r('Recebimento'), id: 'receitaAcessoriaMensal', nome: 'Receita acessória por mês', ...mil, ...em(eu, 'receitaAcessoriaMensal') },
     { ...r('Recebimento'), id: 'indiceAcessoria', nome: 'Reajuste da acessória por ano', ...pct(), ...em(eu, 'indiceAcessoria') },
+
+    ...p.pracas.map((x, i): Campo => ({ ...r('ISS por município'), id: `iss:${x.id}`, nome: x.municipio, ...pct(0), ...em((q) => q.pracas[i], 'issAliquota') })),
 
     ...p.folha.linhas.flatMap((l, i): Campo[] => {
       const base = { grupo: 'pessoas' as const, bloco: 'Equipe', cc: l.cc }, onde = (q: Premissas) => q.folha.linhas[i], id = `equipe:${i}`
@@ -91,9 +97,60 @@ export function mudarCampo(p: Premissas, c: Campo, texto: string): { premissas: 
   if (v < c.min || v > c.max) throw new Error(`use um número de ${fmt(c.min, c.min % 1 ? 2 : 0)} a ${fmt(c.max)}`)
   if (c.inteiro && !Number.isInteger(v)) throw new Error('use um número inteiro')
   const n = structuredClone(p); c.por(n, c.un === '%' ? v / 100 : v)
-  const plano = calcularPlano(n)
+  return { premissas: n, plano: fecha(n), antes: comUnidade(c, p), depois: comUnidade(c, n) }
+}
+/** Nenhuma premissa é gravada se o plano não fecha com ela (TL-03). */
+function fecha(p: Premissas): Plano {
+  const plano = calcularPlano(p)
   if (!plano.resultado.dre.DRE910.every(Number.isFinite) || !plano.resultado.fluxo.saldoFinal.every(Number.isFinite)) throw new Error('com esse valor o plano não fecha')
-  return { premissas: n, plano, antes: comUnidade(c, p), depois: comUnidade(c, n) }
+  return plano
+}
+const copiar = (p: Premissas, mudar: (n: Premissas) => void) => { const n = structuredClone(p); mudar(n); fecha(n); return n }
+
+/** "06/2029" vira "2029-06" (TL-13). */
+export function lerMes(t: string): string {
+  const m = /^(0?[1-9]|1[0-2])\/(\d{4})$/.exec(t.trim())
+  if (!m) throw new Error('use mês e ano, como 06/2029')
+  return `${m[2]}-${m[1].padStart(2, '0')}`
+}
+export const mesBr = (am: string) => am.split('-').reverse().join('/')
+const andar = (am: string, n: number) => { const k = Number(am.slice(0, 4)) * 12 + Number(am.slice(5)) - 1 + n; return `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}` }
+/** Muda a entrada em operação e leva as parcelas pelo mesmo número de meses (TL-13). */
+export const adiarObra = (p: Premissas, classe: string, mes: string) => copiar(p, (n) => {
+  const x = n.investimentos.find((i) => i.classe === classe)!, d = indiceDoMes(mes, 0) - indiceDoMes(x.entradaOperacao, 0)
+  x.cronograma = x.cronograma.map((c) => ({ ...c, mes: andar(c.mes, d) })); x.entradaOperacao = mes
+  if (d < 0 && x.cronograma.some((c) => c.mes < `${n.anoInicial}-01`)) throw new Error('assim uma parcela cairia antes do início do plano')
+})
+/** Alíquota nova a partir de um mês, até a próxima mudança já cadastrada (TL-14). */
+export const mudarAliquota = (p: Premissas, cod: CodigoTributo, inicio: string, aliquota: number) => copiar(p, (n) => {
+  const l = n.vigencias[cod], v = l.find((x) => x.inicio <= inicio && (!x.fim || inicio <= x.fim))
+  if (!v) throw new Error(`não há alíquota cadastrada em ${mesBr(inicio)}`)
+  if (v.inicio === inicio) v.aliquota = aliquota
+  else { l.splice(l.indexOf(v) + 1, 0, { inicio, ...(v.fim ? { fim: v.fim } : {}), aliquota }); v.fim = andar(inicio, -1) }
+})
+export const tirarVigencia = (p: Premissas, cod: CodigoTributo, inicio: string) => copiar(p, (n) => {
+  const l = n.vigencias[cod], i = l.findIndex((x) => x.inicio === inicio)
+  if (i < 1) throw new Error('a primeira alíquota não pode sair')
+  if (l[i].fim) l[i - 1].fim = l[i].fim; else delete l[i - 1].fim
+  l.splice(i, 1)
+})
+/** Valor próprio de cada ano; vazio segue o padrão e, sem nenhum, a lista some (TL-15). */
+export const mudarAnos = (p: Premissas, chave: ChaveAno, valores: (number | null)[]) => copiar(p, (n) => {
+  n.porAno = { ...n.porAno, [chave]: valores }
+  if (valores.every((v) => v === null)) delete n.porAno[chave]
+})
+
+/* ---------- Análise livre e grupo ---------- */
+/** Receita ou custo do plano somado do jeito que a pessoa pedir; a área só recebe os seus centros (TL-16). */
+export function analisar(c: Contas, q: { medida: Medida; linhas: Dimensao[]; coluna: Dimensao | null; ano: number | null }): Tabela {
+  if (!c.macro && q.medida === 'receita') throw new Error('o seu perfil vê só os custos dos seus centros')
+  return pivotar(fatosDe(c.plano, { medida: q.medida, versao: '', empresa: '', ...(c.macro ? {} : { ccs: [...c.ccs] }) }), { linhas: q.linhas, coluna: q.coluna, filtros: q.ano ? { ano: String(q.ano) } : {} })
+}
+/** Concessionária e Rota Serviços somadas no 1º ano, sem o que uma cobra da outra (TL-17). A participação de outros sócios ainda não é premissa. */
+export function grupoDe(plano: Plano) {
+  const b = calcularPlano({ ...premissasServicos(), anoInicial: plano.premissas.anoInicial, meses: 12 }), g = consolidarPlanos(plano, b, 1, 12)
+  const de = (p: Plano) => { const t = (k: string) => p.resultado.dre[k].slice(0, 12).reduce((x, y) => x + y, 0); return { receita: t('DRE100'), custo: t('DRE200'), resultadoLiquido: t('DRE900') } }
+  return { nome: b.premissas.nome, concessionaria: de(plano), servicos: de(b), entre: plano.intercompanyCusto.slice(0, 12).reduce((x, y) => x + y, 0), grupo: g.valores as ReturnType<typeof de>, fechado: g.fechado }
 }
 
 /** Média mensal que a conta teria no 1º ano sem nada digitado (RN-OPX-01 e 02). */
@@ -161,6 +218,13 @@ export const justificativaDe = (e: Estado, registro: string) => e.auditoria.find
 export const auditoriaVisivel = (e: Estado, versaoId: string, u: Usuario): RegistroAuditoria[] =>
   e.auditoria.filter((r) => r.registro.split(':')[1] === versaoId && (u.perfil !== 'areas' || r.usuario === u.id || r.registro === `versao:${versaoId}`)).reverse()
 const TIPOS: Record<string, string> = { premissa: 'Premissa', lancamento: 'Lançamento', desfazer: 'Desfeito', desvio: 'Justificativa', versao: 'Etapa' }
+/** O que aceita valor próprio em cada ano, por bloco da tela (TL-15). */
+export const anoAAno = (p: Premissas): Record<string, { chave: ChaveAno; nome: string; padrao: number; dec: number }[]> => ({
+  Tarifa: [{ chave: 'indiceTarifa', nome: 'Reajuste ano a ano', padrao: p.indiceTarifa, dec: 1 }],
+  Tráfego: [{ chave: 'crescimentoVegetativo', nome: 'Crescimento ano a ano', padrao: p.crescimentoVegetativo, dec: 1 }],
+  'Regras da folha': [{ chave: 'crescimentoQuadro', nome: 'Equipe ano a ano', padrao: p.folha.crescimentoQuantidade, dec: 1 }, { chave: 'encargos', nome: 'Encargos ano a ano', padrao: p.folha.encargos, dec: 1 }, ...p.folha.sindicatos.map((s) => ({ chave: `dissidio:${s.id}` as const, nome: `Dissídio de ${nomeMes(s.mesDataBase - 1)} ano a ano`, padrao: s.percentual, dec: 1 }))],
+  Caixa: [{ chave: 'cdiMensal', nome: 'CDI ano a ano', padrao: p.cdiMensal, dec: 2 }],
+})
 export function descreverRegistro(r: RegistroAuditoria, nomeConta: (chave: string) => string): string {
   const [tipo, , ...resto] = r.registro.split(':'), t = TIPOS[tipo] ?? tipo
   return tipo === 'desvio' ? `${t}: ${nomeConta(resto[0])}` : resto.length ? `${t}: ${resto.join(':')}` : t

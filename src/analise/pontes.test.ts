@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { premissasDemo } from '../dominio/demo'
 import { calcularPlano, gerarRealizado } from '../dominio/plano'
 import { fechar, nosDoPlano, ponteEbitda, reparteDaReceita, resumoAnual } from './pontes'
-import { BALANCO, DRE, FLUXO, PARTES, partesDe, serieAnual, serieMensal } from './relatorio'
+import { reais } from './alertas'
+import { BALANCO, DRE, EXPLICACOES, FLUXO, PARTES, partesDe, serieAnual, serieMensal } from './relatorio'
 
 const soma = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0)
 const plano = calcularPlano({ ...premissasDemo(), meses: 36 })
 
 describe('Cascatas e árvore', () => {
+  it('toda linha dos demonstrativos diz como é calculada', () => expect([...DRE, ...FLUXO, ...BALANCO].filter((l) => !EXPLICACOES[l.cod]).map((l) => l.cod)).toEqual([]))
+  it('quase um milhão vira milhão, não mil mil', () => { expect(reais(999.7)).toBe('R$ 1,0 mi'); expect(reais(999.4)).toBe('R$ 999 mil'); expect(reais(-999.7)).toBe('R$ −1,0 mi') })
   it('a repartição da receita soma a receita, sem sobra escondida em "Outros"', () => {
     for (const ano of [0, 1, 2]) {
       const r = reparteDaReceita(plano, ano)

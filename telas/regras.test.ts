@@ -1,21 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { estadoInicial } from '../src/dominio/inicial'
-import { lerNumero } from '../src/analise/format'
+import { anoMesLegivel, dataHora, lerNumero } from '../src/analise/format'
 import { premissasDemo } from '../src/dominio/demo'
 import { calcularPlano } from '../src/dominio/plano'
 import { USUARIOS_DEMO } from '../src/dominio/usuarios'
 import { aprovar, avancar, justificar, lancar, reprovar } from '../src/gestao/gestao'
-import { contasDe, abrirDegrau, desvios, dif, valorDe } from './contas'
-import { abasDe, auditoriaVisivel, camposDe, chaveDesvio, justificativaDe, lerData, mudarCampo, orcarConta, ponteVersoes, proximoPasso, trava } from './regras'
+import { contasDe, abrirDegrau, desvios, dif, partesNoPeriodo, valorDe } from './contas'
+import { abasDe, adiarObra, analisar, auditoriaVisivel, grupoDe, lerMes, mudarAliquota, mudarAnos, tirarVigencia, camposDe, chaveDesvio, justificativaDe, lerData, mudarCampo, orcarConta, ponteVersoes, proximoPasso, trava } from './regras'
 
 const agora = '2027-01-10T10:00:00', u = (id: string) => USUARIOS_DEMO.find((x) => x.id === id)!
 const e0 = estadoInicial(new Date(2027, 0, 10)), v1 = e0.versoes[0]
 const soma = (s: number[]) => s.reduce((a, b) => a + b, 0)
 
 describe('abas por perfil (TL-01)', () => {
-  it('a área não vê demonstrativos', () => expect(abasDe('areas').map((a) => a.v)).toEqual(['custos', 'premissas', 'versoes']))
-  it('a Controladoria vê tudo', () => expect(abasDe('controladoria')).toHaveLength(7))
-  it('o Administrador não vê número nenhum', () => expect(abasDe('administrador')).toEqual([]))
+  it('a área não vê demonstrativos', () => expect(abasDe('areas').map((a) => a.v)).toEqual(['custos', 'analisar', 'premissas', 'versoes']))
+  it('a Controladoria vê tudo', () => expect(abasDe('controladoria').map((a) => a.v)).toEqual(['painel', 'resultado', 'custos', 'analisar', 'simular', 'premissas', 'versoes', 'dados']))
+  it('o Administrador não vê número nenhum', () => expect(abasDe('administrador').map((a) => a.v)).toEqual(['acessos']))
 })
 
 describe('contas do período', () => {
@@ -132,4 +132,65 @@ describe('comparar versões (TL-09)', () => {
     const p = ponteVersoes(a, b, 2027, 'A', 'B')
     expect(p[0].valor).toBeCloseTo(ano(a, 2027)); expect(p.at(-1)!.valor).toBeCloseTo(ano(b, 2027))
   })
+})
+
+describe('texto de arquivo adulterado', () => {
+  it('data que não é data não vira conteúdo da página', () => expect([dataHora('<img src=x>'), anoMesLegivel('<b>')]).toEqual(['-', '-']))
+})
+
+describe('premissas por ano, por vigência e por obra', () => {
+  const p = premissasDemo(), ampl = p.investimentos[0]
+  it('mês e ano lidos como a pessoa escreve (TL-13)', () => { expect(lerMes('6/2029')).toBe('2029-06'); expect(() => lerMes('13/2029')).toThrow('06/2029'); expect(() => lerMes('2029-06')).toThrow('06/2029') })
+  it('adiar a obra leva as parcelas junto e mantém o total (TL-13)', () => {
+    const q = adiarObra(p, ampl.classe, '2029-12'), x = q.investimentos[0]
+    expect([x.entradaOperacao, x.cronograma[0].mes, x.cronograma.at(-1)!.mes]).toEqual(['2029-12', '2028-01', '2029-04'])
+    expect(soma(x.cronograma.map((c) => c.valor))).toBeCloseTo(ampl.valor)
+    expect(calcularPlano(q).resultado.check.every((v) => Math.abs(v) < 0.01)).toBe(true)
+    expect(p.investimentos[0].entradaOperacao).toBe('2029-06') // a premissa de origem não muda
+  })
+  it('a obra não recua para antes do plano (TL-13)', () => expect(() => adiarObra(p, ampl.classe, '2028-11')).toThrow('antes do início do plano'))
+  it('alíquota nova vale até a próxima mudança já cadastrada (TL-14)', () => {
+    const q = mudarAliquota(p, 'DRE135', '2028-01', 0.002)
+    expect(q.vigencias.DRE135.slice(1, 4)).toEqual([{ inicio: '2027-01', fim: '2027-12', aliquota: 0.001 }, { inicio: '2028-01', fim: '2028-12', aliquota: 0.002 }, { inicio: '2029-01', fim: '2029-12', aliquota: 0.003 }])
+    expect(tirarVigencia(q, 'DRE135', '2028-01').vigencias.DRE135).toEqual(p.vigencias.DRE135)
+    expect(mudarAliquota(p, 'DRE134', '2027-01', 0.04).vigencias.DRE134).toEqual([p.vigencias.DRE134[0], { inicio: '2027-01', aliquota: 0.04 }])
+  })
+  it('a primeira alíquota não sai e a fora de 0 a 100% é recusada (TL-14)', () => { expect(() => tirarVigencia(p, 'DRE131', '2026-01')).toThrow('primeira'); expect(() => mudarAliquota(p, 'DRE134', '2027-01', 1.5)).toThrow() })
+  it('valor de um ano só muda daquele ano em diante e vazio volta ao padrão (TL-15)', () => {
+    const q = mudarAnos(p, 'indiceTarifa', [null, null, 0.1]), a = calcularPlano(p), b = calcularPlano(q), ano = (x: typeof a, i: number) => soma(x.resultado.dre.DRE100.slice(i * 12, i * 12 + 12))
+    expect(ano(b, 1)).toBeCloseTo(ano(a, 1)); expect(ano(b, 2)).toBeGreaterThan(ano(a, 2))
+    expect(mudarAnos(q, 'indiceTarifa', [null, null, null]).porAno?.indiceTarifa).toBeUndefined()
+  })
+})
+
+describe('análise livre (TL-16)', () => {
+  const c = contasDe(premissasDemo())
+  it('o total bate com o demonstrativo, qualquer que seja o corte', () => {
+    for (const q of [{ linhas: ['cc'], coluna: 'trimestre' }, { linhas: ['cc', 'conta'], coluna: null }] as const) expect(analisar(c, { medida: 'custo', linhas: [...q.linhas], coluna: q.coluna, ano: c.ano0 }).total).toBeCloseTo(valorDe(c.plano, 'DRE200', 0, 12), 3)
+    expect(analisar(c, { medida: 'receita', linhas: ['praca'], coluna: 'canal', ano: c.ano0 }).total).toBeCloseTo(valorDe(c.plano, 'DRE100', 0, 12), 3)
+  })
+  it('a área só recebe os seus centros e nunca a receita', () => {
+    const area = { ...c, macro: false, ccs: ['2100'] }
+    expect(analisar(area, { medida: 'custo', linhas: ['cc'], coluna: null, ano: c.ano0 }).linhas.map((l) => l.chaves[0])).toEqual(['2100 Manutenção e conservação'])
+    expect(() => analisar(area, { medida: 'receita', linhas: ['praca'], coluna: null, ano: c.ano0 })).toThrow('só os custos')
+  })
+})
+
+describe('grupo (TL-17)', () => {
+  it('tira do grupo o que uma empresa cobra da outra, sem mudar o resultado', () => {
+    const c = contasDe(premissasDemo()), g = grupoDe(c.plano)
+    expect(g.grupo.receita).toBeCloseTo(g.concessionaria.receita + g.servicos.receita - g.entre)
+    expect(g.grupo.custo).toBeCloseTo(g.concessionaria.custo + g.servicos.custo - g.entre)
+    expect(g.grupo.resultadoLiquido).toBeCloseTo(g.concessionaria.resultadoLiquido + g.servicos.resultadoLiquido)
+    expect(g.entre).toBeGreaterThan(0)
+  })
+})
+
+describe('origem do número (TL-18)', () => {
+  const p = calcularPlano({ ...premissasDemo(), meses: 12 })
+  it('um total de uma parte só abre direto nas partes dela', () => {
+    const q = partesNoPeriodo(p, 'DRE100', 0, 12)
+    expect(q.map((x) => x.cod)).toEqual(['DRE111', 'DRE112', 'DRE113']); expect(soma(q.map((x) => x.v))).toBeCloseTo(valorDe(p, 'DRE100', 0, 12), 4)
+  })
+  it('um total de várias partes não desce', () => expect(partesNoPeriodo(p, 'DRE200', 0, 12).map((x) => x.cod)).toEqual(['DRE210', 'DRE220']))
 })

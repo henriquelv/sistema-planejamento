@@ -57,7 +57,8 @@
   color-scheme: dark;
 }
 
-[data-superficie="azul"] {
+/* No tema marinho todo painel já é marinho: o destaque passa para o azul */
+[data-superficie="azul"], :root[data-tema="marinho"] .rm-painel[data-superficie="marinho"] {
   --fundo: #0056ff; --sup: #0056ff; --sup-2: #004be0; --texto: #ffffff; --texto-2: #ffffff; --linha: #5c93ff; --borda: #ffffff;
   --acao: #ffffff; --acao-aperta: #d9e6ff; --acao-texto: #0049d9;
   --acao-2: #ffffff; --acao-2-aperta: #0043c8;

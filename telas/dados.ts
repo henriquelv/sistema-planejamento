@@ -5,7 +5,7 @@ import { calcularPlano } from '../src/dominio/plano'
 import { dataHora, fmt } from '../src/analise/format'
 import { baixarBlob } from '../src/exportar/baixar'
 import { lerXlsx, linhasParaTexto } from '../src/exportar/lerXlsx'
-import { analisarHistorico, reconciliar, sintese } from '../src/motor/motor'
+import { analisarHistorico, reconciliar } from '../src/motor/motor'
 import { alterarPremissas, desfazerAlteracao, pode, substituirDados } from '../src/gestao/gestao'
 import { tabelaHtml } from '../design-system/graficos'
 import { ic } from '../design-system/icones'
@@ -20,9 +20,11 @@ const escolherArquivo = (aceita: string, aoLer: (f: File) => void) => { const i 
 export function telaDados(app: App, s: HTMLElement) {
   const { c } = app, dona = pode(app.u.perfil, 'cadastrarPremissas'), conf = reconciliar(c.plano), ruins = conf.filter((x) => !x.bate), h = analisarHistorico(c.premissas), ok = h.relacoes.filter((r) => r.estado === 'aprovada')
   s.append(app.cabeca('Dados'))
-  s.append(el(`<div class="g g2"><div class="rm-painel rm-cartao"><header><div><h3>Os números batem entre os setores?</h3><p class="resposta">${ruins.length ? `${ruins.length} de ${conf.length} conferências não batem.` : `Sim, nas ${conf.length} conferências.`}</p></div></header><ul class="rm-lista solta">${[...ruins, ...conf.filter((x) => x.bate)].map((x) => `<li><div class="rm-linha parada"><span class="rm-icone ${x.bate ? 'verde' : 'vermelho'}">${ic(x.bate ? 'aprovado' : 'divergente', 18)}</span><span class="nome">${esc(x.nome)}<small class="t-legenda t-2">${esc([...new Set(x.setores)].join(' e '))}</small></span><span class="t-rotulo t-2">${esc(x.frase)}</span></div></li>`).join('')}</ul></div>
-    <div class="rm-painel leitura" data-superficie="marinho"><h2 class="t-rotulo">Histórico dos setores</h2><p class="frase">${esc(sintese(h))}</p>${h.exemplo ? etiqueta('Histórico de exemplo') : ''}<ol>${h.problemas.length ? h.problemas.map((x) => `<li>${ic('alerta', 18)}<span>${esc(x.frase)}</span></li>`).join('') : `<li>${ic('aprovado', 18).replace('rm-ic', 'rm-ic bom')}<span>Nenhum problema de coleta em ${h.meses} meses.</span></li>`}</ol></div></div>`))
-  s.append(el(`<div class="rm-painel rm-cartao"><header><div><h3>O que anda junto na operação?</h3><p class="resposta">${ok.length ? `${ok.length} de ${h.relacoes.length} relações se confirmam.` : 'Nenhuma relação se confirma.'} Andar junto não prova a causa.</p></div></header><ul class="rm-lista solta relacoes">${h.relacoes.map((r) => `<li><div class="rm-linha parada"><span class="nome">${esc(r.frase)}<small class="t-legenda t-2">${esc(r.motivoEstado)}</small></span>${r.estado === 'aprovada' ? situacao('aprovado', 'Confirmada') : r.estado === 'reprovada' ? '<span class="rm-estado">Não confirmada</span>' : situacao('semdados')}</div></li>`).join('')}</ul></div>`))
+  const erradas = new Set(h.problemas.map((x) => x.indicador)).size, meses = Math.max(...conf.map((x) => x.meses))
+  const g = el(`<div class="g g2 dados"><div class="g"><div class="rm-painel leitura" data-superficie="marinho"><h2 class="t-rotulo">Histórico dos setores</h2><p class="frase">${erradas ? `${erradas} ${erradas === 1 ? 'série precisa' : 'séries precisam'} de correção` : `${h.meses} meses sem problema de coleta`}</p>${h.problemas.length ? `<ol>${h.problemas.map((x) => `<li>${ic('alerta', 18)}<span>${esc(x.frase)}</span></li>`).join('')}</ol>` : ''}<div class="linha">${dona && erradas ? '<button type="button" class="rm-bt" id="d-corrige">Carregar histórico corrigido</button>' : ''}${h.exemplo ? etiqueta('Histórico de exemplo') : ''}</div></div>
+      <div class="rm-painel rm-cartao"><header><div><h3>Os números batem entre os setores?</h3><p class="resposta">${ruins.length ? `${ruins.length} de ${conf.length} conferências não batem.` : `Sim, nas ${conf.length} conferências, em ${fmt(meses)} meses.`}</p></div></header><ul class="rm-lista solta">${[...ruins, ...conf.filter((x) => x.bate)].map((x) => `<li><div class="rm-linha parada"><span class="rm-icone ${x.bate ? 'verde' : 'vermelho'}">${ic(x.bate ? 'aprovado' : 'divergente', 18)}</span><span class="nome">${esc(x.nome)}<small class="t-legenda t-2">${esc([...new Set(x.setores)].join(' e '))}</small></span>${x.bate ? '<span class="so-leitor">bate</span>' : `<span class="t-rotulo">${esc(x.frase)}</span>`}</div></li>`).join('')}</ul></div></div>
+    <div class="rm-painel rm-cartao"><header><div><h3>O que anda junto na operação?</h3><p class="resposta">${ok.length ? `${ok.length} de ${h.relacoes.length} relações se confirmam.` : 'Nenhuma relação se confirma.'}</p><p class="t-rotulo t-2">Andar junto não prova a causa.</p></div></header><ul class="rm-lista solta relacoes">${h.relacoes.map((r) => `<li><div class="rm-linha parada"><span class="nome">${esc(r.frase)}<small class="t-legenda t-2">${esc(r.motivoEstado)}</small></span>${r.estado === 'aprovada' ? situacao('aprovado', 'Confirmada') : r.estado === 'reprovada' ? '<span class="rm-estado">Não confirmada</span>' : situacao('semdados')}</div></li>`).join('')}</ul></div></div>`)
+  s.append(g)
   if (!dona) return
 
   /* ---------- Carga ---------- */
@@ -31,7 +33,7 @@ export function telaDados(app: App, s: HTMLElement) {
   const texto = campo({ rotulo: 'Linhas', linhas: 7 }), motivo = trava(app.e, app.v, app.u, { grupo: 'receita' }, app.agora())
   const conferir = () => {
     const t = texto.texto(); saida.replaceChildren(); if (!t) return
-    const r = validarCarga(layout, t, app.v.premissas), n = r.aceitas.length, bloco = el(`<div class="g" style="gap:12px"><div class="linha">${n ? situacao('aprovado', `${fmt(n)} ${n === 1 ? 'linha aceita' : 'linhas aceitas'}`) : ''}${r.rejeitadas.length ? situacao('recusado', `${fmt(r.rejeitadas.length)} ${r.rejeitadas.length === 1 ? 'recusada' : 'recusadas'}`) : ''}</div>${r.rejeitadas.length ? `<div class="rm-rola baixa">${tabelaHtml({ cab: ['Linha', 'Conteúdo', 'Por que foi recusada'], linhas: r.rejeitadas.slice(0, 100).map((x) => [x.linha, x.texto, frase(x.motivo)]) }).replace('rm-tabela', 'rm-tabela textos')}</div>` : ''}${r.rejeitadas.length > 100 ? `<p class="t-legenda t-2">Mostrando 100 de ${fmt(r.rejeitadas.length)}</p>` : ''}</div>`)
+    const r = validarCarga(layout, t, app.v.premissas), n = r.aceitas.length, bloco = el(`<div class="g" style="gap:12px"><div class="linha">${n ? situacao('aprovado', `${fmt(n)} ${n === 1 ? 'linha aceita' : 'linhas aceitas'}`) : ''}${r.rejeitadas.length ? situacao('recusado', `${fmt(r.rejeitadas.length)} ${r.rejeitadas.length === 1 ? 'recusada' : 'recusadas'}`) : ''}</div>${r.rejeitadas.length ? `<div class="rm-rola baixa">${tabelaHtml({ cab: ['Linha', 'Conteúdo', 'Por que foi recusada'], linhas: r.rejeitadas.slice(0, 100).map((x) => [x.linha, x.texto, frase(x.motivo)]) }).replace('rm-tabela', 'rm-tabela textos empilha')}</div>` : ''}${r.rejeitadas.length > 100 ? `<p class="t-legenda t-2">Mostrando 100 de ${fmt(r.rejeitadas.length)}</p>` : ''}</div>`)
     saida.append(bloco)
     if (motivo) { bloco.append(el(`<p class="linha">${situacao('bloqueado')}<span>${esc(motivo)}</span></p>`)); return }
     if (!n) return
@@ -44,7 +46,9 @@ export function telaDados(app: App, s: HTMLElement) {
     bloco.append(b)
   }
   const trocar = () => { $('#i-sub', q).innerHTML = `${esc(LAYOUTS[layout].sub)} Colunas: <b>${esc(LAYOUTS[layout].formato.replaceAll(';', '; '))}</b>`; texto.por(''); conferir() }
-  $('#i-layout', q).append(seletor({ rotulo: 'Tipo de carga', icone: 'tabela', valor: layout, opcoes: (Object.keys(LAYOUTS) as Layout[]).map((v) => ({ v, nome: LAYOUTS[v].rotulo, nota: LAYOUTS[v].grupo })), aoMudar: (v) => { layout = v as Layout; trocar() } }))
+  const escolhaLayout = () => $('#i-layout', q).replaceChildren(seletor({ rotulo: 'Tipo de carga', icone: 'tabela', valor: layout, opcoes: (Object.keys(LAYOUTS) as Layout[]).map((v) => ({ v, nome: LAYOUTS[v].rotulo, nota: LAYOUTS[v].grupo })), aoMudar: (v) => { layout = v as Layout; trocar() } }))
+  escolhaLayout()
+  g.querySelector<HTMLElement>('#d-corrige')?.addEventListener('click', () => { layout = 'historico'; escolhaLayout(); trocar(); q.scrollIntoView(); texto.entrada.focus({ preventScroll: true }) })
   $('#i-texto', q).append(texto.raiz); let espera = 0
   texto.entrada.oninput = () => { clearTimeout(espera); espera = window.setTimeout(conferir, 150) } // milhares de linhas não são conferidas a cada tecla
   $('#i-ex', q).onclick = () => { texto.por(LAYOUTS[layout].exemplo); conferir() }

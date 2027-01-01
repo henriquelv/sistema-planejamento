@@ -3,7 +3,7 @@ import { fmt, dataHora, mesCurto, nomeMes, semQuebra } from '../src/analise/form
 import { reais } from '../src/analise/alertas'
 import { USUARIOS_DEMO } from '../src/dominio/usuarios'
 import { comentar, comentariosVisiveis, justificar, pode } from '../src/gestao/gestao'
-import { tabelaHtml, type Degrau } from '../design-system/graficos'
+import { colunas, tabelaHtml, type Degrau } from '../design-system/graficos'
 import { ic } from '../design-system/icones'
 import { abas, campo, el, esc, folha, natureza, par, situacao, variacao } from '../design-system/pecas'
 import type { App } from './app'
@@ -48,28 +48,30 @@ export function telaCustos(app: App, s: HTMLElement) {
   s.append(app.cabeca(u.perfil === 'areas' ? `Seus custos em ${c.ano0}` : `Custos de ${c.ano0}`, { corte: true }))
 
   const mais = ds.filter((d) => d.dif > 0), menos = ds.filter((d) => d.dif < 0)
-  const g = el(`<div class="g g59"><div class="rm-painel resumo"><div><h2 class="t-rotulo t-2">Gasto até ${ate}</h2><p class="p-num" style="margin-top:6px"><span class="t-indicador">${num(real)}</span>${variacao(`${pctSinal(dif(real, orc))} do orçado`, d0 > 0, d0 <= 0)}</p></div>${par(real, orc, mi)}
+  const g = el(`<div class="g g59"><div class="rm-painel resumo"><div><h2 class="t-rotulo t-2">Gasto até ${ate}</h2><p class="p-num" style="margin-top:6px">${c.macro ? `<button type="button" class="rm-numero t-indicador" data-origem="DRE200" aria-haspopup="dialog">${num(real)}</button>` : `<span class="t-indicador">${num(real)}</span>`}${variacao(`${pctSinal(dif(real, orc))} do orçado`, d0 > 0, d0 <= 0)}</p></div>${par(real, orc, mi)}<div id="c-meses"></div>
     <div class="p-quatro"><div class="rm-grupo"><h3>Estourou</h3><span class="v">${num(soma(mais, 'dif'))}</span><span class="t-rotulo t-2">${mais.length} ${mais.length === 1 ? 'conta' : 'contas'}</span></div><div class="rm-grupo"><h3>Economizou</h3><span class="v">${num(-soma(menos, 'dif'))}</span><span class="t-rotulo t-2">${menos.length} ${menos.length === 1 ? 'conta' : 'contas'}</span></div></div></div></div>`)
   // Com um centro de custo só, os degraus já são as contas.
   const degraus = (itens: { nome: string; v: number }[], o: number, r: number): Degrau[] => [{ rotulo: 'Orçado', valor: o, total: true }, ...itens.filter((x) => Math.abs(x.v) > 0.05).map((x) => ({ rotulo: x.nome, valor: x.v, ajuda: x.v < 0 })), { rotulo: 'Realizado', valor: r, total: true }]
   const contasDo = (q: Desvio[]) => degraus(q.map((d) => ({ nome: d.nome, v: d.dif })), soma(q, 'orc'), soma(q, 'real')), lado = (x: number) => `${reais(Math.abs(x))} ${x > 0 ? 'acima' : 'abaixo'} do orçado`, pior = ccs[0], semNumero = (cc: string) => nomeCC(cc).replace(/^\d+ /, '')
   const ponte = ponteQueAbre({
-    pergunta: 'Quem gastou diferente do orçado?', voltar: 'Todos os centros', titulo: 'Do orçado ao realizado', altura: 320,
+    pergunta: 'Quem gastou diferente do orçado?', voltar: 'Todos os centros', titulo: 'Do orçado ao realizado', altura: 410,
     resposta: semQuebra(ccs.length === 1 ? `${semNumero(pior.cc)}: ${lado(soma(pior.ds, 'dif'))}.` : soma(pior.ds, 'dif') > 0.5 ? `${semNumero(pior.cc)} está ${lado(soma(pior.ds, 'dif'))}.` : 'Nenhum centro de custo passou do orçado.'),
     base: ccs.length === 1 ? contasDo(ds) : degraus(ccs.map((x) => ({ nome: semNumero(x.cc), v: soma(x.ds, 'dif') })), orc, real),
     abrir: (r) => { const x = ccs.length > 1 && ccs.find((q) => semNumero(q.cc) === r); return x ? { degraus: contasDo(x.ds), resposta: `${r}: ${lado(soma(x.ds, 'dif'))}.` } : null },
   })
   g.append(ponte.raiz); s.append(g); ponte.pintar()
+  const doMes = (i: number, k: 'real' | 'orc') => ds.reduce((t, d) => t + (k === 'real' ? d.realizado[i] : d.linha.valores[i]), 0)
+  colunas($('#c-meses', g), Array.from({ length: c.corte }, (_, i) => ({ rotulo: nomeMes(i), valor: doMes(i, 'real'), base: doMes(i, 'orc'), natureza: 'real' as const })), { fmt: mi, titulo: 'Gasto por mês', nomeBase: 'Orçado', altura: 180 })
 
-  const p = el(`<div class="rm-painel"><div class="sub dem"><h2 class="t-destaque">Conta a conta</h2><div id="c-filtro"></div></div><div id="c-tab"></div><p class="t-legenda t-2">Valores em R$ mil. Gasto mais de 5% acima do orçado pede justificativa.</p></div>`), lugar = $('#c-tab', p)
+  const p = el(`<div class="rm-painel"><div class="sub dem"><h2 class="t-destaque">Conta a conta</h2><div id="c-filtro"></div></div><p class="so-cel t-legenda t-2">Realizado em R$ mil e a diferença do orçado.</p><div id="c-tab"></div><p class="t-legenda t-2">Valores em R$ mil. Gasto mais de 5% acima do orçado pede justificativa.</p></div>`), lugar = $('#c-tab', p)
   const estado = (d: Desvio) => falta(d) ? (pode(u.perfil, 'justificar') && v.situacao !== 'Aprovada' ? `<button type="button" class="rm-bt secundario pequeno" data-conta="${esc(d.chave)}">Justificar</button>` : situacao('pendente', 'Falta justificar')) : d.pede ? situacao('aprovado', 'Justificado') : ''
   const pintar = () => {
     const so = filtro === 'falta'
     if (so && !pendentes.length) { lugar.replaceChildren(el(`<div class="rm-vazio">${ic('aprovado', 36)}<p class="t-destaque">Nada para justificar até ${ate}</p></div>`)); return }
-    const t = el(`<div class="rm-rola"><table class="rm-tabela contas"><thead><tr><th scope="col">Conta</th><th scope="col" class="so-largo">${natureza('orcado')}</th><th scope="col">${natureza('real')}</th><th scope="col" class="so-largo">Diferença</th><th scope="col">%</th><th scope="col">Situação</th></tr></thead><tbody>${ccs.map(({ cc, ds: q }) => {
+    const t = el(`<div class="rm-rola"><table class="rm-tabela contas empilha"><thead><tr><th scope="col">Conta</th><th scope="col" class="so-largo">${natureza('orcado')}</th><th scope="col">${natureza('real')}</th><th scope="col" class="so-largo">Diferença</th><th scope="col">%</th><th scope="col">Situação</th></tr></thead><tbody>${ccs.map(({ cc, ds: q }) => {
       const vis = so ? q.filter(falta) : q, n = q.filter(falta).length, aberto = so || ccs.length === 1 || n > 0, [o, r] = [soma(q, 'orc'), soma(q, 'real')]
       if (!vis.length) return ''
-      return `<tr class="total"><th scope="row"><button type="button" class="abre" aria-expanded="${aberto}" data-abre="${cc}">${ic('adiante', 14)}${esc(nomeCC(cc))}</button></th><td class="so-largo">${fmt(o)}</td><td>${fmt(r)}</td><td class="so-largo">${r - o > 0.5 ? '+' : ''}${fmt(r - o)}</td><td>${seta(r - o, o)}</td><td>${n ? situacao('pendente', `${n} a justificar`) : ''}</td></tr>${vis.map((d) => `<tr class="filha" data-pai="${cc}"${aberto ? '' : ' hidden'}><th scope="row"><button type="button" class="rm-numero" data-conta="${esc(d.chave)}" aria-haspopup="dialog">${esc(d.nome)}</button>${falas.has(d.chave) ? `<span class="rm-nota falas">${ic('comentario', 14)}${falas.get(d.chave)}</span>` : ''}</th><td class="so-largo">${fmt(d.orc)}</td><td>${fmt(d.real)}</td><td class="so-largo">${d.dif > 0.5 ? '+' : ''}${fmt(d.dif)}</td><td>${seta(d.dif, d.orc)}</td><td>${estado(d)}</td></tr>`).join('')}`
+      return `<tr class="total"><th scope="row"><button type="button" class="abre" aria-expanded="${aberto}" data-abre="${cc}">${ic('adiante', 14)}${esc(nomeCC(cc))}</button></th><td class="so-largo">${fmt(o)}</td><td>${fmt(r)}</td><td class="so-largo">${r - o > 0.5 ? '+' : ''}${fmt(r - o)}</td><td>${seta(r - o, o)}</td><td>${n ? situacao('pendente', `${n} a justificar`) : ''}</td></tr>${vis.map((d) => `<tr class="filha" data-pai="${cc}"${aberto ? '' : ' hidden'}><th scope="row">${esc(d.nome)}${falas.has(d.chave) ? `<span class="rm-nota falas">${ic('comentario', 14)}${falas.get(d.chave)}</span>` : ''}</th><td class="so-largo">${fmt(d.orc)}</td><td><button type="button" class="rm-numero" data-conta="${esc(d.chave)}" aria-haspopup="dialog" aria-label="${esc(d.nome)}, ${fmt(d.real)} mil realizados">${fmt(d.real)}</button></td><td class="so-largo">${d.dif > 0.5 ? '+' : ''}${fmt(d.dif)}</td><td>${seta(d.dif, d.orc)}</td><td>${estado(d)}</td></tr>`).join('')}`
     }).join('')}</tbody></table></div>`)
     ligarAbre(t); lugar.replaceChildren(t)
   }

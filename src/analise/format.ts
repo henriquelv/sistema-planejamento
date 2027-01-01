@@ -22,8 +22,8 @@ export function fmtCompacto(milhares: number): { v: string; u: string } {
   const a = Math.abs(milhares)
   if (a < 0.5) return { v: '0', u: '' } // zero não tem unidade
   const limpo = (t: string) => t.replace(/,0+$/, '')
-  if (a >= 1e6) return { v: limpo(fmt(milhares / 1e6, 2)), u: 'bi' }
-  if (a >= 1e3) return { v: limpo(fmt(milhares / 1e3, 1)), u: 'mi' }
+  if (a >= 999_950) return { v: limpo(fmt(milhares / 1e6, 2)), u: 'bi' }
+  if (a >= 999.5) return { v: limpo(fmt(milhares / 1e3, 1)), u: 'mi' }
   return { v: fmt(milhares, 0), u: 'mil' }
 }
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
@@ -42,7 +42,7 @@ export const csvEscapar = (s: string | number) => `"${String(s).replace(/"/g, '"
 /** Data e hora no padrão do Brasil: 29/12/2026 às 21:48. */
 export function dataHora(iso: string): string {
   const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
+  if (Number.isNaN(d.getTime())) return '-' // texto de um arquivo adulterado não chega à tela
   const p = (n: number) => String(n).padStart(2, '0')
   return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} às ${p(d.getHours())}:${p(d.getMinutes())}`
 }
@@ -50,5 +50,5 @@ export function dataHora(iso: string): string {
 /** "2026-01" vira "jan/2026". */
 export function anoMesLegivel(am: string): string {
   const m = /^(\d{4})-(\d{2})$/.exec(am)
-  return m ? `${MESES[Number(m[2]) - 1]}/${m[1].slice(2)}` : am // mmm/aa, o mesmo formato das colunas de mês
+  return m ? `${MESES[Number(m[2]) - 1]}/${m[1].slice(2)}` : '-' // mmm/aa, o mesmo formato das colunas de mês
 }

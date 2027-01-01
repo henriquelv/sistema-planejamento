@@ -15,12 +15,17 @@ Sem servidor e sem login: os dados ficam no navegador de quem usa. O botão do u
 | Painel | Como estamos? | sim | sim | não |
 | Resultado | Por que o resultado mudou? | sim | sim | não |
 | Custos | Quem gastou mais que o orçado? | sim | sim | só os seus centros de custo |
+| Analisar | Quanto custa ou rende cada conta, centro ou praça, por mês, trimestre ou ano? | sim | sim | só os custos dos seus centros |
 | Simular | E se a premissa mudar? | sim, e salva como versão | sim | não |
 | Premissas | De onde saem os números? | altera | consulta | lança equipe e contas dos seus centros |
 | Versões | Em que etapa está e de quem é a vez? | sim | sim | sim |
 | Dados | Dá para confiar? | confere, carrega e restaura | confere | não |
 
-O Administrador não vê números e a tela de acessos depende de login; por isso o perfil não aparece na troca de usuário.
+O Administrador vê só a tela **Acessos**: quem entra, com que perfil e em que centros de custo. Ele não vê número nenhum.
+
+A **apresentação** sai do botão Apresentar, no Painel: sete quadros em tela cheia, com setas do teclado. Imprimir gera um PDF com um quadro por página.
+
+A **busca** (Ctrl K) responde com número, tabela ou ida à tela. A pergunta "E se o tráfego cair 10%?" abre o Simular com a mudança já aplicada.
 
 ## Regras
 
@@ -38,6 +43,13 @@ O Administrador não vê números e a tela de acessos depende de login; por isso
 | TL-10 | A área lê no histórico só o que ela fez e as mudanças de etapa | RN-GER-03 |
 | TL-11 | Arquivo com linha recusada mostra a linha e o motivo; só as aceitas são gravadas | RF-02 |
 | TL-12 | Restaurar uma cópia pede confirmação e pode ser desfeito | RNF-08 |
+| TL-13 | Mudar o mês em que a obra entra em operação leva as parcelas pelo mesmo número de meses; o total da obra não muda | RN-CPX-01 |
+| TL-14 | Alíquota nova vale a partir do mês escolhido, até a próxima mudança já cadastrada. A primeira não sai | RN-TRI-03 |
+| TL-15 | Reajuste e crescimento aceitam um valor por ano; ano vazio segue o padrão | RF-01 |
+| TL-16 | A área analisa só os custos dos seus centros, sem receita nem resultado | RN-GER-03 e RF-36 |
+| TL-17 | O grupo soma a concessionária e a Rota Serviços no primeiro ano e tira o que uma cobra da outra | RF-23 |
+| TL-18 | Número com uma parte só abre direto nas partes dela. A origem mostra como se calcula e só cita a regra quando ela tem código | RNF-05 |
+| TL-19 | Aprovar pede dois toques separados, não tem desfazer, e a tela diz isso antes | decisão desta entrega |
 
 ## Critérios de aceite
 
@@ -48,6 +60,8 @@ O Administrador não vê números e a tela de acessos depende de login; por isso
 
 ## Fora desta entrega
 
-- Acessos de usuários: depende de login e servidor.
-- Alíquotas por vigência, sazonalidade, cronograma das obras e limites de alerta: o cálculo usa, a tela ainda não edita.
-- Consolidação com a controlada, apresentação e análise livre: o núcleo calcula, sem tela.
+- Login: a tela Acessos grava a lista no navegador, e a troca de pessoa continua no botão do topo.
+- Participação de outros sócios na Rota Serviços: não é premissa do plano, e a tela Resultado avisa.
+- Analisar por versão ou por empresa: o núcleo tem essas dimensões; a tela oferece as de uma versão só.
+- Valor presente e taxa de retorno: dependem do custo de capital, que é da empresa.
+- Arquivo de apresentação editável: hoje sai PDF.
