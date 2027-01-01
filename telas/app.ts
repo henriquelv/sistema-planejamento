@@ -11,14 +11,14 @@ import type { Cenario } from '../src/dominio/cenario'
 import type { Plano } from '../src/dominio/plano'
 import type { Premissas } from '../src/dominio/premissas'
 import { NOME_PERFIL, USUARIOS_DEMO } from '../src/dominio/usuarios'
-import { nomeMes, semQuebra } from '../src/analise/format'
+import { nomeMes } from '../src/analise/format'
 import { ALERTAS_EXEMPLO, type Tela } from '../src/analise/tipos'
 import { ccsVisiveis, pode, tarefasDe, type Estado, type RegistroAuditoria, type Usuario, type Versao } from '../src/gestao/gestao'
 import { ic } from '../design-system/icones'
 import { abas, el, esc, etiqueta, folha, ligarDicas, recado, seletor } from '../design-system/pecas'
-import { $, atencoes, botaoTema, buscar, capa, ligarOrigem, listaAgir, logo, painel, praca, ticks, type Agir } from './blocos'
+import { $, agirDe, botaoTema, buscar, capa, ligarOrigem, listaAgir, logo, painel, ticks, type Agir } from './blocos'
 import { contasDe, desvioEmFrase, TODOS_CCS, valorDe, type Contas } from './contas'
-import { ABAS, abasDe, frase, mudancaRegistrada, proximoPasso, situacaoCurta, type IdAba } from './regras'
+import { ABAS, abasDe, chaveDesvio, frase, justificativaDe, mudancaRegistrada, pontosDe, proximoPasso, situacaoCurta, type IdAba, type Ponto } from './regras'
 import { telaResultado } from './resultado'
 import { telaCustos } from './custos'
 import { telaAnalisar } from './analisar'
@@ -38,8 +38,8 @@ export interface App {
   gravar(e: Estado, o?: { quieto?: boolean; recado?: string; desfazer?: () => Estado }): void
   /** Volta da última mudança de premissa desta versão, enquanto a página está aberta: o histórico a oferece. */
   readonly volta?: { registro: RegistroAuditoria; desfazer: () => void }
-  /** Conta que um aviso apontou e os Custos abrem ao chegar. */
-  conta?: string
+  /** O que um aviso apontou e a tela de destino abre ao chegar: uma conta, as contas que faltam justificar ou o caixa por ano. */
+  chegada?: { conta?: string; tipo: Ponto['tipo'] }
   /** Cenário que a busca testou e o Simular abre já aplicado. */
   cenario?: Partial<Cenario>
   /** O plano que está na tela Simular, para os números dela também abrirem a origem. */
@@ -91,7 +91,7 @@ const app: App = {
   },
   tentar(f) { try { f() } catch (x) { recado(frase(x), raiz, { erro: true }) } },
   cabeca(titulo, frase, o = {}) {
-    const r = capa(titulo, frase, `${o.corte ? ticks(app.corte) : ''}${etiqueta('Concessão fictícia')}`), ctl = $('.ctl', r)
+    const r = capa(titulo, frase, `${o.corte ? ticks(app.corte) : ''}${o.corte && app.v.situacao !== 'Aprovada' ? `<span class="rm-nota">${ic('pendente', 16)}Orçado ainda não aprovado</span>` : ''}${etiqueta('Concessão fictícia')}`), ctl = $('.ctl', r)
     ctl.append(seletor({ rotulo: 'Versão', icone: 'planilha', valor: app.v.id, opcoes: estado.versoes.map((v) => ({ v: v.id, nome: v.nome, nota: situacaoCurta(v.situacao) })), aoMudar: (v) => { lembrar({ v }); fecharTudo(); desenhar() } }))
     if (o.corte) ctl.append(seletor({ rotulo: 'Realizado até', icone: 'calendario', valor: String(app.corte), opcoes: Array.from({ length: MES_CORTE }, (_, i) => ({ v: String(i + 1), nome: `Até ${nomeMes(i)}` })), aoMudar: (v) => { lembrar({ corte: Number(v) }); desenhar() } }))
     return r
@@ -119,11 +119,11 @@ document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.
 /** O que espera esta pessoa, em qualquer versão: as tarefas do núcleo e as etapas que ela pode concluir. */
 const suaVez = () => { const t = tarefasDe(estado, app.u, agora()); return [...t, ...estado.versoes.flatMap((v) => { const p = proximoPasso(v, app.u.perfil); return p && 'acao' in p && !t.some((x) => x.versaoId === v.id) ? [{ versaoId: v.id, tipo: 'pendencia' as const, titulo: p.nome }] : [] })] }
 /** Uma versão que não fecha o cálculo não pode derrubar o sino. */
-const notas = () => { try { return atencoes(app.c) } catch { return [] } }
+const notas = () => { try { return pontosDe(app.c, { justificada: (k) => !!justificativaDe(estado, chaveDesvio(app.v.id, k, app.c.ano0, app.corte)), justifica: pode(app.u.perfil, 'justificar') && app.v.situacao !== 'Aprovada' }) } catch { return [] } }
 /** O que fazer agora, com o caminho até onde se resolve: o sino e o Painel mostram a mesma lista. */
 const minhasTarefas = (): Agir[] => suaVez().map((t) => ({ nome: t.titulo, sub: estado.versoes.find((v) => v.id === t.versaoId)!.nome, icone: t.tipo === 'prazo' ? 'calendario' : 'pendente', minha: true, abrir: () => app.ir('versoes', t.versaoId) }))
-// Conta abre nos Custos, praça está no mapa do Painel e o resto é linha do Resultado.
-const pontos = (): Agir[] => notas().map((a) => ({ nome: semQuebra(a.titulo), sub: semQuebra(a.texto), icone: 'alerta', abrir: () => { app.conta = a.conta; app.ir(a.conta ? 'custos' : praca(a) ? 'painel' : 'resultado'); if (praca(a)) setTimeout(() => conteudo.querySelector('#mapa')?.scrollIntoView()) } }))
+// Conta se justifica nos Custos, praça está no mapa do Painel, a captação está no caixa por ano e o limite, no Resultado.
+const pontos = (): Agir[] => notas().map((p) => ({ ...agirDe(p), abrir: () => { app.chegada = { conta: p.conta, tipo: p.tipo }; app.ir(({ limite: 'resultado', justificar: 'custos', caixa: 'resultado', praca: 'painel' } as const)[p.tipo]); const alvo = { limite: '#limites', praca: '#mapa', justificar: '#contas', caixa: '#demos' }[p.tipo]; setTimeout(() => conteudo.querySelector(alvo)?.scrollIntoView()) } }))
 const avisos = () => {
   const n = suaVez().length, m = notas().length, diz = [n ? `${n} ${n === 1 ? 'tarefa sua' : 'tarefas suas'}` : '', m ? `${m} ${m === 1 ? 'ponto de atenção' : 'pontos de atenção'}` : ''].filter(Boolean).join(' e ')
   bAvisos.innerHTML = ic('sino', 22) + (n + m ? `<span class="conta${n ? ' minha' : ''}">${n + m}</span>` : ''); bAvisos.setAttribute('aria-label', diz ? `Avisos: ${diz}` : 'Avisos')
@@ -143,7 +143,7 @@ bQuem.onclick = () => {
 const TELAS: Record<IdAba, (app: App, s: HTMLElement) => void> = {
   painel: (a, s) => {
     const [r, o] = [a.c.real, a.c.plano].map((p) => valorDe(p, 'DRE910', 0, a.corte)), t = a.cabeca(`Desempenho de ${a.c.ano0}`, desvioEmFrase('EBITDA', r, o), { corte: true }), b = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro so-icone">${ic('apresentar', 20)}<span>Apresentar</span></button>`)
-    b.onclick = () => a.tentar(() => apresentar(a)); $('.ctl', t).append(b); s.append(t); painel(t, s, a.c, [...minhasTarefas(), ...pontos()])
+    b.onclick = () => a.tentar(() => apresentar(a, pontos())); $('.ctl', t).append(b); s.append(t); painel(t, s, a.c, [...minhasTarefas(), ...pontos()])
   },
   resultado: telaResultado, custos: telaCustos, analisar: telaAnalisar, simular: telaSimular, premissas: telaPremissas, versoes: telaVersoes, dados: telaDados, acessos: telaAcessos,
 }

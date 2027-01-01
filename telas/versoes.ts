@@ -1,16 +1,15 @@
 // Versões: em que etapa está, de quem é a vez, o que mudou e quem mudou.
-import { calcularPlano } from '../src/dominio/plano'
 import { diferencasPremissas } from '../src/dominio/diferencas'
 import { USUARIOS_DEMO } from '../src/dominio/usuarios'
 import { reais } from '../src/analise/alertas'
-import { dataHora, fmt, semQuebra } from '../src/analise/format'
+import { dataHora, fmt, nomeMes, semQuebra } from '../src/analise/format'
 import { aprovar, avancar, definirCalendario, definirOficial, novaVersaoDe, pode, reprovar, type Estado, type Versao } from '../src/gestao/gestao'
 import { tabelaHtml } from '../design-system/graficos'
 import { ic } from '../design-system/icones'
 import { campo, deslizar, el, esc, etapas, folha, seletor, situacao } from '../design-system/pecas'
 import type { App } from './app'
 import { $, kpis, num, ponteQueAbre } from './blocos'
-import { nomeDe, valorDe } from './contas'
+import { nomeDe, planoDoAno, valorDe } from './contas'
 import { anosComuns, auditoriaVisivel, descreverRegistro, ETAPAS_DE, frase, GRUPOS, lerData, novoId, ponteVersoes, proximoPasso, situacaoCurta, situacaoEmFrase } from './regras'
 
 const CURTO: Record<Versao['situacao'], string> = { 'Em preparação': 'Preparação', Aberta: 'Aberta', 'Em consolidação': 'Consolidação', 'Em aprovação da Gerência': 'Gerência', 'Em demonstrativos': 'Demonstrativos', 'Em aprovação da Diretoria': 'Diretoria', 'Em aprovação do Conselho': 'Conselho', Aprovada: 'Aprovada' }
@@ -29,9 +28,9 @@ const maisLinhas = (faltam: number, aoTocar: () => void) => { const b = el<HTMLB
 export function telaVersoes(app: App, s: HTMLElement) {
   const { v, u } = app, macro = pode(u.perfil, 'consultarDemonstrativos'), dona = pode(u.perfil, 'abrirPlanejamento'), nomeU = (id: string) => (app.e.usuarios ?? USUARIOS_DEMO).find((x) => x.id === id)?.nome ?? id
   // Em que pé está a versão escolhida, o que ela entrega e o próximo passo; as outras ficam embaixo.
-  const c = app.c, topo = app.cabeca('Versões', situacaoEmFrase(v, u.perfil)), minhas = app.e.versoes.filter((x) => { const q = proximoPasso(x, u.perfil); return q && 'acao' in q }).length, total = app.e.versoes.length
+  const c = app.c, topo = app.cabeca('Versões', situacaoEmFrase(v, u.perfil)), minhas = app.e.versoes.filter((x) => { const q = proximoPasso(x, u.perfil); return q && 'acao' in q }).length, total = app.e.versoes.length, previsao = v.tipo === 'forecast'
   topo.append(el(etapas(ETAPAS_DE(v).map((x) => CURTO[x]), ETAPAS_DE(v).indexOf(v.situacao))), el(`<div id="v-passo"></div>`))
-  if (macro) topo.append(el(kpis(([['EBITDA', 'DRE910'], ['Resultado líquido', 'DRE900'], ['Caixa em dezembro', 'saldoFinal']] as const).map(([n, cod]) => ({ nome: `${n.replace(/^(EBITDA|Resultado líquido)/, '$1 orçado')} de ${c.ano0}`, valor: `<button type="button" class="rm-numero" data-origem="${cod}" data-tipo="orcado" data-de="0" data-fim="12" aria-haspopup="dialog">${num(valorDe(c.plano, cod, 0, 12))}</button>` })))))
+  if (macro) topo.append(el(kpis(([['EBITDA', 'DRE910'], ['Resultado líquido', 'DRE900'], ['Caixa em dezembro', 'saldoFinal']] as const).map(([n, cod]) => ({ nome: `${n.replace(/^(EBITDA|Resultado líquido|Caixa)/, `$1 ${previsao ? 'previsto' : 'orçado'}`)} de ${c.ano0}`, valor: `<button type="button" class="rm-numero" data-origem="${cod}" data-tipo="${previsao ? 'projetado' : 'orcado'}" data-de="0" data-fim="12" aria-haspopup="dialog">${num(valorDe(planoDoAno(v, c, 0), cod, 0, 12))}</button>`, ...(previsao ? { nota: `<span class="t-2">realizado até ${nomeMes(c.corte - 1)}</span>` } : {}) })))))
   const g = el(`<article class="rm-painel rm-cartao"><header><div><h3>Qual versão abrir?</h3><p class="resposta">${total} ${total === 1 ? 'versão' : 'versões'}, ${minhas ? `${minhas} com você agora` : 'nenhuma com você agora'}.</p></div></header><ul class="rm-lista solta versoes">${app.e.versoes.map((x) => { const q = proximoPasso(x, u.perfil); return `<li><button type="button" class="rm-linha" data-v="${esc(x.id)}"${x.id === v.id ? ' aria-current="true"' : ''}><span class="nome">${esc(x.nome)}<small class="t-legenda t-2">${[x.oficial ? 'Oficial' : '', !q ? 'Não muda mais' : 'espera' in q ? `Agora é com ${esc(q.espera)}` : 'Agora é com você'].filter(Boolean).join('. ')}</small></span>${selo(x)}</button></li>` }).join('')}</ul><div class="linha" id="v-cal">${ic('calendario', 18)}<p class="t-rotulo">Planejamento de ${br(app.e.calendario.inicio)} a ${br(app.e.calendario.fim)}. <span class="t-2">Fora destas datas ninguém lança nem altera premissas.</span></p></div></article>`)
   s.append(topo, g)
   g.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => { b.onclick = () => app.ir('versoes', b.dataset.v) })
@@ -58,7 +57,7 @@ export function telaVersoes(app: App, s: HTMLElement) {
     const l = el('<div class="linha"></div>')
     if (motivo) l.append(el(`<p class="linha">${situacao('bloqueado')}<span>${esc(motivo)}</span></p>`))
     else {
-      const d = deslizar({ frase: 'Deslize para aprovar', feito: 'Aprovado', aoAprovar: () => setTimeout(aprovarAgora, 600) }), b = el<HTMLButtonElement>('<button type="button" class="rm-bt secundario">Aprovar</button>'), nao = el<HTMLButtonElement>(`<button type="button" class="rm-bt perigo-leve">${ic('voltar', 18)}Devolver</button>`)
+      const d = deslizar({ frase: 'Deslize para aprovar', feito: 'Aprovado', aoAprovar: () => setTimeout(aprovarAgora, 600) }), b = el<HTMLButtonElement>('<button type="button" class="rm-bt secundario" id="v-aprova">Aprovar</button>'), nao = el<HTMLButtonElement>(`<button type="button" class="rm-bt perigo-leve" id="v-devolve">${ic('voltar', 18)}Devolver</button>`)
       // O segundo toque só vale depois de dar tempo de ler: um clique duplo não aprova.
       b.onclick = (e) => { if (b.dataset.certo && e.timeStamp - Number(b.dataset.certo) < 600) return; if (b.dataset.certo) { b.disabled = nao.disabled = true; d.aprovar() } else { b.dataset.certo = String(e.timeStamp); b.textContent = 'Confirmar aprovação' } }; b.onblur = () => { if (!b.disabled) { delete b.dataset.certo; b.textContent = 'Aprovar' } }
       nao.onclick = () => {
@@ -86,10 +85,10 @@ export function telaVersoes(app: App, s: HTMLElement) {
     const pintar = () => {
       const anos = anosComuns(com.premissas, v.premissas); if (!anos.includes(ano)) ano = anos[0]
       filtros.replaceChildren(filtros.firstElementChild!, seletor({ rotulo: 'Outra versão', icone: 'planilha', valor: com.id, opcoes: outras.map((x) => ({ v: x.id, nome: x.nome })), aoMudar: (x) => { com = outras.find((y) => y.id === x)!; vistas = POR_PAGINA; pintar() } }), seletor({ rotulo: 'Ano', icone: 'calendario', valor: String(ano), opcoes: anos.map((a) => ({ v: String(a), nome: String(a) })), aoMudar: (a) => { ano = Number(a); pintar() } }))
-      const base = ponteVersoes(calcularPlano(com.premissas), c.plano, ano, com.nome, v.nome).map((e) => (e.total ? { ...e, natureza: 'orcado' as const } : e)), d = base.at(-1)!.valor - base[0].valor, difs = diferencasPremissas(com.premissas, v.premissas)
+      const dela = app.contasDaVersao(com), planos = [planoDoAno(com, dela, ano - dela.ano0), planoDoAno(v, c, ano - c.ano0)] as const, base = ponteVersoes(...planos, ano, com.nome, v.nome).map((e, i) => (e.total ? { ...e, natureza: planos[i ? 1 : 0] === (i ? c : dela).plano ? 'orcado' as const : 'projetado' as const } : e)), daPrevisao = planos[0] !== dela.plano || planos[1] !== c.plano, d = base.at(-1)!.valor - base[0].valor, difs = diferencasPremissas(com.premissas, v.premissas)
       const zero = base.every((e) => e.total || Math.abs(e.valor) < 0.5)
       const ponte = ponteQueAbre({ pergunta: `O que muda no EBITDA de ${ano}?`, resposta: Math.abs(d) < 0.5 ? 'Nada: as duas dão o mesmo EBITDA.' : semQuebra(`${v.nome} dá ${reais(Math.abs(d))} a ${d > 0 ? 'mais' : 'menos'}.`), base, voltar: 'EBITDA', titulo: 'Ponte entre versões', abrir: () => null })
-      const lista = el(`<div class="rm-painel rm-cartao"><header><div><h3>Quais premissas são diferentes?</h3><p class="resposta">${zero ? `As duas dão o mesmo EBITDA em ${ano}. ` : ''}${difs.length ? `${difs.length} ${difs.length === 1 ? 'premissa muda' : 'premissas mudam'}.` : 'Nenhuma premissa muda.'}</p></div></header>${difs.length ? `<div class="rm-rola baixa">${tabelaHtml({ cab: ['Premissa', com.nome, v.nome], linhas: difs.slice(0, vistas).map((x) => [x.rotulo, x.antes, x.depois]) }).replace('rm-tabela', 'rm-tabela empilha')}</div>` : ''}</div>`)
+      const lista = el(`<div class="rm-painel rm-cartao"><header><div><h3>Quais premissas são diferentes?</h3><p class="resposta">${zero ? `As duas dão o mesmo EBITDA em ${ano}. ` : ''}${difs.length ? `${difs.length} ${difs.length === 1 ? 'premissa muda' : 'premissas mudam'}.` : 'Nenhuma premissa muda.'}${daPrevisao && !zero ? ` A previsão já traz o realizado até ${nomeMes(c.corte - 1)}.` : ''}</p></div></header>${difs.length ? `<div class="rm-rola baixa">${tabelaHtml({ cab: ['Premissa', com.nome, v.nome], linhas: difs.slice(0, vistas).map((x) => [x.rotulo, x.antes, x.depois]) }).replace('rm-tabela', 'rm-tabela empilha')}</div>` : ''}</div>`)
       if (difs.length > vistas) lista.append(maisLinhas(difs.length - vistas, () => { vistas += POR_PAGINA; pintar() }))
       corpo.className = zero ? 'g' : 'g g2'; if (zero) corpo.replaceChildren(lista); else { corpo.replaceChildren(ponte.raiz, lista); ponte.pintar() }
     }

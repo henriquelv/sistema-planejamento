@@ -203,7 +203,7 @@
 @keyframes entra { from { transform: translateX(calc(100% + 12px)); } }
 .rm-folha::backdrop { background: rgb(2 26 84 / .45); }
 .rm-folha > header { display: flex; align-items: center; gap: 12px; padding: 20px 20px 12px 24px; } .rm-folha > header > :first-child { flex: 1; }
-.rm-folha > div { flex: 1; overflow: auto; padding: 0 24px 24px; display: grid; grid-auto-rows: max-content; gap: 20px; align-content: start; }
+.rm-folha > div { flex: 1; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--borda) transparent; margin-bottom: 20px; padding: 0 24px 8px; display: grid; grid-auto-rows: max-content; gap: 20px; align-content: start; }
 
 /* Busca universal */
 .rm-busca { width: min(680px, calc(100vw - 24px)); max-height: min(640px, calc(100dvh - 24px)); margin: 10vh auto auto; padding: 0; border: 0; border-radius: var(--r-painel); background: var(--sup); color: var(--texto); box-shadow: var(--sombra-3); overflow: hidden; }
@@ -245,8 +245,9 @@
 /* Partes dos gráficos */
 .rm-graf .quadro { position: absolute; padding: 14px; border-radius: var(--r-grupo); background: #021a54; color: #fff; display: grid; gap: 10px; pointer-events: none; box-shadow: var(--sombra-2); font: var(--t-rotulo); }
 .rm-graf .quadro p { display: flex; justify-content: space-between; gap: 14px; } .rm-graf .quadro:not(.faixa) p { white-space: nowrap; } .rm-graf .quadro b { font-weight: 800; }
+.rm-graf .quadro .trecho { display: block; font: var(--t-destaque); } .rm-graf .quadro .trecho::first-letter { text-transform: uppercase; } .rm-graf .quadro.faixa .trecho { grid-column: 1 / -1; display: block; }
 .rm-graf .quadro .var { justify-content: center; align-items: center; gap: 6px; padding: 5px; border-radius: var(--r-pilula); background: #fff; color: #021a54; font-weight: 800; }
-.rm-graf .quadro.faixa { position: static; margin-bottom: 12px; padding: 10px 14px; grid-template-columns: 1fr auto 1fr; align-items: center; } .rm-graf .quadro.faixa p { display: grid; justify-content: stretch; } .rm-graf .quadro.faixa p:last-child { text-align: right; } .rm-graf .quadro.faixa .var { display: flex; padding: 5px 14px; }
+.rm-graf .quadro.faixa { position: static; margin-bottom: 12px; padding: 10px 12px; gap: 8px; grid-template-columns: 1fr auto 1fr; align-items: center; } .rm-graf .quadro.faixa p { display: grid; justify-content: stretch; } .rm-graf .quadro.faixa p:last-child { text-align: right; } .rm-graf .quadro.faixa .var { display: flex; gap: 4px; padding: 5px 9px; }
 .rm-graf .puxador:focus-visible { outline: none; } .rm-graf .puxador:focus-visible circle { stroke: var(--ciano); stroke-width: 5; }
 .rm-graf [role="button"]:hover .barra { filter: brightness(.9); }
 .rm-uso { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; padding-right: 9px; text-align: center; height: 100%; min-height: 220px; }
@@ -257,7 +258,7 @@
 .rm-uso .agora { position: absolute; left: 100%; width: 11px; height: 4px; margin-bottom: -2px; background: var(--texto); }
 .rm-uso b { position: absolute; left: 12px; font: 800 1.25rem/1.5rem var(--f-titulo); color: var(--sup); } .rm-uso b.fora { color: var(--texto); }
 /* Orçado e realizado na mesma régua: contorno e cheio */
-.rm-par { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 12px; align-items: center; font: var(--t-rotulo); } .rm-par i { height: 20px; border-radius: 4px; min-width: 4px; } .rm-par .real { background: var(--s-real); } .rm-par .orcado { border: 2px solid var(--s-base); } .rm-par b { font: 700 1.0625rem/1.4 var(--f-titulo); text-align: right; }
+.rm-par { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 12px; align-items: center; font: var(--t-rotulo); } .rm-par i { height: 20px; border-radius: 4px; min-width: 4px; } .rm-par .real { background: var(--s-real); } .rm-par .orcado { border: 2px solid var(--s-base); } .rm-par .orcado > u { display: block; height: 100%; background: var(--s-real); } .rm-par b { font: 700 1.0625rem/1.4 var(--f-titulo); text-align: right; }
 .rm-calor { width: 100%; min-width: 640px; border-collapse: separate; border-spacing: 3px; table-layout: fixed; }
 .rm-calor th { font: var(--t-rotulo); color: var(--texto-2); padding: 4px 6px; text-align: center; vertical-align: bottom; } .rm-calor tbody th, .rm-calor thead th:first-child { text-align: left; width: 190px; color: var(--texto); }
 .rm-calor td { height: 44px; border-radius: 8px; text-align: center; font: 700 .9375rem/1 var(--f-texto); }

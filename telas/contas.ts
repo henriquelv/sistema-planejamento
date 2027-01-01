@@ -8,7 +8,8 @@ import { reais } from '../src/analise/alertas'
 import { semQuebra } from '../src/analise/format'
 import { ALERTAS_EXEMPLO } from '../src/analise/tipos'
 import { BALANCO, DRE, FLUXO, PARTES, serieMensal } from '../src/analise/relatorio'
-import type { RegraAlerta } from '../src/gestao/gestao'
+import { ponteEbitda } from '../src/analise/pontes'
+import type { RegraAlerta, Versao } from '../src/gestao/gestao'
 import type { Degrau } from '../design-system/graficos'
 
 /** Variação em relação à base; sobre o módulo, para uma despesa negativa que cresce não parecer melhora. */
@@ -61,6 +62,16 @@ export function abrirDegrau(c: Contas, rotulo: string): Degrau[] | null {
   const partes = cods.map((q) => ({ rotulo: nomeDe(q).replace(/^Pedágio, (.)/, (_, l: string) => l.toUpperCase()), valor: valorDe(c.real, q, 0, c.corte) - valorDe(c.plano, q, 0, c.corte) })).filter((x) => Math.abs(x.valor) > 0.05)
   return [{ rotulo: 'Orçado', valor: total(c.plano), total: true }, ...partes.map((x) => ({ ...x, ajuda: x.valor * sinal > 0 })), { rotulo: 'Realizado', valor: total(c.real), total: true }]
 }
+
+/** Do resultado líquido orçado ao realizado: os efeitos do EBITDA e, depois dele, depreciação, juros e imposto. */
+export function ponteDoResultado(c: Contas): Degrau[] {
+  const d = (cod: string) => valorDe(c.real, cod, 0, c.corte) - valorDe(c.plano, cod, 0, c.corte), [ini, ...resto] = ponteEbitda(c.plano, c.real, 0, c.corte, 'Orçado', 'Realizado'), fim = resto.pop()!
+  return [{ ...ini, valor: valorDe(c.plano, 'DRE900', 0, c.corte) }, ...[...resto, { rotulo: 'Depreciação', valor: -d('DRE300') }, { rotulo: 'Juros e rendimentos', valor: d('DRE700') + d('DRE800') }, { rotulo: 'IR e CSLL', valor: -d('DRE821') - d('DRE823') }].filter((x) => Math.abs(x.valor) > 0.05), { ...fim, valor: valorDe(c.real, 'DRE900', 0, c.corte) }]
+}
+/** O que a versão diz do ano `i`: orçamento é o orçado; previsão é o realizado até o corte e o projetado depois, até onde ela alcança (TL-22). */
+export const planoDoAno = (v: Pick<Versao, 'tipo'>, c: Contas, i: number): Plano => (v.tipo === 'forecast' && (i + 1) * 12 <= c.previsto.meses ? c.previsto : c.plano)
+/** A praça com a maior falta de receita até o corte; a diferença vem negativa quando falta. */
+export const pracaMaisLonge = (c: Contas) => c.premissas.pracas.map((p, k) => ({ p, d: soma(c.real.receitaPraca[k].slice(0, c.corte)) - soma(c.plano.receitaPraca[k].slice(0, c.corte)) })).sort((a, b) => a.d - b.d)[0]
 
 export interface Desvio { chave: string; conta: string; cc: string; nome: string; rubrica: string; orc: number; real: number; dif: number; /** Gastou mais de 5% acima do orçado. */ pede: boolean; linha: LinhaDetalhe; realizado: number[] }
 /** Cada conta dos centros de custo visíveis, orçado contra realizado até o corte, do maior estouro à maior economia. */

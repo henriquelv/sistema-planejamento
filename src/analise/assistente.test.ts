@@ -15,7 +15,7 @@ const ebitda = anosDe(plano.resultado.dre.DRE910, 'soma')
 describe('assistente do plano', () => {
   it('responde o valor de um ano com o número do motor', () => {
     const r = responder('Quanto é o EBITDA de 2030?', c)
-    expect(r.texto).toContain(reais(ebitda[3])); expect(r.tela).toBe('dre')
+    expect(r.texto).toContain(reais(ebitda[3])); expect(r.tela).toBe('dre'); expect(r.texto).toMatch(/^O EBITDA orçado de 2030 é/); expect(responder('dívida de 2030', c).texto).toMatch(/^A dívida orçada de 2030 é/)
     expect(r.grafico!.valores[r.grafico!.foco![0]]).toBe(ebitda[3])
   })
   it('entende margem antes de EBITDA e aceita texto sem acento', () => {

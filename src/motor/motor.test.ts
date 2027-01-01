@@ -49,6 +49,7 @@ describe('qualidade (CA-MD-09)', () => {
   test('lacuna, digitação, duas unidades e código de falha', () => {
     expect(com(s.map((v, i) => (i === 3 ? null : v))).problemas[0].tipo).toBe('lacuna')
     const dig = com(s.map((v, i) => (i === 3 ? v * 100 : v))); expect(dig.problemas[0].tipo).toBe('digitacao'); expect(dig.limpo.series.trafego![3]).toBeNull()
+    expect(dig.problemas[0].valores).toEqual([s[3] * 100]); expect(dig.problemas[0].tipico).toBeGreaterThan(Math.min(...s)); expect(dig.problemas[0].tipico).toBeLessThan(Math.max(...s))
     expect(com(s.map((v, i) => (i < 5 ? v * 100 : v))).problemas[0].tipo).toBe('escala')
     expect(com(s.map((v, i) => (i === 3 ? -1 : v))).problemas[0].tipo).toBe('falha')
     expect(com(s.map((v) => v + 895)).problemas).toEqual([]) // 999 é um valor normal desta série

@@ -14,7 +14,7 @@ export interface Etapa { rotulo: string; valor: number; /** Barra que parte do z
 
 /** Limites de partida, até a Controladoria cadastrar os do contrato. A tela avisa que são exemplos. */
 export const ALERTAS_EXEMPLO: RegraAlerta[] = [
-  { id: 'ex1', nome: 'Margem da operação', metrica: 'margem', sinal: 'abaixo', limite: 0.45 },
+  { id: 'ex1', nome: 'Margem EBITDA', metrica: 'margem', sinal: 'abaixo', limite: 0.45 },
   { id: 'ex2', nome: 'Folga para pagar a dívida', metrica: 'cobertura', sinal: 'abaixo', limite: 2 },
   { id: 'ex3', nome: 'Tamanho da dívida', metrica: 'dividaEbitda', sinal: 'acima', limite: 3 },
 ]

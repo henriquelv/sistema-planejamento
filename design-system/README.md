@@ -225,8 +225,8 @@ Todo cartão tem: pergunta, resposta em número, desenho e botão **Tabela**.
 
 | Gráfico | Função | Interação |
 |---|---|---|
-| Linha com dois puxadores | `intervalo` | Arrastar ou setas: compara dois pontos |
-| Cascata | `cascata` | Tocar no efeito abre as contas. Deita no celular ou quando há degraus demais |
+| Linha com dois puxadores | `intervalo` | Arrastar ou setas: compara dois pontos. Com o orçado (`base`), soma o trecho escolhido e compara com ele |
+| Cascata | `cascata` | Tocar no efeito abre as contas. Total projetado sai hachurado. Deita no celular ou quando há degraus demais |
 | Fluxo | `fluxo` | Dica com o valor |
 | Tornado | `tornado` | |
 | Leque | `leque` | Dica por ano |
@@ -235,6 +235,7 @@ Todo cartão tem: pergunta, resposta em número, desenho e botão **Tabela**.
 | Colunas por mês ou ano | `colunas` | Contorno é a referência. Dica com os dois valores |
 | Colunas de uso | `colunasUso` | Dica com valor e total |
 | Par orçado e realizado | `par` | |
+| Ranking em barras | `barras` | Com `parte`, a barra é o total e o cheio é o que já se realizou |
 | Mapa de calor | classe `rm-calor` | Dica com o efeito em reais |
 
 - Até três séries de cor por gráfico, com rótulo direto. Quatro ou mais: separar em gráficos menores.

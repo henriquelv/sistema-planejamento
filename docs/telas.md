@@ -19,6 +19,16 @@ A barra junta as telas na ordem do trabalho: **Acompanhar** (Painel, Resultado, 
 
 O título de cada cartão é uma pergunta, e a linha seguinte é a resposta. No Painel e em Premissas, a conta da receita ao resultado também comanda o gráfico: tocar numa linha mostra aquela linha ao longo do tempo.
 
+O Painel e o sino pedem as mesmas ações, na mesma ordem (TL-21), e cada uma abre a tela já no lugar de resolver.
+
+| Tela | O que vem depois da situação |
+|---|---|
+| Resultado | A ponte do resultado líquido ao lado dos limites, os demonstrativos, para onde vai a receita, os marcos e o grupo |
+| Analisar | A frase que monta a consulta, o gráfico da resposta e a tabela linha a linha |
+| Simular | Três abas: E se mudar?, Chegar a uma meta e Medir o risco. Só a primeira salva uma versão |
+| Versões | A etapa, a decisão de quem está na vez e a comparação com outra versão |
+| Dados | Os valores a corrigir, com o que veio no arquivo e o normal da série, antes das conferências |
+
 ## Quem vê o quê
 
 | Tela | Responde | Controladoria | Gerência, Diretoria e Conselho | Área |
@@ -38,7 +48,7 @@ O **sino** separa o que é a vez da pessoa, o que merece atenção na versão ab
 
 Em **Dados**, "Códigos aceitos" lista os códigos que a carga reconhece, com o nome de cada um.
 
-A **apresentação** sai do botão Apresentar, no Painel: sete quadros em tela cheia, com setas do teclado. Imprimir gera um PDF com um quadro por página.
+A **apresentação** sai do botão Apresentar, no Painel: sete quadros em tela cheia, com setas do teclado. O último reúne o que decidir agora. Imprimir gera um PDF com um quadro por página.
 
 A **busca** (Ctrl K) responde com número, tabela ou ida à tela. A pergunta "E se o tráfego cair 10%?" abre o Simular com a mudança já aplicada.
 
@@ -66,6 +76,9 @@ A **busca** (Ctrl K) responde com número, tabela ou ida à tela. A pergunta "E 
 | TL-18 | Número com uma parte só abre direto nas partes dela. A origem mostra como se calcula e só cita a regra quando ela tem código | RNF-05 |
 | TL-19 | Aprovar pede dois toques separados, não tem desfazer, e a tela diz isso antes | decisão desta entrega |
 | TL-20 | A frase que abre a tela sai dos números e da situação da versão: diferença do orçado, de quem é a vez e se a pessoa pode mudar o plano. Nunca diz que o plano aceita mudança a quem não pode mudar | decisão desta entrega |
+| TL-21 | Pede ação, nesta ordem: limite descumprido, contas sem justificativa (uma linha para todas), captação para manter o caixa mínimo e praça com a maior falta de receita. O que já foi resolvido sai da lista | decisão desta entrega |
+| TL-22 | O número de uma versão de previsão soma o realizado até o mês de corte e o projetado dali em diante. O de um orçamento é o orçado do ano inteiro | decisão desta entrega |
+| TL-23 | Em Analisar, realizado e diferença param no mês de corte; o orçado vai até o fim do período escolhido | decisão desta entrega |
 
 ## Critérios de aceite
 

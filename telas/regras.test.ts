@@ -5,8 +5,8 @@ import { premissasDemo } from '../src/dominio/demo'
 import { calcularPlano } from '../src/dominio/plano'
 import { USUARIOS_DEMO } from '../src/dominio/usuarios'
 import { alterarPremissas, aprovar, avancar, comentar, desfazerAlteracao, justificar, lancar, reprovar } from '../src/gestao/gestao'
-import { contasDe, abrirDegrau, desvioEmFrase, desvios, dif, naFaixa, partesNoPeriodo, valorDe } from './contas'
-import { abasDe, premissasEmFrase, situacaoEmFrase, adiarObra, mudancaRegistrada, analisar, auditoriaVisivel, grupoDe, lerMes, mudarAliquota, mudarAnos, tirarVigencia, camposDe, chaveDesvio, justificativaDe, lerData, mudarCampo, orcarConta, ponteVersoes, proximoPasso, trava } from './regras'
+import { contasDe, abrirDegrau, desvioEmFrase, desvios, dif, naFaixa, partesNoPeriodo, planoDoAno, ponteDoResultado, valorDe } from './contas'
+import { abasDe, premissasEmFrase, situacaoEmFrase, adiarObra, mudancaRegistrada, analisar, auditoriaVisivel, grupoDe, lerMes, mudarAliquota, mudarAnos, tirarVigencia, camposDe, chaveDesvio, justificativaDe, lerData, mudarCampo, orcarConta, pontosDe, ponteVersoes, proximoPasso, trava } from './regras'
 
 const agora = '2027-01-10T10:00:00', u = (id: string) => USUARIOS_DEMO.find((x) => x.id === id)!
 const e0 = estadoInicial(new Date(2027, 0, 10)), v1 = e0.versoes[0]
@@ -38,6 +38,49 @@ describe('a conclusão que abre cada tela (TL-20)', () => {
     expect(premissasEmFrase(v, true)).toBe('Plano: o plano ainda aceita mudanças')
     expect(premissasEmFrase(v, false)).toBe('Plano: só para consulta')
     expect(premissasEmFrase({ ...v, situacao: 'Aprovada' }, false)).toBe('Plano: versão aprovada, só para consulta')
+  })
+})
+
+describe('o que pede ação (TL-21)', () => {
+  const c = contasDe(premissasDemo()), todas = desvios(c).filter((d) => d.pede), nomes = (p: ReturnType<typeof pontosDe>) => p.map((x) => x.tipo)
+  const apertado = { ...c, regras: [{ id: 'm', nome: 'Margem EBITDA', metrica: 'margem' as const, sinal: 'abaixo' as const, limite: 0.99 }] }, folgado = { ...c, regras: [{ ...apertado.regras[0], limite: 0.01 }] }
+  it('limite fora do contrato vem primeiro; dentro dele, não aparece', () => {
+    expect(nomes(pontosDe(apertado))[0]).toBe('limite')
+    expect(nomes(pontosDe(folgado))).not.toContain('limite')
+  })
+  it('as contas sem justificativa viram um item só, com a soma do que passou', () => {
+    const p = pontosDe(folgado, { justifica: true }).filter((x) => x.tipo === 'justificar')
+    expect(p).toHaveLength(1)
+    expect(p[0].nome).toBe(`Justificar ${todas.length} contas`)
+    expect(p[0].v).toBeCloseTo(soma(todas.map((d) => d.dif)))
+  })
+  it('conta já justificada sai da lista', () => {
+    const uma = pontosDe(folgado, { justificada: (k) => k !== todas[0].chave }).find((x) => x.tipo === 'justificar')
+    expect(uma).toMatchObject({ conta: todas[0].chave, v: todas[0].dif })
+    expect(nomes(pontosDe(folgado, { justificada: () => true }))).not.toContain('justificar')
+  })
+  it('a área só recebe as contas dos seus centros', () => {
+    const cc = todas[0].cc, dela = pontosDe({ ...apertado, macro: false, ccs: [cc] })
+    expect(nomes(dela)).toEqual(['justificar'])
+    expect(dela[0].v).toBeCloseTo(soma(todas.filter((d) => d.cc === cc).map((d) => d.dif)))
+  })
+})
+
+describe('o número de uma versão (TL-22)', () => {
+  const c = contasDe({ ...premissasDemo(), meses: 36 })
+  it('orçamento mostra o orçado; previsão mostra o realizado até o corte e o projetado depois', () => {
+    expect(planoDoAno({ tipo: 'orcamento' }, c, 0)).toBe(c.plano)
+    const p = planoDoAno({ tipo: 'forecast' }, c, 0)
+    expect(valorDe(p, 'DRE910', 0, 12)).toBeCloseTo(valorDe(c.real, 'DRE910', 0, c.corte) + valorDe(c.plano, 'DRE910', c.corte, 12))
+  })
+  it('depois do alcance da previsão vale o plano', () => expect(planoDoAno({ tipo: 'forecast' }, c, 2)).toBe(c.plano))
+})
+
+describe('ponte do resultado líquido', () => {
+  const c = contasDe(premissasDemo()), e = ponteDoResultado(c)
+  it('sai do orçado, chega ao realizado e os degraus somam a diferença', () => {
+    expect(e[0].valor).toBeCloseTo(valorDe(c.plano, 'DRE900', 0, c.corte)); expect(e.at(-1)!.valor).toBeCloseTo(valorDe(c.real, 'DRE900', 0, c.corte))
+    expect(soma(e.slice(1, -1).map((x) => x.valor))).toBeCloseTo(e.at(-1)!.valor - e[0].valor)
   })
 })
 
@@ -209,8 +252,13 @@ describe('análise livre (TL-16)', () => {
     for (const q of [{ linhas: ['cc'], coluna: 'trimestre' }, { linhas: ['cc', 'conta'], coluna: null }] as const) expect(analisar(c, { medida: 'custo', linhas: [...q.linhas], coluna: q.coluna, ano: c.ano0 }).total).toBeCloseTo(valorDe(c.plano, 'DRE200', 0, 12), 3)
     expect(analisar(c, { medida: 'receita', linhas: ['praca'], coluna: 'canal', ano: c.ano0 }).total).toBeCloseTo(valorDe(c.plano, 'DRE100', 0, 12), 3)
   })
+  it('o realizado e a diferença param no corte e batem com o demonstrativo', () => {
+    const q = { medida: 'custo' as const, linhas: ['cc' as const], coluna: null, ano: c.ano0 }, r = valorDe(c.real, 'DRE200', 0, c.corte), o = valorDe(c.plano, 'DRE200', 0, c.corte)
+    expect(analisar(c, { ...q, visao: 'real' }).total).toBeCloseTo(r, 3); expect(analisar(c, { ...q, visao: 'dif' }).total).toBeCloseTo(r - o, 3)
+  })
   it('a área só recebe os seus centros e nunca a receita', () => {
     const area = { ...c, macro: false, ccs: ['2100'] }
+    expect(analisar(area, { medida: 'custo', linhas: ['cc'], coluna: null, ano: c.ano0, visao: 'dif' }).linhas.map((l) => l.chaves[0])).toEqual(['2100 Manutenção e conservação'])
     expect(analisar(area, { medida: 'custo', linhas: ['cc'], coluna: null, ano: c.ano0 }).linhas.map((l) => l.chaves[0])).toEqual(['2100 Manutenção e conservação'])
     expect(() => analisar(area, { medida: 'receita', linhas: ['praca'], coluna: null, ano: c.ano0 })).toThrow('só os custos')
   })

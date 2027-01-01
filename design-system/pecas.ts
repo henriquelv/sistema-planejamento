@@ -154,7 +154,9 @@ export const natureza = (n: Natureza) => `<span class="rm-natureza"><i class="${
 export const variacao = (texto: string, subiu: boolean, bom: boolean) => `<span class="rm-estado ${bom ? 'favoravel' : 'desfavoravel'}">${ic(subiu ? 'sobe' : 'desce', 14)}${esc(texto)}<span class="so-leitor">, ${bom ? 'favorável' : 'desfavorável'}</span></span>`
 
 /** Realizado e orçado na mesma régua, do zero ao maior dos dois. */
-export const par = (real: number, orcado: number, fmt: (v: number) => string) => { const m = Math.max(real, orcado, 1), b = (v: number) => `${Math.max(0, (v / m) * 100).toFixed(1)}%`; return `<div class="rm-par"><span>Realizado</span><i class="real" style="width:${b(real)}"></i><b>${esc(fmt(real))}</b><span>Orçado</span><i class="orcado" style="width:${b(orcado)}"></i><b>${esc(fmt(orcado))}</b></div>` }
+export const par = (real: number, orcado: number, fmt: (v: number) => string) => barras([{ nome: 'Realizado', valor: real, natureza: 'real' }, { nome: 'Orçado', valor: orcado, natureza: 'orcado' }], fmt)
+/** Barras deitadas na mesma régua, na ordem recebida: o nome, a barra e o valor. */
+export const barras = (itens: { nome: string; valor: number; natureza: 'real' | 'orcado'; /** Quanto do orçado já se realizou, de 0 a 1: enche o contorno. */ cheio?: number; /** Parte do total, depois do valor. */ parte?: string }[], fmt: (v: number) => string) => { const m = Math.max(...itens.map((x) => x.valor), 1); return `<div class="rm-par">${itens.map((x) => `<span>${esc(x.nome)}</span><i class="${x.natureza}" style="width:${Math.max(0, (x.valor / m) * 100).toFixed(1)}%">${x.cheio === undefined ? '' : `<u style="width:${Math.max(0, Math.min(100, x.cheio * 100)).toFixed(1)}%"></u>`}</i><b>${esc(fmt(x.valor))}${x.parte ? `<small class="t-rotulo t-2">${esc(x.parte)}</small>` : ''}</b>`).join('')}</div>` }
 
 /**
  * Campo de texto ou número. Grava ao sair ou com Enter; Esc devolve o valor anterior. `aoMudar` devolve o motivo da recusa:
@@ -185,6 +187,9 @@ export function recado(texto: string, raiz: HTMLElement, { acao, erro }: { acao?
   r.querySelector<HTMLElement>('.acao')?.addEventListener('click', () => { some(); acao!.feito() })
   r.onpointerenter = () => clearTimeout(t); r.onpointerleave = contar; r.addEventListener('focusin', () => clearTimeout(t)); r.addEventListener('focusout', contar)
   raiz.append(r); r.showPopover(); contar()
+  // Quem passou para o campo seguinte não pode ficar com ele embaixo do recado.
+  const foco = document.activeElement?.closest('input, textarea')?.getBoundingClientRect(), eu = r.getBoundingClientRect()
+  if (foco && foco.bottom > eu.top - 12 && foco.top < eu.bottom && !document.querySelector('dialog[open]')) scrollBy({ top: foco.bottom - eu.top + 24 })
 }
 
 /** Caminho de uma versão: o que já passou, onde está e o que falta. */

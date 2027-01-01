@@ -1,4 +1,4 @@
-// Resultado: quanto sobrou, os três demonstrativos, para onde vai a receita e se o plano respeita o contrato.
+// Resultado: por que o resultado mudou, se o plano respeita os limites, os três demonstrativos e para onde vai a receita.
 import type { Plano } from '../src/dominio/plano'
 import { fmt, fmtPct, lerNumero, mesCurto, nomeMes, semQuebra } from '../src/analise/format'
 import { formatarMetrica, METRICAS, reais, serieMetrica } from '../src/analise/alertas'
@@ -10,7 +10,7 @@ import { baixarXlsx } from '../src/exportar/baixar'
 import { ic } from '../design-system/icones'
 import { abas, campo, el, esc, etiqueta, folha, natureza, seletor, situacao } from '../design-system/pecas'
 import type { App } from './app'
-import { $, kpiDe, kpis, ligarAbre, limites, mi, paraOndeVai, tabelaRubricas, type Rubrica } from './blocos'
+import { $, kpiDe, kpis, ligarAbre, limites, mi, paraOndeVai, ponteDoLiquido, tabelaRubricas, type Rubrica } from './blocos'
 import { desvioEmFrase, desvios, folhasDe, linhaDe, nomeDe, valorDe, type Contas } from './contas'
 import { chaveDesvio, frase, grupoDe, justificativaDe } from './regras'
 
@@ -39,15 +39,18 @@ function exportar(app: App) {
 
 let demo: Demo = 'dre', periodo = 'ate'
 export function telaResultado(app: App, s: HTMLElement) {
-  const { c } = app, { ano0, corte } = c, vai = paraOndeVai(c), lim = limites(c), [r, o] = [c.real, c.plano].map((p) => valorDe(p, 'DRE900', 0, corte))
+  if (app.chegada?.tipo === 'caixa') { demo = 'fluxo'; periodo = 'ano' } // a captação é uma linha do caixa, ano a ano
+  app.chegada = undefined
+  const { c } = app, { ano0, corte } = c, vai = paraOndeVai(c), lim = limites(c), ponte = ponteDoLiquido(c, 420), [r, o] = [c.real, c.plano].map((p) => valorDe(p, 'DRE900', 0, corte))
   const topo = app.cabeca(`Resultado de ${ano0}`, desvioEmFrase('Resultado líquido', r, o), { corte: true })
   topo.insertAdjacentHTML('beforeend', kpis([kpiDe(c, 'Receita', 'DRE100'), kpiDe(c, 'EBITDA', 'DRE910'), kpiDe(c, 'Margem EBITDA', 'DRE920'), kpiDe(c, 'Resultado líquido', 'DRE900'), kpiDe(c, `Caixa no fim de ${nomeMes(corte - 1)}`, 'saldoFinal')]))
-  s.append(topo)
+  const causa = el('<div class="g g95"></div>'); causa.append(ponte.raiz, lim.raiz); s.append(topo, causa); ponte.pintar(); lim.pintar()
+  if (pode(app.u.perfil, 'cadastrarPremissas')) { const b = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro pequeno">${ic('ajustes', 16)}Mudar limites</button>`); b.onclick = () => mudarLimites(app); lim.raiz.append(b) }
 
   // Quantas contas de cada rubrica ainda esperam justificativa: o selo leva para Custos.
   const porRubrica = new Map<string, number>()
   for (const d of desvios(c)) if (d.pede && !justificativaDe(app.e, chaveDesvio(app.v.id, d.chave, ano0, corte))) for (const k of [d.rubrica, 'DRE200']) porRubrica.set(k, (porRubrica.get(k) ?? 0) + 1)
-  const p = el(`<div class="rm-painel"><div class="sub dem"><div id="d-qual"></div><div id="d-quando"></div><button type="button" class="rm-bt neutro" id="d-xlsx">${ic('baixar', 18)}Excel</button></div><div id="d-tab"></div><p class="t-legenda t-2" id="d-pe"></p></div>`), lugar = $('#d-tab', p)
+  const p = el(`<div class="rm-painel" id="demos"><div class="sub dem"><div id="d-qual"></div><div id="d-quando"></div><button type="button" class="rm-bt neutro" id="d-xlsx">${ic('baixar', 18)}Excel</button></div><div id="d-tab"></div><p class="t-legenda t-2" id="d-pe"></p></div>`), lugar = $('#d-tab', p)
   const pintar = () => {
     const ls = rubricas(c, demo), anos = Math.floor(c.plano.meses / 12)
     const bate = (demo === 'balanco' ? c.plano.resultado.check : []).every((x) => Math.abs(x) < 0.01)
@@ -62,10 +65,7 @@ export function telaResultado(app: App, s: HTMLElement) {
   lugar.onclick = (e) => { if ((e.target as Element).closest('[data-custos]')) app.ir('custos') }
   s.append(p); pintar()
 
-  const g = el('<div class="g g32"></div>'); g.append(vai.raiz, lim.raiz); s.append(g); vai.pintar(); lim.pintar()
-  if (pode(app.u.perfil, 'cadastrarPremissas')) { const b = el<HTMLButtonElement>(`<button type="button" class="rm-bt neutro pequeno">${ic('ajustes', 16)}Mudar limites</button>`); b.onclick = () => mudarLimites(app); lim.raiz.append(b) }
-
-  const dois = el('<div class="g g2"></div>'); dois.append(marcos(c), grupo(c)); s.append(dois)
+  const g = el('<div class="g g32"></div>'); g.append(vai.raiz, marcos(c)); s.append(g, grupo(c)); vai.pintar()
 }
 
 /** O que já está marcado até o fim da concessão, com o EBITDA do ano em que acontece. */

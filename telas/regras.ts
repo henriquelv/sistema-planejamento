@@ -5,12 +5,13 @@ import { premissasServicos } from '../src/dominio/demo'
 import type { ChaveAno, CodigoTributo, Premissas } from '../src/dominio/premissas'
 import { NOME_CC } from '../src/dominio/usuarios'
 import { exigeJustificativa } from '../src/engine/opex'
-import { fmt, lerNumero, nomeMes } from '../src/analise/format'
+import { fmt, lerNumero, nomeMes, semQuebra } from '../src/analise/format'
+import { avaliarAlertas, formatarMetrica, reais, serieMetrica } from '../src/analise/alertas'
 import { ponteEbitda } from '../src/analise/pontes'
 import { alterarPremissas, lancar, pode, type AcaoEtapa, type Estado, type Perfil, type RegistroAuditoria, type Usuario, type Versao } from '../src/gestao/gestao'
 import { indiceDoMes } from '../src/engine/util'
 import type { Degrau } from '../design-system/graficos'
-import type { Contas } from './contas'
+import { desvios, pracaMaisLonge, type Contas } from './contas'
 
 /* ---------- Abas ---------- */
 export type IdAba = 'painel' | 'resultado' | 'custos' | 'analisar' | 'simular' | 'premissas' | 'versoes' | 'dados' | 'acessos'
@@ -142,10 +143,14 @@ export const mudarAnos = (p: Premissas, chave: ChaveAno, valores: (number | null
 })
 
 /* ---------- Análise livre e grupo ---------- */
-/** Receita ou custo do plano somado do jeito que a pessoa pedir; a área só recebe os seus centros (TL-16). */
-export function analisar(c: Contas, q: { medida: Medida; linhas: Dimensao[]; coluna: Dimensao | null; ano: number | null }): Tabela {
+/** Orçado vai pelo plano inteiro; realizado e diferença param no mês de corte. */
+export type Visao = 'orcado' | 'real' | 'dif'
+/** Receita ou custo somado do jeito que a pessoa pedir; a área só recebe os seus centros (TL-16). */
+export function analisar(c: Contas, q: { medida: Medida; linhas: Dimensao[]; coluna: Dimensao | null; ano: number | null; visao?: Visao }): Tabela {
   if (!c.macro && q.medida === 'receita') throw new Error('o seu perfil vê só os custos dos seus centros')
-  return pivotar(fatosDe(c.plano, { medida: q.medida, versao: '', empresa: '', ...(c.macro ? {} : { ccs: [...c.ccs] }) }), { linhas: q.linhas, coluna: q.coluna, filtros: q.ano ? { ano: String(q.ano) } : {} })
+  const o = { medida: q.medida, versao: '', empresa: '', ...(c.macro ? {} : { ccs: [...c.ccs] }) }, real = { ...o, ate: c.corte }
+  const fatos = q.visao === 'real' ? fatosDe(c.real, real) : q.visao === 'dif' ? [...fatosDe(c.real, real), ...fatosDe(c.plano, real).map((f) => ({ ...f, valor: -f.valor }))] : fatosDe(c.plano, o)
+  return pivotar(fatos, { linhas: q.linhas, coluna: q.coluna, filtros: q.ano ? { ano: String(q.ano) } : {} })
 }
 /** Concessionária e Rota Serviços somadas no 1º ano, sem o que uma cobra da outra (TL-17). A participação de outros sócios ainda não é premissa. */
 export function grupoDe(plano: Plano) {
@@ -176,6 +181,18 @@ export function lerData(t: string): string {
   return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`
 }
 
+/* ---------- O que pede ação ---------- */
+export interface Ponto { tipo: 'limite' | 'justificar' | 'caixa' | 'praca'; nome: string; sub: string; /** Em R$ mil ou na unidade do limite. */ v: number; valor: string; /** Quando é uma conta só, qual. */ conta?: string }
+/** Do que não pode esperar ao que se acompanha: limite fora do contrato, contas sem justificativa, captação e a praça com a maior falta (TL-21). */
+export function pontosDe(c: Contas, { justificada = () => false, justifica = false }: { justificada?: (chave: string) => boolean; /** Quem vê pode escrever a justificativa. */ justifica?: boolean } = {}): Ponto[] {
+  const r$ = (v: number) => semQuebra(reais(v)), ate = nomeMes(c.corte - 1), falta = desvios(c).filter((d) => d.pede && !justificada(d.chave)), v = falta.reduce((t, d) => t + d.dif, 0), uma = falta.length === 1 ? falta[0] : undefined
+  const contas = falta.length ? [{ tipo: 'justificar' as const, nome: uma ? `${justifica ? 'Justificar ' : ''}${uma.nome}${justifica ? '' : ' sem justificativa'}` : justifica ? `Justificar ${falta.length} contas` : `${falta.length} contas sem justificativa`, sub: `Gasto acima do orçado até ${ate}`, v, valor: `+${r$(v)}`, conta: uma?.chave }] : []
+  if (!c.macro) return contas
+  const limites = avaliarAlertas(c.plano, c.regras).filter((a) => a.fora.includes(0)).map(({ regra: r, serie }) => ({ tipo: 'limite' as const, nome: `${r.nome} ${r.sinal === 'abaixo' ? 'abaixo do mínimo' : 'acima do máximo'}`, sub: `Orçado de ${c.ano0}; o limite é ${semQuebra(formatarMetrica(r.metrica, r.limite))}`, v: serie[0]!, valor: semQuebra(formatarMetrica(r.metrica, serie[0])) }))
+  const capta = serieMetrica(c.plano, 'captacao').map((x) => x ?? 0), i = capta.findIndex((x) => x > 0.5), tudo = capta.reduce((t, x) => t + x, 0), longe = pracaMaisLonge(c)
+  return [...limites, ...contas, ...(i >= 0 ? [{ tipo: 'caixa' as const, nome: 'Decidir a captação', sub: `Para manter o caixa mínimo, a partir de ${c.ano0 + i}`, v: tudo, valor: r$(tudo) }] : []), ...(longe && longe.d < -0.5 ? [{ tipo: 'praca' as const, nome: `Ver a receita de ${longe.p.municipio}`, sub: `A maior falta entre as praças até ${ate}`, v: longe.d, valor: `−${r$(-longe.d)}` }] : [])]
+}
+
 /* ---------- Travas ---------- */
 /** Grava premissas pelo caminho certo de cada perfil: a Controladoria altera, a área lança no seu centro de custo. */
 export function gravarPremissas(e: Estado, v: Versao, u: Usuario, cc: string | undefined, o: { agora: string; premissas: Premissas; descricao: string; antes: string; depois: string }): Estado {
@@ -196,7 +213,7 @@ export const situacaoCurta = (s: string) => s.replace(/^Em aprovação d([ao]) /
 export type Passo = { acao: AcaoEtapa | 'decidir'; nome: string } | { espera: string } | null
 const PASSOS: Partial<Record<Versao['situacao'], { donos: Perfil[]; quem: string; acao: AcaoEtapa | 'decidir'; nome: string }>> = {
   'Em preparação': { donos: ['controladoria'], quem: 'a Controladoria', acao: 'liberar', nome: 'Liberar às áreas' },
-  Aberta: { donos: ['controladoria', 'areas'], quem: 'as áreas e a Controladoria', acao: 'liberarParaControladoria', nome: 'Liberar à Controladoria' },
+  Aberta: { donos: ['controladoria', 'areas'], quem: 'as áreas e a Controladoria', acao: 'liberarParaControladoria', nome: 'Enviar para consolidação' },
   'Em consolidação': { donos: ['controladoria'], quem: 'a Controladoria', acao: 'enviarParaAprovacao', nome: 'Enviar à Gerência' },
   'Em demonstrativos': { donos: ['controladoria'], quem: 'a Controladoria', acao: 'enviarParaAprovacao', nome: 'Enviar à Diretoria' },
   'Em aprovação da Gerência': { donos: ['gerencia'], quem: 'a Gerência', acao: 'decidir', nome: 'Aprovar' },

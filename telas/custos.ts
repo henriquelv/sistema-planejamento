@@ -21,7 +21,7 @@ function abrirConta(app: App, d: Desvio) {
   // Quem falta justificar escreve primeiro; o mês a mês vem depois.
   const bloco = `<div class="bloco" id="j"><div class="sub"><h3 class="t-destaque">Justificativa</h3>${dada ? situacao('aprovado', 'Justificado') : d.pede ? situacao('pendente', 'Falta justificar') : ''}</div></div>`
   const f = folha(d.nome, `<div><p class="t-indicador">${num(d.real)}</p><div class="linha" style="margin-top:12px">${natureza('real')}<span class="t-rotulo t-2">${esc(nomeCC(d.cc))}, ${ate}</span></div></div>${par(d.real, d.orc, mi)}${d.pede ? bloco : ''}
-    <div class="rm-rola">${tabelaHtml({ cab: ['R$ mil', 'Orçado', 'Realizado', 'Diferença'], linhas: d.realizado.map((r, i) => [mesCurto(i, c.ano0), fmt(d.linha.valores[i]), fmt(r), `${r - d.linha.valores[i] > 0.5 ? '+' : ''}${fmt(r - d.linha.valores[i])}`]) })}</div>
+    <div class="rm-rola">${tabelaHtml({ cab: ['R$ mil', 'Orçado', 'Realizado', 'Diferença'], linhas: d.realizado.map((r, i) => [mesCurto(i, c.ano0), fmt(d.linha.valores[i], 1), fmt(r, 1), `${r - d.linha.valores[i] > 0.05 ? '+' : ''}${fmt(r - d.linha.valores[i], 1)}`]) })}</div>
     ${d.pede ? '' : bloco}<div class="bloco" id="k"><h3 class="t-destaque">Comentários</h3></div>`, app.raiz)
   const j = $('#j', f), k = $('#k', f), fechar = () => f.close()
   if (dada) j.append(el(`<blockquote class="fala"><p>${esc(dada.novo)}</p><footer class="t-legenda t-2">${esc(quem(app, dada.usuario))}, ${dataHora(dada.em)}</footer></blockquote>`))
@@ -43,6 +43,7 @@ function abrirConta(app: App, d: Desvio) {
 
 let filtro = 'todas'
 export function telaCustos(app: App, s: HTMLElement) {
+  const chegada = app.chegada; app.chegada = undefined; if (chegada?.tipo === 'justificar') filtro = chegada.conta ? 'todas' : 'falta'
   const { c, v, u } = app, ds = desvios(c), ate = nomeMes(c.corte - 1), orc = soma(ds, 'orc'), real = soma(ds, 'real')
   const falta = (d: Desvio) => d.pede && !justificativaDe(app.e, chaveDesvio(v.id, d.chave, c.ano0, c.corte)), pendentes = ds.filter(falta), falas = new Map<string, number>()
   for (const x of comentariosVisiveis(app.e, v.id, u)) falas.set(x.alvo, (falas.get(x.alvo) ?? 0) + 1)
@@ -66,7 +67,7 @@ export function telaCustos(app: App, s: HTMLElement) {
   g.append(ponte.raiz, porMes); s.append(g); ponte.pintar()
   cascata($('#c-meses', g), degraus(porMesDif.map((x) => ({ nome: nomeMes(x.i), v: x.d })), orc, real).map((x, i) => (x.total ? { ...x, natureza: i ? 'real' as const : 'orcado' as const } : x)), { fmt: mi, titulo: 'Do orçado ao realizado, mês a mês' })
 
-  const p = el(`<div class="rm-painel"><div class="sub dem"><h2 class="t-destaque">Conta a conta</h2><div id="c-filtro"></div></div><p class="so-cel t-legenda t-2">Realizado em R$ mil e a diferença do orçado.</p><div id="c-tab"></div><p class="t-legenda t-2">Valores em R$ mil. Gasto mais de 5% acima do orçado pede justificativa.</p></div>`), lugar = $('#c-tab', p)
+  const p = el(`<div class="rm-painel" id="contas"><div class="sub dem"><h2 class="t-destaque">Conta a conta</h2><div id="c-filtro"></div></div><p class="so-cel t-legenda t-2">Realizado em R$ mil e a diferença do orçado.</p><div id="c-tab"></div><p class="t-legenda t-2">Valores em R$ mil. Gasto mais de 5% acima do orçado pede justificativa.</p></div>`), lugar = $('#c-tab', p)
   const estado = (d: Desvio) => falta(d) ? (pode(u.perfil, 'justificar') && v.situacao !== 'Aprovada' ? `<button type="button" class="rm-bt secundario pequeno" data-conta="${esc(d.chave)}">Justificar</button>` : situacao('pendente', 'Falta justificar')) : d.pede ? situacao('aprovado', 'Justificado') : ''
   const pintar = () => {
     const so = filtro === 'falta'
@@ -74,7 +75,7 @@ export function telaCustos(app: App, s: HTMLElement) {
     const t = el(`<div class="rm-rola"><table class="rm-tabela contas empilha"><thead><tr><th scope="col">Conta</th><th scope="col" class="so-largo">${natureza('orcado')}</th><th scope="col">${natureza('real')}</th><th scope="col" class="so-largo">Diferença</th><th scope="col">%</th><th scope="col">Situação</th></tr></thead><tbody>${ccs.map(({ cc, ds: q }) => {
       const vis = so ? q.filter(falta) : q, n = q.filter(falta).length, aberto = so || ccs.length === 1 || n > 0, [o, r] = [soma(q, 'orc'), soma(q, 'real')]
       if (!vis.length) return ''
-      return `<tr class="total"><th scope="row"><button type="button" class="abre" aria-expanded="${aberto}" data-abre="${cc}">${ic('adiante', 14)}${esc(nomeCC(cc))}</button></th><td class="so-largo">${fmt(o)}</td><td>${fmt(r)}</td><td class="so-largo">${r - o > 0.5 ? '+' : ''}${fmt(r - o)}</td><td>${seta(r - o, o)}</td><td>${n ? situacao('pendente', `${n} a justificar`) : ''}</td></tr>${vis.map((d) => `<tr class="filha" data-pai="${cc}"${aberto ? '' : ' hidden'}><th scope="row">${esc(d.nome)}${falas.has(d.chave) ? `<span class="rm-nota falas">${ic('comentario', 14)}${falas.get(d.chave)}</span>` : ''}</th><td class="so-largo">${fmt(d.orc)}</td><td><button type="button" class="rm-numero" data-conta="${esc(d.chave)}" aria-haspopup="dialog" aria-label="${esc(d.nome)}, ${fmt(d.real)} mil realizados">${fmt(d.real)}</button></td><td class="so-largo">${d.dif > 0.5 ? '+' : ''}${fmt(d.dif)}</td><td>${seta(d.dif, d.orc)}</td><td>${estado(d)}</td></tr>`).join('')}`
+      return `<tr class="total"><th scope="row"><button type="button" class="abre" aria-expanded="${aberto}" data-abre="${esc(cc)}">${ic('adiante', 14)}${esc(nomeCC(cc))}</button></th><td class="so-largo">${fmt(o)}</td><td>${fmt(r)}</td><td class="so-largo">${r - o > 0.5 ? '+' : ''}${fmt(r - o)}</td><td>${seta(r - o, o)}</td><td>${n ? situacao('pendente', `${n} a justificar`) : ''}</td></tr>${vis.map((d) => `<tr class="filha" data-pai="${esc(cc)}"${aberto ? '' : ' hidden'}><th scope="row">${esc(d.nome)}${falas.has(d.chave) ? `<span class="rm-nota falas">${ic('comentario', 14)}${falas.get(d.chave)}</span>` : ''}</th><td class="so-largo">${fmt(d.orc)}</td><td><button type="button" class="rm-numero" data-conta="${esc(d.chave)}" aria-haspopup="dialog" aria-label="${esc(d.nome)}, ${fmt(d.real)} mil realizados">${fmt(d.real)}</button></td><td class="so-largo">${d.dif > 0.5 ? '+' : ''}${fmt(d.dif)}</td><td>${seta(d.dif, d.orc)}</td><td>${estado(d)}</td></tr>`).join('')}`
     }).join('')}</tbody></table></div>`)
     ligarAbre(t); lugar.replaceChildren(t)
   }
@@ -83,5 +84,5 @@ export function telaCustos(app: App, s: HTMLElement) {
   if (pendentes.length && pode(u.perfil, 'justificar') && v.situacao !== 'Aprovada') { const b = el<HTMLButtonElement>(`<button type="button" class="rm-bt">${ic('editar', 18)}Justificar ${pendentes.length} ${pendentes.length === 1 ? 'conta' : 'contas'}</button>`); b.onclick = () => { $<HTMLButtonElement>('[data-v="falta"]', qual).click(); p.scrollIntoView() }; $('.ctl', topo).append(b) }
   lugar.onclick = (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-conta]'), d = b && ds.find((x) => x.chave === b.dataset.conta); if (d) abrirConta(app, d) }
   s.append(p); pintar()
-  const alvo = ds.find((d) => d.chave === app.conta); app.conta = undefined; if (alvo) abrirConta(app, alvo)
+  const alvo = ds.find((d) => d.chave === chegada?.conta); if (alvo) abrirConta(app, alvo)
 }

@@ -23,8 +23,8 @@ function efeito(a: Contas, b: Contas): string {
   return junta([muda(`EBITDA de ${a.ano0}`, d('DRE910', 0, 12)), muda('caixa de dezembro', d('saldoFinal', 0, 12))]) || (junta([muda(`EBITDA em ${n / 12} anos`, d('DRE910', 0, n)), muda('caixa final', d('saldoFinal', 0, n))]) || 'nenhum resultado muda')
 }
 
-/** O plano de cada versão como estava quando a pessoa chegou: é o contorno que mostra o que ela mudou. */
-const aoAbrir = new Map<string, Contas>()
+/** O plano de cada versão como estava quando esta pessoa chegou: é o contorno que mostra o que ela mudou. Trocar de pessoa recomeça. */
+const aoAbrir = new Map<string, Contas>(); let quemAbriu = ''
 let grupo: Grupo = 'receita', serieViva = 'DRE910'
 /** Uma linha da conta no alto da tela: a mesma que o gráfico mostra ano a ano. */
 interface Serie { id: string; nome: string; sinal?: string; filha?: boolean; sobeBom: boolean; /** Linha do demonstrativo, para o número abrir a origem. */ cod?: string; f: (x: Contas, ano?: number) => number }
@@ -32,13 +32,14 @@ export function telaPremissas(app: App, s: HTMLElement) {
   const area = app.u.perfil === 'areas', grupos = (Object.keys(GRUPOS) as Grupo[]).filter((g) => !area || g === 'pessoas' || g === 'custos'), visivel = (cc?: string) => !cc || app.c.ccs.includes(cc)
   if (!grupos.includes(grupo)) grupo = grupos[0]
   const topo = app.cabeca('Premissas', '')
-  const vivo = el(`<div class="p-des vivo"><div class="esq saldo"><div aria-live="polite"></div><div></div></div><div class="heroi" data-superficie="azul"><div class="alto"><h2 class="t-rotulo" id="p-serie"></h2><p class="t-legenda" id="p-leg"></p></div><div id="p-graf"></div></div></div>`), p = el('<div class="premissas"><div id="p-grupos"></div><div id="p-trava"></div></div>'), corpo = el('<div class="g" id="p-corpo"></div>')
+  const vivo = el(`<div class="p-des vivo"><div class="esq saldo"><div aria-live="polite"></div><div></div></div><div class="heroi" data-superficie="azul"><div class="alto"><h2 class="t-rotulo" id="p-serie"></h2><p class="rm-legenda" id="p-leg"><span class="rm-natureza"><i class="projetado"></i>Agora</span><span class="rm-natureza"><i class="orcado"></i>Antes da sua mudança</span></p></div><div id="p-graf"></div></div></div>`), p = el('<div class="premissas"><div id="p-grupos"></div><div id="p-trava"></div></div>'), corpo = el('<div class="g" id="p-corpo"></div>')
   // O efeito de cada mudança aparece aqui na hora: hachura é como está, contorno é como estava.
+  if (quemAbriu !== app.u.id) { aoAbrir.clear(); quemAbriu = app.u.id }
   const antes = aoAbrir.get(app.v.id) ?? app.c; aoAbrir.set(app.v.id, antes)
   const daLinha = (cod: string) => (x: Contas, i = 0) => valorDe(x.plano, cod, i * 12, i * 12 + 12)
   const series: Serie[] = area ? [{ id: 'todos', nome: app.c.ccs.length === 1 ? nomeCC(app.c.ccs[0]) : 'Seus centros', sobeBom: false, f: (x, i) => dosCentros(x, i) }, ...(app.c.ccs.length === 1 ? [] : app.c.ccs).map((cc): Serie => ({ id: cc, nome: nomeCC(cc), filha: true, sobeBom: false, f: (x, i) => dosCentros(x, i, [cc]) }))] : [...PASSOS.map(({ cod, ...x }): Serie => ({ ...x, id: cod, cod, f: daLinha(cod) })), { id: 'saldoFinal', nome: 'Caixa em dezembro', sobeBom: true, cod: 'saldoFinal', f: daLinha('saldoFinal') }]
   const principal = series.find((x) => x.id === (area ? 'todos' : 'DRE910'))!, vista = () => series.find((x) => x.id === serieViva) ?? principal
-  const pontos = (): Coluna[] => Array.from({ length: Math.floor(app.c.plano.meses / 12) }, (_, i) => ({ rotulo: String(app.c.ano0 + i), valor: vista().f(app.c, i), base: vista().f(antes, i), natureza: 'projetado' }))
+  const pontos = (): Coluna[] => Array.from({ length: Math.floor(app.c.plano.meses / 12) }, (_, i) => ({ rotulo: String(app.c.ano0 + i), valor: vista().f(app.c, i), base: app.c.premissas === antes.premissas ? undefined : vista().f(antes, i), natureza: 'projetado' }))
   const numero = (x: Serie, texto: string, classe = '') => (x.cod ? `<button type="button" class="rm-numero ${classe}" data-origem="${x.cod}" data-tipo="orcado" data-de="0" data-fim="12" aria-haspopup="dialog">${texto}</button>` : `<span class="${classe}">${texto}</span>`)
   const mudou = (x: Serie) => { const d = x.f(app.c) - x.f(antes); return Math.abs(d) < 0.5 ? '' : `<span class="rm-dif t-rotulo ${d > 0 === x.sobeBom ? 'bom' : 'ruim'}">${ic(d > 0 ? 'sobe' : 'desce', 13)}${d > 0 ? '+' : ''}${mi(d)}</span>` }
   const resumo = () => {
@@ -50,7 +51,7 @@ export function telaPremissas(app: App, s: HTMLElement) {
     $('.frase', topo).textContent = feito ? `${feito} com o que você mudou` : premissasEmFrase(app.v, grupos.some((g) => !motivoDe({ grupo: g, cc: app.c.ccs[0], lanca: area })))
     mostrar(); pesoDosTributos?.()
   }
-  const mostrar = () => { marcarSerie(vivo, vista().id); $('#p-serie', vivo).textContent = `${vista().id === 'saldoFinal' ? 'Caixa no fim de cada ano' : `${vista().nome.split(',')[0]} por ano`}`; redesenhar?.(pontos()) }
+  const mostrar = () => { marcarSerie(vivo, vista().id); $('#p-serie', vivo).textContent = `${vista().id === 'saldoFinal' ? 'Caixa no fim de cada ano' : `${vista().nome.split(',')[0]} por ano`}`; redesenhar?.(pontos()); $('#p-leg', vivo).hidden = app.c.premissas === antes.premissas }
   vivo.onclick = (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-serie]'); if (b) { serieViva = b.dataset.serie!; mostrar() } }
   let redesenhar: ((n: Coluna[]) => void) | undefined, pesoDosTributos: (() => void) | undefined
 
@@ -194,12 +195,11 @@ export function telaPremissas(app: App, s: HTMLElement) {
       if (grupo === 'receita') { const hoje = `${app.c.ano0}-01`, t = tabela('Tributos sobre a receita', ['Tributo', `Em ${app.c.ano0}`, 'Próxima mudança', ''], (Object.keys(q.vigencias) as CodigoTributo[]).map((cod) => { const l = q.vigencias[cod], ja = l.findLast((x) => x.inicio <= hoje), vem = l.find((x) => x.inicio > hoje); return [nomeDe(cod), `${fmt((ja?.aliquota ?? 0) * 100, 2)}%`, vem ? `${fmt(vem.aliquota * 100, 2)}% em ${mesBr(vem.inicio)}` : '-', botao('Alíquotas', () => aliquotas(cod), `Alíquotas de ${nomeDe(cod)}`)] }), 'No ISS, 100% é a alíquota cheia de cada município.'); t.classList.add('dupla')
         // A reforma tributária muda o peso ano a ano: o gráfico mostra o que as alíquotas da tabela fazem.
         const peso = el('<div class="rm-painel rm-cartao"><header><div><h3>Quanto da receita vai em tributos?</h3><p class="resposta"></p></div></header><div></div></div>'), iss = corpo.lastElementChild!, pilha = el('<div class="g"></div>')
-        const partes = (x: Contas) => anos.map((_, i) => valorDe(x.plano, 'DRE130', i * 12, i * 12 + 12) / valorDe(x.plano, 'DRE110', i * 12, i * 12 + 12)), itens = (): Coluna[] => { const a = partes(antes); return partes(app.c).map((v, i) => ({ rotulo: anos[i], valor: v, base: a[i], natureza: 'projetado' })) }
+        const partes = (x: Contas) => anos.map((_, i) => valorDe(x.plano, 'DRE130', i * 12, i * 12 + 12) / valorDe(x.plano, 'DRE110', i * 12, i * 12 + 12)), itens = (): Coluna[] => { const a = partes(antes); return partes(app.c).map((v, i) => ({ rotulo: anos[i], valor: v, base: app.c.premissas === antes.premissas ? undefined : a[i], natureza: 'projetado' })) }
         const dizer = () => { const v = partes(app.c); $('.resposta', peso).textContent = anos.length > 1 ? `${fmtPct(v[0])} em ${anos[0]} e ${fmtPct(v.at(-1)!)} em ${anos.at(-1)}.` : `${fmtPct(v[0])} em ${anos[0]}.` }
-        pilha.append(iss, peso); corpo.append(pilha, t); dizer(); const redes = colunas(peso.lastElementChild as HTMLElement, itens(), { fmt: fmtPct, titulo: 'Tributos sobre a receita, por ano', nomeBase: 'Quando você abriu', antes: 'antes', altura: 130 }); pesoDosTributos = () => { dizer(); redes(itens()) } } }
+        pilha.append(iss, peso); corpo.append(pilha, t); dizer(); const redes = colunas(peso.lastElementChild as HTMLElement, itens(), { fmt: fmtPct, titulo: 'Tributos sobre a receita, por ano', nomeBase: 'Antes', antes: 'antes', altura: 130 }); pesoDosTributos = () => { dizer(); redes(itens()) } } }
   }
   $('#p-grupos', p).append(abas(grupos.map((g) => ({ v: g, nome: GRUPOS[g] })), { rotulo: 'Grupo de premissas', valor: grupo, aoMudar: (g) => { grupo = g as Grupo; pintar() } }))
   topo.append(vivo); s.append(topo, p, corpo); resumo(); pintar()
-  redesenhar = colunas($('#p-graf', vivo), pontos(), { fmt: mi, titulo: 'A linha escolhida, ano a ano', nomeBase: 'Quando você abriu', antes: 'antes', altura: 330 })
-  $('#p-leg', vivo).textContent = 'Hachura: agora. Contorno: quando você abriu.'
+  redesenhar = colunas($('#p-graf', vivo), pontos(), { fmt: mi, titulo: 'A linha escolhida, ano a ano', nomeBase: 'Antes', antes: 'antes', altura: 330 })
 }
