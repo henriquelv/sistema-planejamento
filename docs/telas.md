@@ -25,8 +25,8 @@ O Painel e o sino pedem as mesmas ações, na mesma ordem (TL-21), e cada uma ab
 |---|---|
 | Resultado | A ponte do resultado líquido ao lado dos limites, os demonstrativos, para onde vai a receita, os marcos e o grupo |
 | Analisar | A frase que monta a consulta, o gráfico da resposta e a lista que escolhe a linha do gráfico |
-| Simular | Três abas: E se mudar?, Chegar a uma meta e Medir o risco. Só a primeira salva uma versão |
-| Versões | A etapa, a decisão de quem está na vez e a comparação com outra versão |
+| Simular | Três abas: E se mudar?, Chegar a uma meta e Medir o risco. Só a primeira salva uma versão. Na aba Premissas, o que mudou desde que a versão foi aberta mostra o valor anterior e "Voltar ao original" desfaz |
+| Versões | Cada versão com EBITDA, resultado e caixa e a diferença para a aprovada, a etapa, a decisão de quem está na vez e a comparação com outra versão |
 | Dados | Os valores a corrigir, com o que veio no arquivo e o normal da série, antes das conferências |
 
 ## Quem vê o quê
@@ -79,7 +79,6 @@ A **busca** (Ctrl K) responde com número, tabela ou ida à tela. A pergunta "E 
 | TL-21 | Pede ação, nesta ordem: limite descumprido, contas sem justificativa (uma linha para todas), captação para manter o caixa mínimo e praça com a maior falta de receita. O que já foi resolvido sai da lista | decisão desta entrega |
 | TL-22 | O número de uma versão de previsão soma o realizado até o mês de corte e o projetado dali em diante. O de um orçamento é o orçado do ano inteiro | decisão desta entrega |
 | TL-23 | Em Analisar, realizado e diferença param no mês de corte; o orçado vai até o fim do período escolhido | decisão desta entrega |
-| TL-24 | Em Custos, quando poucas contas explicam 80% do excesso, a tela diz quantas são e a parte que somam (conta de Pareto) |
 | TL-25 | Nas demonstrações por mês ou por ano, a lista escolhe a linha e o gráfico a mostra no tempo, em vez de uma grade larga |
 
 ## Critérios de aceite

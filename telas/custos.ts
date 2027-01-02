@@ -8,7 +8,7 @@ import { ic } from '../design-system/icones'
 import { abas, campo, el, esc, folha, lida, medido, natureza, par, situacao, type LinhaLida } from '../design-system/pecas'
 import type { App } from './app'
 import { $, difTexto, DO_ORCADO, kpis, ligarAbre, mi, num, ponteQueAbre } from './blocos'
-import { concentracao, desvioEmFrase, desvios, dif, type Desvio } from './contas'
+import { desvioEmFrase, desvios, dif, type Desvio } from './contas'
 import { chaveDesvio, frase, justificativaDe, nomeCC } from './regras'
 
 const soma = (ds: Desvio[], k: 'orc' | 'real' | 'dif') => ds.reduce((t, d) => t + d[k], 0)
@@ -64,9 +64,9 @@ export function telaCustos(app: App, s: HTMLElement) {
     abrir: (r) => { const x = ccs.length > 1 && ccs.find((q) => semNumero(q.cc) === r); return x ? contasDo(x.ds) : null },
   })
   g.append(ponte.raiz, porMes); s.append(g); ponte.pintar()
-  colunas($('#c-meses', g), porMesDif.map((x) => ({ rotulo: nomeMes(x.i), valor: x.d, natureza: 'real', bom: x.d <= 0 })), { fmt: (x) => `${x > 0.5 ? '+' : ''}${fmt(x)}`, titulo: 'Diferença do orçado por mês, em R$ mil', nomeBase: '', altura: 230 })
+  colunas($('#c-meses', g), porMesDif.map((x) => ({ rotulo: nomeMes(x.i), valor: x.d, natureza: 'real', bom: x.d <= 0 })), { fmt: (x) => `${x > 0.5 ? '+' : ''}${fmt(x)}`, titulo: 'Diferença do orçado por mês, em R$ mil', nomeBase: '', altura: 180 })
 
-  const pareto = concentracao(ds), p = el(`<div class="rm-painel rm-cartao" id="contas"><header><div><h3>Contas</h3>${pareto.de && pareto.n < pareto.de ? `<p class="t-rotulo t-2">${pareto.n} contas = ${fmt(pareto.parte * 100)}% do excesso</p>` : ''}</div><div id="c-filtro"></div></header><div id="c-tab"></div></div>`), lugar = $('#c-tab', p)
+  const p = el(`<div class="rm-painel rm-cartao" id="contas"><header><div><h3>Contas</h3></div><div id="c-filtro"></div></header><div id="c-tab"></div></div>`), lugar = $('#c-tab', p)
   const estado = (d: Desvio) => falta(d) ? (pode(u.perfil, 'justificar') && v.situacao !== 'Aprovada' ? `<button type="button" class="rm-bt secundario pequeno" data-conta="${esc(d.chave)}">Justificar</button>` : situacao('pendente', 'Falta justificar')) : d.pede ? situacao('aprovado', 'Justificado') : ''
   const mx = Math.max(1, ...ccs.map((x) => Math.abs(soma(x.ds, 'dif'))), ...ds.map((d) => Math.abs(d.dif))), longe = (v: number) => (Math.abs(v) < 0.5 ? medido(0, 'neutro', 'igual') : medido(Math.abs(v) / mx, v > 0 ? 'ruim' : 'bom', `${v > 0 ? '+' : ''}${mi(v)}`))
   let vendo = filtro || (pendentes.length ? 'falta' : 'todas')

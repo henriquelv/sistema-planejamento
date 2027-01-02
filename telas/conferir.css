@@ -1,0 +1,51 @@
+/* Versões, Dados e Acessos: comparar números e conferir. */
+
+/* Tabelas desses três: cabeçalho alinhado à célula e nada fora da tela. */
+.conf-rola { scroll-snap-type: none; }
+.rm-tabela.conf-tab :is(thead th, tbody th, td) { padding-inline: 12px; text-align: left; white-space: normal; vertical-align: middle; padding-block: 10px; }
+.rm-tabela.conf-tab tr > :first-child { padding-left: 4px; white-space: normal; }
+.rm-tabela.conf-tab :is(thead th, td).n { text-align: right; white-space: nowrap; }
+.rm-tabela.conf-tab tr.conf-escondida { display: none; }
+.conf-tab small { display: block; font: var(--t-legenda); color: var(--texto-2); }
+.conf-tab .rm-medido { min-width: 132px; } .conf-tab .rm-medido .trilho { min-width: 40px; max-width: 140px; } .conf-tab .rm-medido b { white-space: nowrap; }
+
+.conf-chip { display: inline-block; padding: 3px 10px; border: 1.5px solid var(--borda); border-radius: var(--r-pilula); font: var(--t-legenda); font-style: normal; color: var(--texto); white-space: nowrap; }
+.conf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Versões: a lista com os três números de cada uma */
+.versoes .rm-linha, .conf-versoes-cab { display: grid; grid-template-columns: minmax(220px, 1.4fr) repeat(3, minmax(0, 1fr)); gap: 4px 16px; align-items: center; }
+.conf-versoes-cab { padding: 0 var(--e5) 6px; font: var(--t-legenda); color: var(--texto-2); border-bottom: 2px solid var(--linha); } .conf-versoes-cab span + span { text-align: right; }
+.versoes .nome { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; } .versoes .nome small { flex-basis: 100%; }
+.conf-num { display: grid; justify-items: end; gap: 2px; min-width: 0; } .conf-num > small { display: none; font: var(--t-legenda); color: var(--texto-2); } .conf-num > b { font: 700 1.0625rem/1.4 var(--f-titulo); white-space: nowrap; } .conf-num > .rm-dif { font: var(--t-legenda); white-space: nowrap; }
+.versoes li + li .rm-linha::before { left: 0; }
+
+.fala .rm-estado.recusado .rm-ic { color: #C4231C; }
+
+.comparar .rm-painel { border: 0; box-shadow: none; padding: 0; background: none; }
+.comparar > .g2 { align-items: start; gap: 32px; }
+
+/* Acessos: pessoas nas linhas, o que cada uma alcança nas colunas */
+.pessoas .rm-linha, .conf-acesso-cab { display: grid; grid-template-columns: minmax(180px, 1.2fr) repeat(6, minmax(0, 76px)) minmax(0, 2fr); gap: 8px; align-items: center; }
+.conf-acesso-cab { padding: 0 var(--e5) 8px; font: var(--t-legenda); color: var(--texto-2); border-bottom: 2px solid var(--linha); } .conf-acesso-cab span:not(:first-child, :last-child) { text-align: center; }
+.pessoas li + li .rm-linha::before { left: 0; }
+.conf-grupo { display: flex; align-items: center; gap: 8px; padding: 16px var(--e5) 4px; font: var(--t-rotulo); color: var(--texto-2); border-top: 1px solid var(--linha); } .conf-grupo b { color: var(--texto); }
+.conf-quem { display: flex; align-items: center; gap: 12px; min-width: 0; } .conf-quem > span:last-child { display: grid; gap: 4px; justify-items: start; min-width: 0; }
+.conf-marca { display: grid; justify-items: center; gap: 4px; } .conf-marca > i { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; border: 1.5px solid var(--borda); } .conf-marca.tem > i { background: var(--sel); border-color: var(--sel); color: var(--sel-texto); }
+.conf-marca > small { display: none; font: var(--t-legenda); color: var(--texto-2); }
+
+.rm-folha > .conf-pe { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0; padding: 16px 24px 20px; border-top: 1px solid var(--linha); overflow: visible; } .conf-pe .erro-folha { flex-basis: 100%; } .conf-pe .erro-folha[hidden] { display: none; } .conf-pe .perigo-leve { margin-left: auto; }
+
+@media (max-width: 960px) {
+  .versoes .rm-linha { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-block: 14px; } .versoes .nome { grid-column: 1 / -1; }
+  .conf-versoes-cab { display: none; } .conf-num { justify-items: start; } .conf-num > small { display: block; }
+  .pessoas .rm-linha { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px 4px; padding: 14px 12px; } .conf-quem, .pessoas .conf-chips { grid-column: 1 / -1; }
+  .conf-acesso-cab { display: none; } .conf-marca > small { display: block; } .conf-grupo { padding-inline: 12px; }
+}
+@media (max-width: 640px) {
+  .conf-num > b { font-size: .9375rem; } .conf-num > .rm-dif { white-space: normal; }
+  .conf-marca > small { font-size: .6875rem; }
+  .rm-tabela.conf-tab :is(tbody th, td) { padding: 0; } .rm-tabela.conf-tab :is(tbody th, td).n { text-align: left; }
+  .rm-tabela.conf-tab tr.conf-escondida { display: none; }
+}
+@media (max-width: 1180px) { #dados .g2 { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .rm-tabela.conf-tab.empilha > tbody > tr > th { flex-direction: column; align-items: flex-start; gap: 2px; } }

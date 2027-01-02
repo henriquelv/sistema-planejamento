@@ -157,3 +157,9 @@ mark.pede { padding: 0 .3em; border-radius: var(--r-icone); background: var(--am
 :is([data-superficie="marinho"], [data-superficie="azul"]) .rm-estado:is(.favoravel, .desfavoravel) { background: var(--favor); color: #fff; box-shadow: 0 0 0 1px rgb(255 255 255 / .5); } :is([data-superficie="marinho"], [data-superficie="azul"]) .rm-estado.desfavoravel { background: var(--desfavor); } :is([data-superficie="marinho"], [data-superficie="azul"]) .rm-estado .rm-ic { color: #fff; background: none; }
 .lucro { color: var(--dif-bom); } .prejuizo { color: var(--dif-ruim); } .lucro .rm-numero, .prejuizo .rm-numero { color: inherit; }
 .rm-tabela.lida .abre:has(+ *) { display: inline-flex; width: auto; margin-right: 12px; }
+/* O destaque da manchete não se parte ao meio nem encosta na linha de cima */
+.capa .frase:has(mark) { line-height: 1.35; } .capa .frase mark { white-space: nowrap; } .capa .diz { gap: 12px; }
+#c-filtro { flex: 0 0 auto !important; }
+.rm-cartao > header > div:has(> .rm-situacao) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.pino-mapa .rm-dif { font: var(--t-legenda); }
+@media (min-width: 961px) { .heroi { min-height: 486px; } }

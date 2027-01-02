@@ -5,7 +5,7 @@ import { premissasDemo } from '../src/dominio/demo'
 import { calcularPlano } from '../src/dominio/plano'
 import { USUARIOS_DEMO } from '../src/dominio/usuarios'
 import { alterarPremissas, aprovar, avancar, comentar, desfazerAlteracao, justificar, lancar, reprovar } from '../src/gestao/gestao'
-import { concentracao, contasDe, abrirDegrau, desvioEmFrase, desvios, dif, naFaixa, partesNoPeriodo, planoDoAno, ponteDoResultado, valorDe } from './contas'
+import { contasDe, abrirDegrau, desvioEmFrase, desvios, dif, naFaixa, partesNoPeriodo, planoDoAno, ponteDoResultado, valorDe } from './contas'
 import { abasDe, premissasEmFrase, situacaoEmFrase, adiarObra, mudancaRegistrada, analisar, auditoriaVisivel, grupoDe, lerMes, mudarAliquota, mudarAnos, tirarVigencia, camposDe, chaveDesvio, justificativaDe, lerData, mudarCampo, orcarConta, pontosDe, ponteVersoes, proximoPasso, trava } from './regras'
 
 const agora = '2027-01-10T10:00:00', u = (id: string) => USUARIOS_DEMO.find((x) => x.id === id)!
@@ -283,9 +283,3 @@ describe('origem do número (TL-18)', () => {
   it('um total de várias partes não desce', () => expect(partesNoPeriodo(p, 'DRE200', 0, 12).map((x) => x.cod)).toEqual(['DRE210', 'DRE220']))
 })
 
-it('TL-24: quantas contas bastam para explicar 80% do que passou', () => {
-  const ds = (...vs: number[]) => vs.map((dif) => ({ dif }))
-  expect(concentracao(ds(50, 35, 10, 5, -200))).toEqual({ n: 2, de: 4, parte: 0.85 }) // economia não entra na conta
-  expect(concentracao(ds(10, 10, 10, 10, 10)).n).toBe(4)
-  expect(concentracao(ds(-3, 0))).toEqual({ n: 0, de: 0, parte: 0 })
-})

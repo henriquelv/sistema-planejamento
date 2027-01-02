@@ -307,3 +307,12 @@
 :is([data-superficie="marinho"], [data-superficie="azul"], :root[data-tema="marinho"] .rm-painel) :is(.rm-efeitos, .rm-medido) b:is(.bom, .ruim) { padding: 2px 8px; border-radius: var(--r-icone); color: #fff; background: var(--favor); }
 :is([data-superficie="marinho"], [data-superficie="azul"], :root[data-tema="marinho"] .rm-painel) :is(.rm-efeitos, .rm-medido) b.ruim { background: var(--desfavor); }
 .rm-efeitos b { justify-self: end; }
+.rm-medido { display: grid; grid-template-columns: minmax(24px, 220px) 7.5rem; } .rm-medido b { font-family: var(--f-texto); }
+.rm-efeitos .trilho { height: 22px; } .rm-efeitos .trilho.eixo { position: relative; } .rm-efeitos .trilho.eixo::before { content: ""; position: absolute; left: 50%; top: -8px; bottom: -8px; width: 2px; background: var(--borda); }
+.rm-efeitos li > :first-child, .rm-efeitos li > button { grid-template-columns: minmax(0, 15rem) minmax(40px, 1fr) 8.5rem 18px; }
+.rm-tabela.lida :is(.ver, .abre):has(+ small) { min-height: 28px; padding-block: 0; } .rm-tabela.lida tbody th:has(small) { padding-block: 8px; }
+.rm-tabela.lida .abre + small:has(.rm-situacao) { display: inline-block; vertical-align: middle; margin-left: 8px; }
+.rm-tabela.lida tr:is(:hover, :has([aria-pressed="true"])) { background: var(--sup-2); }
+:root[data-tema="marinho"] .rm-painel :is(.rm-efeitos, .rm-medido) i:is(.bom, .ruim) { box-shadow: 0 0 0 1px #fff; }
+.rm-seletor { min-width: 0; }
+@media (max-width: 640px) { .rm-medido { display: flex; } .rm-tabela.lida tbody tr > :last-child:not(:empty) { margin-left: auto; } .rm-efeitos li > :first-child, .rm-efeitos li > button { grid-template-columns: 1fr auto 18px; } }

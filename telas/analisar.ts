@@ -15,7 +15,7 @@ const NOME: Partial<Record<Dimensao, string>> = { rubrica: 'tipo de custo', cont
 type Tempo = 'mes' | 'trimestre' | 'ano'
 const TEMPO: Record<Tempo, string> = { mes: 'mês', trimestre: 'trimestre', ano: 'ano' }
 const PRIMEIRAS = 8, POR_PAGINA = 300, NADA = '-', MAX_COLUNAS = 40
-let medida: Medida = 'custo', linha: Dimensao = 'cc', dentro: Dimensao | typeof NADA = 'conta', tempo: Tempo = 'mes', ano = 0, visao: Visao = 'orcado'
+let medida: Medida = 'custo', linha: Dimensao = 'cc', dentro: Dimensao | typeof NADA = 'conta', tempo: Tempo = 'mes', ano = 0, visao: Visao = 'dif'
 
 export function telaAnalisar(app: App, s: HTMLElement) {
   const { c } = app, anos = Array.from({ length: Math.floor(c.plano.meses / 12) }, (_, i) => c.ano0 + i), ate = nomeMes(c.corte - 1)

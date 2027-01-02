@@ -85,7 +85,9 @@ export function telaResultado(app: App, s: HTMLElement) {
 /** O que já está marcado até o fim da concessão, com o EBITDA do ano em que acontece. */
 function marcos(c: Contas) {
   const ms = marcosDaConcessao(c.plano)
-  return el(`<div class="rm-painel rm-cartao"><header><div><h3>Marcos da concessão</h3></div></header><ol class="marcos">${ms.map((m) => { const ano = Math.floor(m.t), i = (ano - c.ano0) * 12; return `<li><b>${ano}</b><span>${esc(m.rot)}</span><span class="t-rotulo t-2">EBITDA <button type="button" class="rm-numero" data-origem="DRE910" data-tipo="orcado" data-de="${i}" data-fim="${i + 12}" aria-haspopup="dialog">${mi(valorDe(c.plano, 'DRE910', i, i + 12))}</button></span></li>` }).join('')}</ol></div>`)
+  const q = el(`<div class="rm-painel rm-cartao"><header><div><h3>Marcos da concessão</h3></div><span class="t-legenda t-2">EBITDA</span></header><ol class="marcos">${ms.map((m) => { const ano = Math.floor(m.t), i = (ano - c.ano0) * 12; return `<li><b>${ano}</b><span>${esc(m.rot)}</span><span class="t-rotulo t-2"><button type="button" class="rm-numero" data-origem="DRE910" data-tipo="orcado" data-de="${i}" data-fim="${i + 12}" aria-haspopup="dialog">${mi(valorDe(c.plano, 'DRE910', i, i + 12))}</button></span></li>` }).join('')}</ol><div class="graf"></div></div>`)
+  colunas($('.graf', q), ms.map((m) => ({ rotulo: String(Math.floor(m.t)), valor: valorDe(c.plano, 'DRE910', (Math.floor(m.t) - c.ano0) * 12, (Math.floor(m.t) - c.ano0) * 12 + 12), natureza: 'orcado' })), { fmt: mi, titulo: 'EBITDA nos anos dos marcos', nomeBase: '', altura: 200 })
+  return q
 }
 /** As duas empresas somadas, sem o que uma cobra da outra (TL-17). */
 function grupo(c: Contas) {
