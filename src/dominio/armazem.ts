@@ -14,7 +14,7 @@ export function estadoValido(x: unknown): x is Estado {
   if (!x || typeof x !== 'object') return false
   const e = x as Partial<Estado>
   if (!Array.isArray(e.versoes) || e.versoes.length === 0) return false
-  if (!e.versoes.every((v) => v && typeof v.id === 'string' && typeof v.situacao === 'string' && v.premissas && typeof v.premissas === 'object')) return false
+  if (!e.versoes.every((v) => v && typeof v.id === 'string' && typeof v.nome === 'string' && Number.isInteger(v.ano) && typeof v.situacao === 'string' && v.premissas && typeof v.premissas === 'object' && Number.isInteger(v.premissas.anoInicial))) return false
   return !!e.calendario && DATA.test(e.calendario.inicio) && DATA.test(e.calendario.fim)
     && Array.isArray(e.aprovacoes) && Array.isArray(e.auditoria) && Array.isArray(e.comentarios)
 }

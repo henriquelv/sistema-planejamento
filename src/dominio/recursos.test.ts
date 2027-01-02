@@ -93,6 +93,13 @@ describe('Backup e restauração (RNF-08)', () => {
     const t = JSON.stringify({ formato: 'rotta-planejamento', versaoFormato: 1, geradoEm: 'x', estado: { versoes: 'x' } })
     expect(() => lerBackup(t)).toThrow(/inv[aá]lid|corromp/i)
   })
+  it('recusa versão com ano que não é número ou sem nome: o texto iria para a tela', () => {
+    for (const estrago of [(e: typeof estado) => { (e.versoes[0] as { ano: unknown }).ano = '<img src=x>' }, (e: typeof estado) => { (e.versoes[0] as { nome: unknown }).nome = 1 }, (e: typeof estado) => { (e.versoes[0].premissas as { anoInicial: unknown }).anoInicial = '<b>' }]) {
+      const ruim = structuredClone(estado)
+      estrago(ruim)
+      expect(() => lerBackup(gerarBackup(ruim, 'x'))).toThrow(/inv[aá]lid|corromp/i)
+    }
+  })
   it('um backup que o cálculo não aceita também é recusado antes de restaurar', () => {
     const ruim = structuredClone(estado)
     ruim.versoes[0].premissas.meses = 999
